@@ -51,18 +51,11 @@ try {
   Get-ChildItem Env: | Where-Object { $_.Name -notin $allowedEnvironment } | ForEach-Object {
     [Environment]::SetEnvironmentVariable($_.Name, $null, 'Process')
   }
-  if ($batchRequested) {
-    $portfolioAction = if ($SchedulerCanary) { 'scheduler-pilot' } else { 'batch' }
-    Push-Location -LiteralPath $RepositoryPath
-    try {
-      & $node $tsx $entry portfolio $portfolioAction $PortfolioPath $RuntimePath $PilotCodexExe $PdfBaseSha $PdfHeadSha
-    } finally {
-      Pop-Location
-    }
-  } else {
-    & $node $tsx $entry portfolio run $PortfolioPath $RuntimePath
-  }
-  exit $LASTEXITCODE
+  . (Join-Path $PSScriptRoot 'CodexSupervisorWatchdog.ps1')
+  $portfolioAction = if ($SchedulerCanary) { 'scheduler-pilot' } elseif ($batchRequested) { 'batch' } else { 'run' }
+  $nodeArguments = @($tsx, $entry, 'portfolio', $portfolioAction, $PortfolioPath, $RuntimePath)
+  if ($batchRequested) { $nodeArguments += @($PilotCodexExe, $PdfBaseSha, $PdfHeadSha) }
+  exit (Invoke-CodexSupervisorWatchdog -Executable $node -WorkingDirectory $RepositoryPath -Arguments $nodeArguments)
 } catch {
   Write-Error -ErrorAction Continue 'Supervisor cycle rejected or unavailable. Use portfolio doctor to inspect readiness.'
   exit 1

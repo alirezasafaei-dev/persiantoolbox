@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { closeSync, existsSync, futimesSync, openSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -40,6 +40,23 @@ function paths(directory: string, runtime: string) {
 }
 
 export async function runPortfolioCommand(args: string[]): Promise<void> {
+  const heartbeat = process.env['ASDEV_SUPERVISOR_HEARTBEAT'];
+  if (!heartbeat) return runCommand(args);
+  const handle = openSync(heartbeat, 'wx', 0o600);
+  const beat = setInterval(() => {
+    const now = new Date();
+    futimesSync(handle, now, now);
+  }, 1000);
+  beat.unref();
+  try {
+    await runCommand(args);
+  } finally {
+    clearInterval(beat);
+    closeSync(handle);
+  }
+}
+
+async function runCommand(args: string[]): Promise<void> {
   const [action, directory, runtime, extra, base, head, unexpected] = args;
   const batch = action === 'batch' || action === 'scheduler-pilot';
   if (
