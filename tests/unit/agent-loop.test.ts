@@ -433,8 +433,15 @@ describe('Windows supervisor and hook safety', () => {
 
   it('keeps Windows scheduled execution on the zero-spend portfolio adapter', () => {
     const script = readFileSync('scripts/growth/windows/Invoke-CodexMissionSupervisor.ps1', 'utf8');
+    const installer = readFileSync(
+      'scripts/growth/windows/Register-CodexMissionSupervisor.ps1',
+      'utf8',
+    );
     expect(script).toContain('Global\\PersianToolbox-CodexMissionSupervisor');
-    expect(script).toContain('portfolio run $PortfolioPath $RuntimePath');
+    expect(script).toContain("else { 'run' }");
+    expect(script).toContain("'portfolio', $portfolioAction, $PortfolioPath, $RuntimePath");
+    expect(script).toContain('Invoke-CodexSupervisorWatchdog -Executable $node');
+    expect(installer).not.toMatch(/-(?:SchedulerCanary|PilotCodexExe|PdfBaseSha|PdfHeadSha)\b/);
     expect(script).not.toContain('git fetch');
     expect(script).not.toContain('agent-loop:run --executor');
     expect(script).not.toContain('ExecutionPolicy Bypass');
