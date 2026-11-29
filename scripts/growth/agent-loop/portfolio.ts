@@ -253,6 +253,7 @@ export function inspectPortfolio(paths: PortfolioPaths) {
     tasks: input.tasks.map((task) => ({ id: task.task_id, status: route(paths, input, task) })),
     worker: workerStatus(paths, 'operator'),
     schedulerWorker: workerStatus(paths, 'scheduler'),
+    previousSchedulerWorker: workerStatus(paths, 'schedulerLegacy'),
     adapters: {
       local: 'READY',
       codex: 'BOUNDED_OPT_IN',

@@ -87,15 +87,48 @@ export function validateWorkerResult(
   }
 
   let message: string | undefined;
+  let reconnects = 0;
+  let lastAttempt = 0;
+  let httpsFallback = false;
   for (const event of events.slice(2, -1)) {
+    // Codex 0.153.4 emits transport reconnect notices as top-level errors.
+    // Accept only its finite reconnect sequence that ends in HTTPS fallback.
+    if (event['type'] === 'error' && !message && !httpsFallback) {
+      const retry =
+        typeof event['message'] === 'string'
+          ? /^Reconnecting\.\.\. ([1-5])\/5 \(stream disconnected before completion: [^\r\n]+\)$/i.exec(
+              event['message'],
+            )
+          : null;
+      const attempt = Number(retry?.[1]);
+      if (retry && (lastAttempt === 0 ? attempt <= 2 : attempt === lastAttempt + 1)) {
+        reconnects += 1;
+        lastAttempt = attempt;
+        continue;
+      }
+    }
     if (event['type'] !== 'item.completed') throw new Error('Unexpected Codex worker event');
     const item = record(event['item']);
     if (item['type'] === 'reasoning') continue;
+    if (
+      !message &&
+      !httpsFallback &&
+      lastAttempt === 5 &&
+      item['type'] === 'error' &&
+      typeof item['message'] === 'string' &&
+      /^Falling back from WebSockets to HTTPS transport\. stream disconnected before completion: [^\r\n]+$/i.test(
+        item['message'],
+      )
+    ) {
+      httpsFallback = true;
+      continue;
+    }
     if (item['type'] !== 'agent_message' || typeof item['text'] !== 'string' || message) {
       throw new Error('Unexpected Codex worker item');
     }
     message = item['text'].trim();
   }
+  if (reconnects > 0 && !httpsFallback) throw new Error('Incomplete Codex transport recovery');
   if (!message || message !== artifact.trim()) {
     throw new Error('Codex worker artifact does not match its final message');
   }
@@ -106,5 +139,10 @@ export function validateWorkerResult(
   const cachedInputTokens = tokens(usage['cached_input_tokens']);
   if (cachedInputTokens > inputTokens) throw new Error('Invalid Codex worker cache usage');
   accept(JSON.parse(message) as unknown);
-  return { inputTokens, outputTokens, cachedInputTokens };
+  return {
+    inputTokens,
+    outputTokens,
+    cachedInputTokens,
+    ...(httpsFallback ? { reconnects, httpsFallback } : {}),
+  };
 }

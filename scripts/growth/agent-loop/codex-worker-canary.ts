@@ -13,13 +13,22 @@ export const workerProfiles = {
       ['2024-02-28', '2024-03-01'],
     ],
   },
-  scheduler: {
+  schedulerLegacy: {
     stage: 'ops-002-scheduler-calendar-v1',
     scope: 'scheduler-calendar-contract',
     pairs: [
       ['2025-01-02', '2024-12-31'],
       ['2000-02-28', '2000-03-02'],
       ['2100-02-28', '2100-03-02'],
+    ],
+  },
+  scheduler: {
+    stage: 'ops-002-scheduler-calendar-v2',
+    scope: 'scheduler-calendar-contract-v2',
+    pairs: [
+      ['1900-02-27', '1900-03-01'],
+      ['2400-03-01', '2400-02-28'],
+      ['2026-12-31', '2027-01-01'],
     ],
   },
 } as const;

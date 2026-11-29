@@ -14,7 +14,49 @@ const records = [
   },
 ].map((event) => JSON.stringify(event));
 
+const reconnect = (attempt: number) =>
+  JSON.stringify({
+    type: 'error',
+    message: `Reconnecting... ${attempt}/5 (stream disconnected before completion: fixture)`,
+  });
+const fallback = JSON.stringify({
+  type: 'item.completed',
+  item: {
+    type: 'error',
+    message:
+      'Falling back from WebSockets to HTTPS transport. stream disconnected before completion: fixture',
+  },
+});
+
 describe('Codex worker evidence gate', () => {
+  it('accepts the bounded transport recovery sequence after independent validation', () => {
+    const stream = [
+      ...records.slice(0, 2),
+      ...[2, 3, 4, 5].map(reconnect),
+      fallback,
+      ...records.slice(2),
+    ];
+    expect(
+      validateWorkerResult(0, stream.join('\n'), '{"answer":9}', (value) => {
+        expect(value).toEqual({ answer: 9 });
+      }),
+    ).toMatchObject({ reconnects: 4, httpsFallback: true });
+  });
+
+  it.each([
+    [reconnect(2), reconnect(2), fallback],
+    [reconnect(2), fallback],
+    [...[2, 3, 4, 5].map(reconnect), fallback, fallback],
+    [...[2, 3, 4, 5].map(reconnect), fallback, '{"type":"error","message":"401 Unauthorized"}'],
+    [
+      ...[2, 3, 4, 5].map(reconnect),
+      fallback,
+      '{"type":"item.started","item":{"type":"command_execution"}}',
+    ],
+  ])('rejects an unsupported recovery sequence', (...noticeEvents) => {
+    const stream = [...records.slice(0, 2), ...noticeEvents, ...records.slice(2)];
+    expect(() => validateWorkerResult(0, stream.join('\n'), '{"answer":9}', () => {})).toThrow();
+  });
   it('reports only fixed categories for protocol failures', () => {
     const jsonl = [
       ...records.slice(0, -1),

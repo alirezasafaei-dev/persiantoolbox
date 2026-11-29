@@ -62,7 +62,7 @@ describe('zero-spend portfolio intake', () => {
     });
     const schedulerWorker = vi.fn(async () => ({
       ...workerEvidence,
-      scope: 'scheduler-calendar-contract' as const,
+      scope: 'scheduler-calendar-contract-v2' as const,
     }));
     expect(await runPortfolioWorkerCycle(f, schedulerWorker, undefined, 'scheduler')).toEqual({
       status: 'WORKER_VERIFIED',
