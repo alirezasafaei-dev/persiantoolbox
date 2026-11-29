@@ -40,6 +40,8 @@ try {
   if (!(Test-Path -LiteralPath $entry -PathType Leaf) -or !(Test-Path -LiteralPath $tsx -PathType Leaf)) {
     throw 'The reviewed checkout and local dependencies are required.'
   }
+  Add-Type -Path (Join-Path $PSScriptRoot 'CodexSupervisorJob.cs')
+  [PersianToolbox.AgentLoop.SupervisorJob]::Attach()
   # A fresh PowerShell invocation owns this process environment. Keep only
   # platform variables needed by the fixed local Node/tsx validation.
   $allowedEnvironment = @('SystemRoot', 'SystemDrive', 'WinDir', 'TEMP', 'TMP', 'ComSpec', 'PATHEXT', 'PATH')
