@@ -41,12 +41,13 @@ function paths(directory: string, runtime: string) {
 
 export async function runPortfolioCommand(args: string[]): Promise<void> {
   const [action, directory, runtime, extra, base, head, unexpected] = args;
+  const batch = action === 'batch' || action === 'scheduler-pilot';
   if (
     !action ||
     !directory ||
     !runtime ||
     unexpected !== undefined ||
-    (action === 'batch' ? args.length !== 6 : args.length > (action === 'worker-run' ? 4 : 3))
+    (batch ? args.length !== 6 : args.length > (action === 'worker-run' ? 4 : 3))
   )
     throw new Error('Invalid portfolio arguments');
   const input = paths(directory, runtime);
@@ -84,10 +85,11 @@ export async function runPortfolioCommand(args: string[]): Promise<void> {
     console.log('حالت اجرا ' + status.mode);
     for (const [key, count] of byStatus) console.log('- ' + labels[key] + ' · ' + count);
     console.log('- وضعیت مرحله آزمایشی Codex ' + status.worker);
+    console.log('- وضعیت آزمون Scheduler ' + status.schedulerWorker);
     console.log('- KPI، CI و نسخه زنده از پرونده پروژه‌ها بررسی شوند.');
     return;
   }
-  if (action === 'worker-run' || action === 'batch') {
+  if (action === 'worker-run' || batch) {
     if (!extra || !isAbsolute(extra) || basename(extra).toLowerCase() !== 'codex.exe')
       throw new Error('Codex worker requires an explicit absolute executable');
     const controller = new AbortController();
@@ -102,12 +104,25 @@ export async function runPortfolioCommand(args: string[]): Promise<void> {
       }
     }, 500);
     try {
-      const runWorker = () => runCodexWorkerCanary(extra, input.runtime, controller.signal);
-      if (action === 'batch' && base && head)
-        emit(
-          await runPortfolioBatch(input, runWorker, { base, head }, verifyPdf, controller.signal),
+      const profile = action === 'scheduler-pilot' ? 'scheduler' : 'operator';
+      const runWorker = () =>
+        runCodexWorkerCanary(extra, input.runtime, controller.signal, profile);
+      if (batch && base && head) {
+        const result = await runPortfolioBatch(
+          input,
+          runWorker,
+          { base, head },
+          verifyPdf,
+          controller.signal,
+          profile,
         );
-      else if (action === 'worker-run')
+        emit(result);
+        if (
+          profile === 'scheduler' &&
+          (result.worker !== 'WORKER_VERIFIED' || result.pdf !== 'PDF_DIFF_VERIFIED')
+        )
+          process.exitCode = 1;
+      } else if (action === 'worker-run')
         emit(await runPortfolioWorkerCycle(input, runWorker, controller.signal));
       else throw new Error('PDF candidate arguments are required');
     } finally {

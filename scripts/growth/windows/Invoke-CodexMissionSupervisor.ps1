@@ -6,6 +6,7 @@ param(
   [string]$PilotCodexExe,
   [string]$PdfBaseSha,
   [string]$PdfHeadSha,
+  [switch]$SchedulerCanary,
   [switch]$WhatIf
 )
 
@@ -29,7 +30,7 @@ try {
   if (-not $PortfolioPath -or -not $RuntimePath) {
     throw 'Explicit portfolio and local runtime directories are required.'
   }
-  $batchRequested = $PilotCodexExe -or $PdfBaseSha -or $PdfHeadSha
+  $batchRequested = $PilotCodexExe -or $PdfBaseSha -or $PdfHeadSha -or $SchedulerCanary
   if ($batchRequested -and (-not $PilotCodexExe -or -not $PdfBaseSha -or -not $PdfHeadSha)) {
     throw 'The bounded pilot requires an executable and both PDF commit IDs.'
   }
@@ -49,9 +50,10 @@ try {
     [Environment]::SetEnvironmentVariable($_.Name, $null, 'Process')
   }
   if ($batchRequested) {
+    $portfolioAction = if ($SchedulerCanary) { 'scheduler-pilot' } else { 'batch' }
     Push-Location -LiteralPath $RepositoryPath
     try {
-      & $node $tsx $entry portfolio batch $PortfolioPath $RuntimePath $PilotCodexExe $PdfBaseSha $PdfHeadSha
+      & $node $tsx $entry portfolio $portfolioAction $PortfolioPath $RuntimePath $PilotCodexExe $PdfBaseSha $PdfHeadSha
     } finally {
       Pop-Location
     }

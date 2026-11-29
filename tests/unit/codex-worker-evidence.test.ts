@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { validateWorkerResult } from '../../scripts/growth/agent-loop/codex-worker-evidence.js';
+import {
+  summarizeWorkerProtocol,
+  validateWorkerResult,
+} from '../../scripts/growth/agent-loop/codex-worker-evidence.js';
 
 const records = [
   { type: 'thread.started', thread_id: 'synthetic-thread' },
@@ -12,6 +15,30 @@ const records = [
 ].map((event) => JSON.stringify(event));
 
 describe('Codex worker evidence gate', () => {
+  it('reports only fixed categories for protocol failures', () => {
+    const jsonl = [
+      ...records.slice(0, -1),
+      '{"type":"item.completed","item":{"type":"error","message":"private marker"}}',
+      '{"type":"error","message":"private marker"}',
+      '{"type":"private marker"}',
+      'private marker',
+      records.at(-1)!,
+    ].join('\n');
+    const summary = summarizeWorkerProtocol(jsonl, '{"answer":9}');
+    expect(summary).toEqual({
+      lines: 8,
+      starts: 1,
+      completions: 1,
+      messages: 1,
+      errorItems: 1,
+      streamErrors: 1,
+      progressItems: 0,
+      unknownEvents: 1,
+      malformedLines: 1,
+      finalMatchesArtifact: true,
+    });
+    expect(JSON.stringify(summary)).not.toContain('private marker');
+  });
   it('accepts validated JSON and returns bounded usage only', () => {
     expect(
       validateWorkerResult(0, records.join('\n'), '{"answer":9}', (result) => {

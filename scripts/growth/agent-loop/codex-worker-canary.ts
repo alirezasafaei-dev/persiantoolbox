@@ -1,13 +1,29 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { runBoundedWorker } from './codex-worker-process.js';
-import { validateWorkerResult } from './codex-worker-evidence.js';
+import { summarizeWorkerProtocol, validateWorkerResult } from './codex-worker-evidence.js';
 
-const pairs = [
-  ['2026-10-23', '2026-11-01'],
-  ['2026-10-23', '2026-10-23'],
-  ['2024-02-28', '2024-03-01'],
-] as const;
+export const workerProfiles = {
+  operator: {
+    stage: 'ops-002-codex-canary-v1',
+    scope: 'structured-public-qa-canary',
+    pairs: [
+      ['2026-10-23', '2026-11-01'],
+      ['2026-10-23', '2026-10-23'],
+      ['2024-02-28', '2024-03-01'],
+    ],
+  },
+  scheduler: {
+    stage: 'ops-002-scheduler-calendar-v1',
+    scope: 'scheduler-calendar-contract',
+    pairs: [
+      ['2025-01-02', '2024-12-31'],
+      ['2000-02-28', '2000-03-02'],
+      ['2100-02-28', '2100-03-02'],
+    ],
+  },
+} as const;
+export type WorkerProfile = keyof typeof workerProfiles;
 
 const schema = {
   type: 'object',
@@ -31,7 +47,7 @@ const schema = {
   additionalProperties: false,
 };
 
-function verifyCases(value: unknown) {
+function verifyCases(value: unknown, pairs: (typeof workerProfiles)[WorkerProfile]['pairs']) {
   if (
     typeof value !== 'object' ||
     !value ||
@@ -67,7 +83,13 @@ function verifyCases(value: unknown) {
   }
 }
 
-export async function runCodexWorkerCanary(binary: string, runtime: string, signal?: AbortSignal) {
+export async function runCodexWorkerCanary(
+  binary: string,
+  runtime: string,
+  signal?: AbortSignal,
+  profile: WorkerProfile = 'operator',
+) {
+  const { pairs, scope } = workerProfiles[profile];
   if (process.platform !== 'win32' || basename(binary).toLowerCase() !== 'codex.exe') {
     throw new Error('An explicit trusted Windows Codex executable is required');
   }
@@ -110,7 +132,7 @@ export async function runCodexWorkerCanary(binary: string, runtime: string, sign
     throw new Error('Codex ChatGPT login preflight failed');
   }
   const prompt =
-    'Generate JSON QA cases for Gregorian UTC elapsed days and counts including both endpoints, in the given order. No tools. ' +
+    'Return one JSON answer. For each Gregorian UTC pair in order, copy the two dates, calculate the absolute difference in whole days, and count days including both endpoints. No tools or commentary. ' +
     JSON.stringify(pairs);
   const args = [
     '-a',
@@ -142,6 +164,7 @@ export async function runCodexWorkerCanary(binary: string, runtime: string, sign
   let phase = 'PROCESS_FAILED';
   let usage: ReturnType<typeof validateWorkerResult>;
   let exitCode: number;
+  let protocol: ReturnType<typeof summarizeWorkerProtocol> | undefined;
   try {
     const run = await runBoundedWorker(binary, args, cwd, env, 65_000, signal);
     if (run.code !== 0) throw new Error('Codex canary exited unsuccessfully');
@@ -151,11 +174,18 @@ export async function runCodexWorkerCanary(binary: string, runtime: string, sign
     if (!stat.isFile() || stat.size > 32_000) throw new Error('Invalid Codex artifact');
     const result = readFileSync(artifact, 'utf8');
     phase = 'WORKER_EVIDENCE_REJECTED';
-    usage = validateWorkerResult(run.code, run.stdout, result, verifyCases);
+    try {
+      usage = validateWorkerResult(run.code, run.stdout, result, (value) =>
+        verifyCases(value, pairs),
+      );
+    } catch (error) {
+      protocol = summarizeWorkerProtocol(run.stdout, result);
+      throw error;
+    }
   } catch (error) {
     writeFileSync(
       join(cwd, 'failure.json'),
-      JSON.stringify({ status: signal?.aborted ? 'CANCELLED' : phase }) + '\n',
+      JSON.stringify({ status: signal?.aborted ? 'CANCELLED' : phase, protocol }) + '\n',
       { flag: 'wx', flush: true },
     );
     throw error;
@@ -165,7 +195,7 @@ export async function runCodexWorkerCanary(binary: string, runtime: string, sign
     status: 'COMPLETED',
     taskId: 'OPS-002',
     provider: 'codex-chatgpt',
-    scope: 'structured-public-qa-canary',
+    scope,
     cases: pairs.length,
     usage,
     startedAt,

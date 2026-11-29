@@ -12,6 +12,59 @@ function tokens(value: unknown): number {
   return value;
 }
 
+export function summarizeWorkerProtocol(jsonl: string, artifact: string) {
+  const lines = jsonl.trim().split(/\r?\n/);
+  const summary = {
+    lines: lines.length,
+    starts: 0,
+    completions: 0,
+    messages: 0,
+    errorItems: 0,
+    streamErrors: 0,
+    progressItems: 0,
+    unknownEvents: 0,
+    malformedLines: 0,
+    finalMatchesArtifact: false,
+  };
+  for (const line of lines) {
+    try {
+      const event = record(JSON.parse(line) as unknown);
+      switch (event['type']) {
+        case 'thread.started':
+          break;
+        case 'turn.started':
+          summary.starts += 1;
+          break;
+        case 'turn.completed':
+          summary.completions += 1;
+          break;
+        case 'error':
+          summary.streamErrors += 1;
+          break;
+        case 'item.started':
+        case 'item.updated':
+          summary.progressItems += 1;
+          break;
+        case 'item.completed': {
+          const item = record(event['item']);
+          if (item['type'] === 'reasoning') break;
+          if (item['type'] === 'agent_message' && typeof item['text'] === 'string') {
+            summary.messages += 1;
+            summary.finalMatchesArtifact = item['text'].trim() === artifact.trim();
+          } else if (item['type'] === 'error') summary.errorItems += 1;
+          else summary.unknownEvents += 1;
+          break;
+        }
+        default:
+          summary.unknownEvents += 1;
+      }
+    } catch {
+      summary.malformedLines += 1;
+    }
+  }
+  return summary;
+}
+
 export function validateWorkerResult(
   exitCode: number,
   jsonl: string,

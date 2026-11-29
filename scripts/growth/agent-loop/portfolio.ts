@@ -9,7 +9,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { runCodexWorkerCanary } from './codex-worker-canary.js';
+import { workerProfiles } from './codex-worker-canary.js';
+import type { runCodexWorkerCanary, WorkerProfile } from './codex-worker-canary.js';
 
 export interface PortfolioPaths {
   backlog: string;
@@ -250,7 +251,8 @@ export function inspectPortfolio(paths: PortfolioPaths) {
   return {
     mode: mode(paths),
     tasks: input.tasks.map((task) => ({ id: task.task_id, status: route(paths, input, task) })),
-    worker: workerStatus(paths),
+    worker: workerStatus(paths, 'operator'),
+    schedulerWorker: workerStatus(paths, 'scheduler'),
     adapters: {
       local: 'READY',
       codex: 'BOUNDED_OPT_IN',
@@ -261,16 +263,23 @@ export function inspectPortfolio(paths: PortfolioPaths) {
   };
 }
 
-const workerStage = 'ops-002-codex-canary-v1';
-
-function workerFile(paths: PortfolioPaths, suffix: 'claim' | 'checkpoint' | 'receipt') {
-  return join(paths.runtime, `${workerStage}-${suffix}.json`);
+function workerFile(
+  paths: PortfolioPaths,
+  profile: WorkerProfile,
+  suffix: 'claim' | 'checkpoint' | 'receipt',
+) {
+  return join(paths.runtime, `${workerProfiles[profile].stage}-${suffix}.json`);
 }
 
-function readWorkerFile(paths: PortfolioPaths, suffix: Parameters<typeof workerFile>[1]) {
+function readWorkerFile(
+  paths: PortfolioPaths,
+  profile: WorkerProfile,
+  suffix: Parameters<typeof workerFile>[2],
+) {
   try {
-    const record = object(readJson(workerFile(paths, suffix)));
-    if (record['stage'] !== workerStage) throw new Error('Invalid worker stage record');
+    const record = object(readJson(workerFile(paths, profile, suffix)));
+    if (record['stage'] !== workerProfiles[profile].stage)
+      throw new Error('Invalid worker stage record');
     return record;
   } catch (error) {
     if (missing(error, 'ENOENT')) return undefined;
@@ -278,7 +287,7 @@ function readWorkerFile(paths: PortfolioPaths, suffix: Parameters<typeof workerF
   }
 }
 
-function verifyWorkerRecord(record: Record<string, unknown>) {
+function verifyWorkerRecord(record: Record<string, unknown>, profile: WorkerProfile) {
   const usage = object(record['usage']);
   const started = record['startedAt'];
   const completed = record['completedAt'];
@@ -291,8 +300,8 @@ function verifyWorkerRecord(record: Record<string, unknown>) {
     record['status'] !== 'COMPLETED' ||
     record['taskId'] !== pilotTask ||
     record['provider'] !== 'codex-chatgpt' ||
-    record['scope'] !== 'structured-public-qa-canary' ||
-    record['cases'] !== 3 ||
+    record['scope'] !== workerProfiles[profile].scope ||
+    record['cases'] !== workerProfiles[profile].pairs.length ||
     record['exitCode'] !== 0 ||
     typeof started !== 'string' ||
     typeof completed !== 'string' ||
@@ -306,11 +315,11 @@ function verifyWorkerRecord(record: Record<string, unknown>) {
     throw new Error('Invalid worker evidence record');
 }
 
-function workerStatus(paths: PortfolioPaths) {
-  const receipt = readWorkerFile(paths, 'receipt');
-  const claim = readWorkerFile(paths, 'claim');
+function workerStatus(paths: PortfolioPaths, profile: WorkerProfile) {
+  const receipt = readWorkerFile(paths, profile, 'receipt');
+  const claim = readWorkerFile(paths, profile, 'claim');
   if (receipt) {
-    verifyWorkerRecord(receipt);
+    verifyWorkerRecord(receipt, profile);
     if (!claim || receipt['taskReceipt'] !== claim['taskReceipt'])
       throw new Error('Worker receipt does not match its claim');
     return 'WORKER_VERIFIED';
@@ -322,10 +331,12 @@ export async function runPortfolioWorkerCycle(
   paths: PortfolioPaths,
   runWorker: () => ReturnType<typeof runCodexWorkerCanary>,
   signal?: AbortSignal,
+  profile: WorkerProfile = 'operator',
 ) {
   const current = mode(paths);
   if (current !== 'RUNNING') return { status: current };
-  const initial = workerStatus(paths);
+  const initial = workerStatus(paths, profile);
+  const stage = workerProfiles[profile].stage;
   if (initial === 'WORKER_VERIFIED') return { status: initial };
   const input = readInputs(paths);
   const task = input.byId.get(pilotTask);
@@ -343,18 +354,18 @@ export async function runPortfolioWorkerCycle(
     );
   };
   const promote = () => {
-    const claim = readWorkerFile(paths, 'claim');
-    const checkpoint = readWorkerFile(paths, 'checkpoint');
+    const claim = readWorkerFile(paths, profile, 'claim');
+    const checkpoint = readWorkerFile(paths, profile, 'checkpoint');
     if (
       checkpoint &&
       claim?.['taskReceipt'] === taskReceipt &&
       checkpoint['taskReceipt'] === taskReceipt &&
       eligible()
     ) {
-      verifyWorkerRecord(checkpoint);
-      publish(workerFile(paths, 'receipt'), checkpoint, false);
+      verifyWorkerRecord(checkpoint, profile);
+      publish(workerFile(paths, profile, 'receipt'), checkpoint, false);
     }
-    return { status: workerStatus(paths) };
+    return { status: workerStatus(paths, profile) };
   };
   if (initial === 'NEEDS_RECONCILIATION') return promote();
 
@@ -363,8 +374,8 @@ export async function runPortfolioWorkerCycle(
   // if the task fingerprint changes. Only accept a checkpoint from this task.
   if (
     !publish(
-      workerFile(paths, 'claim'),
-      { stage: workerStage, taskReceipt, claimedAt: new Date().toISOString() },
+      workerFile(paths, profile, 'claim'),
+      { stage, taskReceipt, claimedAt: new Date().toISOString() },
       false,
     )
   )
@@ -373,9 +384,9 @@ export async function runPortfolioWorkerCycle(
   try {
     if (eligible()) {
       const evidence = await runWorker();
-      const checkpoint = { stage: workerStage, taskReceipt, ...evidence };
-      verifyWorkerRecord(checkpoint);
-      publish(workerFile(paths, 'checkpoint'), checkpoint, false);
+      const checkpoint = { stage, taskReceipt, ...evidence };
+      verifyWorkerRecord(checkpoint, profile);
+      publish(workerFile(paths, profile, 'checkpoint'), checkpoint, false);
       return promote();
     }
   } catch {
@@ -420,13 +431,14 @@ export async function runPortfolioBatch(
   candidate: PdfCandidate,
   verifyPdf: (candidate: PdfCandidate) => PdfCandidate,
   signal?: AbortSignal,
+  profile: WorkerProfile = 'operator',
 ) {
   const sha = /^[a-f0-9]{40}$/;
   if (!sha.test(candidate.base) || !sha.test(candidate.head) || candidate.base === candidate.head)
     throw new Error('PDF candidate requires two distinct, immutable commit IDs');
   const intake = runPortfolioCycle(paths);
-  const worker = await runPortfolioWorkerCycle(paths, runWorker, signal);
-  const result = { intake: intake.status, worker: worker.status };
+  const worker = await runPortfolioWorkerCycle(paths, runWorker, signal, profile);
+  const result = { intake: intake.status, worker: worker.status, workerProfile: profile };
   const current = mode(paths);
   if (current !== 'RUNNING' || signal?.aborted)
     return { ...result, pdf: current === 'RUNNING' ? 'CANCELLED' : current };

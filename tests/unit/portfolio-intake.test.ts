@@ -51,6 +51,32 @@ afterEach(() => {
 });
 
 describe('zero-spend portfolio intake', () => {
+  it('tracks scheduled contract evidence without reopening an uncertain operator claim', async () => {
+    const f = fixture();
+    runPortfolioCycle(f);
+    const operatorWorker = vi.fn(async () => {
+      throw new Error('uncertain');
+    });
+    expect(await runPortfolioWorkerCycle(f, operatorWorker)).toEqual({
+      status: 'NEEDS_RECONCILIATION',
+    });
+    const schedulerWorker = vi.fn(async () => ({
+      ...workerEvidence,
+      scope: 'scheduler-calendar-contract' as const,
+    }));
+    expect(await runPortfolioWorkerCycle(f, schedulerWorker, undefined, 'scheduler')).toEqual({
+      status: 'WORKER_VERIFIED',
+    });
+    expect(await runPortfolioWorkerCycle(f, schedulerWorker, undefined, 'scheduler')).toEqual({
+      status: 'WORKER_VERIFIED',
+    });
+    expect(inspectPortfolio(f)).toMatchObject({
+      worker: 'NEEDS_RECONCILIATION',
+      schedulerWorker: 'WORKER_VERIFIED',
+    });
+    expect(operatorWorker).toHaveBeenCalledTimes(1);
+    expect(schedulerWorker).toHaveBeenCalledTimes(1);
+  });
   it('continues to the PDF candidate after an unresolved worker and an owner gate', async () => {
     const f = fixture([
       task('OPS-002'),
