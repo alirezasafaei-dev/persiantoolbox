@@ -55,7 +55,12 @@ try {
   $portfolioAction = if ($SchedulerCanary) { 'scheduler-pilot' } elseif ($batchRequested) { 'batch' } else { 'run' }
   $nodeArguments = @($tsx, $entry, 'portfolio', $portfolioAction, $PortfolioPath, $RuntimePath)
   if ($batchRequested) { $nodeArguments += @($PilotCodexExe, $PdfBaseSha, $PdfHeadSha) }
-  exit (Invoke-CodexSupervisorWatchdog -Executable $node -WorkingDirectory $RepositoryPath -Arguments $nodeArguments)
+  $launch = @{ Executable = $node; WorkingDirectory = $RepositoryPath; Arguments = $nodeArguments }
+  if ($batchRequested) { exit (Invoke-CodexSupervisorWatchdog @launch) }
+  exit (Invoke-CodexSupervisorRecovery @launch -CanRetry {
+    [PersianToolbox.AgentLoop.SupervisorJob]::IsIdle() -and
+      (Test-CodexSupervisorRetryAllowed -RuntimePath $RuntimePath)
+  })
 } catch {
   Write-Error -ErrorAction Continue 'Supervisor cycle rejected or unavailable. Use portfolio doctor to inspect readiness.'
   exit 1

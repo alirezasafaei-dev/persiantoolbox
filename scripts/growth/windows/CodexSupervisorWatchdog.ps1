@@ -53,7 +53,7 @@ function Invoke-CodexSupervisorWatchdog {
       if (!$process.HasExited) {
         try { $process.Kill($true) }
         catch [InvalidOperationException] { if (!$process.HasExited) { throw } }
-        $null = $process.WaitForExit(2000)
+        if (!$process.WaitForExit(2000)) { throw 'Watchdog could not confirm process exit.' }
       }
     } finally {
       try {
@@ -66,4 +66,46 @@ function Invoke-CodexSupervisorWatchdog {
       }
     }
   }
+}
+
+function Test-CodexSupervisorRetryAllowed {
+  param([Parameter(Mandatory)][string]$RuntimePath)
+
+  $control = Join-Path $RuntimePath 'control.json'
+  try {
+    $item = Get-Item -LiteralPath $control -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or $item.LinkType -or $item.Length -gt 2000000) { return $false }
+    $state = Get-Content -LiteralPath $control -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    return $state -is [System.Collections.IDictionary] -and
+      $state['mode'] -is [string] -and $state['mode'] -ceq 'RUNNING'
+  } catch [System.Management.Automation.ItemNotFoundException] {
+    return $true
+  } catch {
+    return $false
+  }
+}
+
+function Invoke-CodexSupervisorRecovery {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string]$Executable,
+    [Parameter(Mandatory)][string]$WorkingDirectory,
+    [Parameter(Mandatory)][string[]]$Arguments,
+    [Parameter(Mandatory)][scriptblock]$CanRetry,
+    [int]$StartupMs = 25000,
+    [int]$FirstAttemptMs = 60000,
+    [int]$MaximumMs = 110000,
+    [int]$DelayMs = 1000
+  )
+
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  $child = @{ Executable = $Executable; WorkingDirectory = $WorkingDirectory; Arguments = $Arguments; StartupMs = $StartupMs }
+  $result = Invoke-CodexSupervisorWatchdog @child -MaximumMs $FirstAttemptMs
+  if ($result -ne 124 -or !(& $CanRetry)) { return $result }
+  Start-Sleep -Milliseconds $DelayMs
+  # Reserve three seconds for process cleanup and the stdout drain.
+  $remaining = [int]($MaximumMs - $watch.ElapsedMilliseconds - 3000)
+  if ($remaining -le 0 -or !(& $CanRetry)) { return $result }
+  Write-Information 'Supervisor is retrying the local cycle once after watchdog timeout.' -InformationAction Continue
+  return (Invoke-CodexSupervisorWatchdog @child -MaximumMs $remaining)
 }

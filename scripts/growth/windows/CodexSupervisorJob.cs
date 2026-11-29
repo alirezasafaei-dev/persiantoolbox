@@ -13,6 +13,7 @@ namespace PersianToolbox.AgentLoop
         private const uint KillOnJobClose = 0x00002000;
         private const uint RequiredFlags = KillOnJobClose | LimitActiveProcess | LimitProcessMemory | LimitJobMemory;
         private const int ExtendedLimitInformation = 9;
+        private const int BasicAccountingInformation = 1;
 
         // Keep this non-inheritable handle alive for the supervisor's entire process.
         // Closing the last handle ends the job, including inherited children.
@@ -65,6 +66,29 @@ namespace PersianToolbox.AgentLoop
             }
         }
 
+        public static bool IsIdle()
+        {
+            if (activeJob == null)
+                throw new InvalidOperationException("Supervisor does not own a job.");
+            if (!QueryBasicAccounting(activeJob, BasicAccountingInformation,
+                out var accounting, (uint)Marshal.SizeOf<BasicAccounting>(), IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            return accounting.ActiveProcesses == 1;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BasicAccounting
+        {
+            public long TotalUserTime;
+            public long TotalKernelTime;
+            public long CurrentPeriodUserTime;
+            public long CurrentPeriodKernelTime;
+            public uint TotalPageFaults;
+            public uint TotalProcesses;
+            public uint ActiveProcesses;
+            public uint TotalTerminatedProcesses;
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         private struct BasicLimits
         {
@@ -113,6 +137,11 @@ namespace PersianToolbox.AgentLoop
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool QueryInformationJobObject(
             SafeFileHandle job, int infoClass, out ExtendedLimits limits, uint length, IntPtr returnedLength);
+
+        [DllImport("kernel32.dll", EntryPoint = "QueryInformationJobObject", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool QueryBasicAccounting(
+            SafeFileHandle job, int infoClass, out BasicAccounting accounting, uint length, IntPtr returnedLength);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

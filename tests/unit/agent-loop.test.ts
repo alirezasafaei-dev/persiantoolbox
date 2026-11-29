@@ -440,7 +440,10 @@ describe('Windows supervisor and hook safety', () => {
     expect(script).toContain('Global\\PersianToolbox-CodexMissionSupervisor');
     expect(script).toContain("else { 'run' }");
     expect(script).toContain("'portfolio', $portfolioAction, $PortfolioPath, $RuntimePath");
-    expect(script).toContain('Invoke-CodexSupervisorWatchdog -Executable $node');
+    expect(script).toContain(
+      'if ($batchRequested) { exit (Invoke-CodexSupervisorWatchdog @launch) }',
+    );
+    expect(script).toContain('Invoke-CodexSupervisorRecovery @launch');
     expect(installer).not.toMatch(/-(?:SchedulerCanary|PilotCodexExe|PdfBaseSha|PdfHeadSha)\b/);
     expect(script).not.toContain('git fetch');
     expect(script).not.toContain('agent-loop:run --executor');

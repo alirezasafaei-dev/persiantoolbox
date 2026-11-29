@@ -21,7 +21,9 @@ function Start-FixtureProcess([string]$Role) {
 if ($Mode -eq 'Supervisor') {
   Add-Type -Path (Join-Path $PSScriptRoot 'CodexSupervisorJob.cs')
   [PersianToolbox.AgentLoop.SupervisorJob]::Attach()
+  if (![PersianToolbox.AgentLoop.SupervisorJob]::IsIdle()) { throw 'The job should initially contain only the supervisor.' }
   $child = Start-FixtureProcess 'Child'
+  if ([PersianToolbox.AgentLoop.SupervisorJob]::IsIdle()) { throw 'The job did not count the live child.' }
   $child.WaitForExit()
   exit $child.ExitCode
 }

@@ -7,6 +7,13 @@ $fixture = Join-Path $root 'probe.ps1'
 $pwsh = (Get-Process -Id $PID).Path
 @'
 param([string]$Probe)
+if ($Probe -eq 'retry') {
+  $marker = Join-Path $PSScriptRoot 'attempt.txt'
+  if (Test-Path -LiteralPath $marker) { Write-Output 'checkpoint reused'; exit 0 }
+  [IO.File]::WriteAllText($marker, 'completed')
+  Start-Sleep -Seconds 10
+  exit 99
+}
 if ($Probe -eq 'silent') { Start-Sleep -Seconds 10; exit 99 }
 [IO.File]::WriteAllText($env:ASDEV_SUPERVISOR_HEARTBEAT, '1')
 if ($Probe -eq 'healthy') { Write-Output 'fixture result'; exit 7 }
@@ -34,7 +41,29 @@ try {
     }
   }
   Write-Output 'PASS watchdog preserves native exit and stops silent, stalled and over-deadline processes.'
+  $marker = Join-Path $root 'attempt.txt'
+  $control = Join-Path $root 'control.json'
+  $arguments = @('-NoProfile', '-NonInteractive', '-File', $fixture, '-Probe', 'retry')
+  foreach ($allowsRetry in @($true, $false)) {
+    $mode = if ($allowsRetry) { 'RUNNING' } else { 'EMERGENCY_STOP' }
+    @{ mode = $mode } | ConvertTo-Json -Compress | Set-Content -LiteralPath $control
+    $reported = @(Invoke-CodexSupervisorRecovery -Executable $pwsh -WorkingDirectory $root -Arguments $arguments -CanRetry { Test-CodexSupervisorRetryAllowed -RuntimePath $root } -StartupMs 1300 -FirstAttemptMs 2000 -MaximumMs 6500 -DelayMs 100 6>&1)
+    $exitCode = $reported | Where-Object { $_ -is [int] } | Select-Object -Last 1
+    $info = $reported | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }
+    $expectedCode = if ($allowsRetry) { 0 } else { 124 }
+    if ($exitCode -ne $expectedCode -or (($info.MessageData -contains 'checkpoint reused') -ne $allowsRetry)) {
+      throw 'Retry did not honor the gate or reuse the durable fixture checkpoint.'
+    }
+    Remove-Item -LiteralPath $marker
+  }
+  '{"mode":["RUNNING"]}' | Set-Content -LiteralPath $control
+  if (Test-CodexSupervisorRetryAllowed -RuntimePath $root) { throw 'Malformed control state allowed retry.' }
+  Remove-Item -LiteralPath $control
+  if (!(Test-CodexSupervisorRetryAllowed -RuntimePath $root)) { throw 'Absent control did not preserve the default running state.' }
+  Write-Output 'PASS one retry reuses its checkpoint and a closed gate prevents the retry.'
 } finally {
+  if ($control -and (Test-Path -LiteralPath $control -PathType Leaf)) { Remove-Item -LiteralPath $control }
+  if ($marker -and (Test-Path -LiteralPath $marker -PathType Leaf)) { Remove-Item -LiteralPath $marker }
   Remove-Item -LiteralPath $fixture
   [IO.Directory]::Delete($root)
 }
