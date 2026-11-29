@@ -8,7 +8,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { runCodexWorkerCanary } from './codex-worker-canary.js';
 
 export interface PortfolioPaths {
@@ -257,20 +257,59 @@ export function inspectPortfolio(paths: PortfolioPaths) {
 
 const workerStage = 'ops-002-codex-canary-v1';
 
-function workerStatus(paths: PortfolioPaths) {
-  for (const [suffix, status] of [
-    ['receipt', 'WORKER_VERIFIED'],
-    ['claim', 'NEEDS_RECONCILIATION'],
-  ] as const) {
-    try {
-      const record = object(readJson(join(paths.runtime, `${workerStage}-${suffix}.json`)));
-      if (record['stage'] !== workerStage) throw new Error('Invalid worker stage record');
-      return status;
-    } catch (error) {
-      if (!missing(error, 'ENOENT')) throw error;
-    }
+function workerFile(paths: PortfolioPaths, suffix: 'claim' | 'checkpoint' | 'receipt') {
+  return join(paths.runtime, `${workerStage}-${suffix}.json`);
+}
+
+function readWorkerFile(paths: PortfolioPaths, suffix: Parameters<typeof workerFile>[1]) {
+  try {
+    const record = object(readJson(workerFile(paths, suffix)));
+    if (record['stage'] !== workerStage) throw new Error('Invalid worker stage record');
+    return record;
+  } catch (error) {
+    if (missing(error, 'ENOENT')) return undefined;
+    throw error;
   }
-  return 'UNSTARTED';
+}
+
+function verifyWorkerRecord(record: Record<string, unknown>) {
+  const usage = object(record['usage']);
+  const started = record['startedAt'];
+  const completed = record['completedAt'];
+  const [input, cached, output] = [
+    usage['inputTokens'],
+    usage['cachedInputTokens'],
+    usage['outputTokens'],
+  ];
+  if (
+    record['status'] !== 'COMPLETED' ||
+    record['taskId'] !== pilotTask ||
+    record['provider'] !== 'codex-chatgpt' ||
+    record['scope'] !== 'structured-public-qa-canary' ||
+    record['cases'] !== 3 ||
+    record['exitCode'] !== 0 ||
+    typeof started !== 'string' ||
+    typeof completed !== 'string' ||
+    !(Date.parse(started) <= Date.parse(completed)) ||
+    typeof input !== 'number' ||
+    typeof cached !== 'number' ||
+    typeof output !== 'number' ||
+    [input, cached, output].some((count) => !Number.isSafeInteger(count) || count < 0) ||
+    cached > input
+  )
+    throw new Error('Invalid worker evidence record');
+}
+
+function workerStatus(paths: PortfolioPaths) {
+  const receipt = readWorkerFile(paths, 'receipt');
+  const claim = readWorkerFile(paths, 'claim');
+  if (receipt) {
+    verifyWorkerRecord(receipt);
+    if (!claim || receipt['taskReceipt'] !== claim['taskReceipt'])
+      throw new Error('Worker receipt does not match its claim');
+    return 'WORKER_VERIFIED';
+  }
+  return claim ? 'NEEDS_RECONCILIATION' : 'UNSTARTED';
 }
 
 export async function runPortfolioWorkerCycle(
@@ -281,19 +320,13 @@ export async function runPortfolioWorkerCycle(
   const current = mode(paths);
   if (current !== 'RUNNING') return { status: current };
   const initial = workerStatus(paths);
-  if (initial !== 'UNSTARTED') return { status: initial };
+  if (initial === 'WORKER_VERIFIED') return { status: initial };
   const input = readInputs(paths);
   const task = input.byId.get(pilotTask);
   if (!task || route(paths, input, task) !== 'RECORDED' || signal?.aborted)
-    return { status: 'IDLE' };
+    return { status: initial === 'UNSTARTED' ? 'IDLE' : initial };
 
-  ensureRuntime(paths);
-  const claim = join(paths.runtime, `${workerStage}-claim.json`);
-  // An interrupted call may already have consumed quota. Keep its claim until
-  // the outcome is reconciled, even if a portfolio fingerprint is edited.
-  if (!publish(claim, { stage: workerStage, claimedAt: new Date().toISOString() }, false))
-    return { status: workerStatus(paths) };
-
+  const taskReceipt = basename(receiptPath(paths, task));
   const eligible = () => {
     if (signal?.aborted || mode(paths) !== 'RUNNING') return false;
     const latest = readInputs(paths);
@@ -303,18 +336,41 @@ export async function runPortfolioWorkerCycle(
       route(paths, latest, entry) === 'RECORDED'
     );
   };
+  const promote = () => {
+    const claim = readWorkerFile(paths, 'claim');
+    const checkpoint = readWorkerFile(paths, 'checkpoint');
+    if (
+      checkpoint &&
+      claim?.['taskReceipt'] === taskReceipt &&
+      checkpoint['taskReceipt'] === taskReceipt &&
+      eligible()
+    ) {
+      verifyWorkerRecord(checkpoint);
+      publish(workerFile(paths, 'receipt'), checkpoint, false);
+    }
+    return { status: workerStatus(paths) };
+  };
+  if (initial === 'NEEDS_RECONCILIATION') return promote();
+
+  ensureRuntime(paths);
+  // An interrupted call may already have consumed quota. Keep its claim, even
+  // if the task fingerprint changes. Only accept a checkpoint from this task.
+  if (
+    !publish(
+      workerFile(paths, 'claim'),
+      { stage: workerStage, taskReceipt, claimedAt: new Date().toISOString() },
+      false,
+    )
+  )
+    return promote();
+
   try {
     if (eligible()) {
       const evidence = await runWorker();
-      if (
-        eligible() &&
-        publish(
-          join(paths.runtime, `${workerStage}-receipt.json`),
-          { stage: workerStage, ...evidence },
-          false,
-        )
-      )
-        return { status: 'WORKER_VERIFIED' as const };
+      const checkpoint = { stage: workerStage, taskReceipt, ...evidence };
+      verifyWorkerRecord(checkpoint);
+      publish(workerFile(paths, 'checkpoint'), checkpoint, false);
+      return promote();
     }
   } catch {
     // The durable claim is the evidence when the attempt has no accepted result.

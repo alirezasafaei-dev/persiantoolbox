@@ -96,6 +96,40 @@ describe('zero-spend portfolio intake', () => {
     expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'NEEDS_RECONCILIATION' });
     expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'EMERGENCY_STOP' });
     expect(worker).toHaveBeenCalledTimes(1);
+    controlPortfolio(f, 'clear-emergency');
+    controlPortfolio(f, 'resume');
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'WORKER_VERIFIED' });
+    expect(worker).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not publish a checkpoint when the canonical task no longer matches its claim', async () => {
+    const f = fixture();
+    runPortfolioCycle(f);
+    const worker = vi.fn(async () => {
+      controlPortfolio(f, 'pause');
+      return workerEvidence;
+    });
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'NEEDS_RECONCILIATION' });
+    controlPortfolio(f, 'resume');
+    writeFileSync(
+      f.backlog,
+      JSON.stringify({ tasks: [task('OPS-002', { duplicate_fingerprint: 'changed' })] }),
+    );
+    runPortfolioCycle(f);
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'NEEDS_RECONCILIATION' });
+    expect(worker).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a receipt whose stage marker has no verified evidence', async () => {
+    const f = fixture();
+    runPortfolioCycle(f);
+    writeFileSync(
+      join(f.runtime, 'ops-002-codex-canary-v1-receipt.json'),
+      JSON.stringify({ stage: 'ops-002-codex-canary-v1' }),
+    );
+    const worker = vi.fn(async () => workerEvidence);
+    await expect(runPortfolioWorkerCycle(f, worker)).rejects.toThrow();
+    expect(worker).not.toHaveBeenCalled();
   });
   it('runs a fixed validation once and leaves the canonical input unchanged', () => {
     const f = fixture();
