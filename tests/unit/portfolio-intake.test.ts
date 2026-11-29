@@ -1,14 +1,26 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   controlPortfolio,
   runPortfolioCycle,
+  runPortfolioWorkerCycle,
   inspectPortfolio,
 } from '../../scripts/growth/agent-loop/portfolio.js';
 
 const roots: string[] = [];
+const workerEvidence = {
+  status: 'COMPLETED' as const,
+  taskId: 'OPS-002' as const,
+  provider: 'codex-chatgpt' as const,
+  scope: 'structured-public-qa-canary' as const,
+  cases: 3 as const,
+  usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 2 },
+  startedAt: '2026-11-29T00:00:00.000Z',
+  completedAt: '2026-11-29T00:00:01.000Z',
+  exitCode: 0,
+};
 const task = (task_id: string, extra = {}) => ({
   task_id,
   status: 'READY_FOR_REVIEW',
@@ -38,6 +50,53 @@ afterEach(() => {
 });
 
 describe('zero-spend portfolio intake', () => {
+  it('claims the approved worker stage once across competing cycles and restarts', async () => {
+    const f = fixture([task('EXTERNAL-001', { approval_required: true }), task('OPS-002')]);
+    const worker = vi.fn(async () => workerEvidence);
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'IDLE' });
+    expect(runPortfolioCycle(f).status).toBe('COMPLETED');
+    const results = await Promise.all([
+      runPortfolioWorkerCycle(f, worker),
+      runPortfolioWorkerCycle(f, worker),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([
+      'WORKER_VERIFIED',
+      'NEEDS_RECONCILIATION',
+    ]);
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'WORKER_VERIFIED' });
+    expect(worker).toHaveBeenCalledTimes(1);
+    expect(inspectPortfolio(f).tasks[0]?.status).toBe('WAITING_FOR_OWNER');
+  });
+
+  it('blocks repeat dispatch after an uncertain result, even after a fingerprint change', async () => {
+    const f = fixture();
+    runPortfolioCycle(f);
+    const broken = vi.fn(async () => {
+      throw new Error('private details');
+    });
+    expect(await runPortfolioWorkerCycle(f, broken)).toEqual({
+      status: 'NEEDS_RECONCILIATION',
+    });
+    writeFileSync(
+      f.backlog,
+      JSON.stringify({ tasks: [task('OPS-002', { duplicate_fingerprint: 'changed' })] }),
+    );
+    const worker = vi.fn(async () => workerEvidence);
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'NEEDS_RECONCILIATION' });
+    expect(worker).not.toHaveBeenCalled();
+  });
+
+  it('withholds verification if execution mode changes before publication', async () => {
+    const f = fixture();
+    runPortfolioCycle(f);
+    const worker = vi.fn(async () => {
+      controlPortfolio(f, 'emergency-stop');
+      return workerEvidence;
+    });
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'NEEDS_RECONCILIATION' });
+    expect(await runPortfolioWorkerCycle(f, worker)).toEqual({ status: 'EMERGENCY_STOP' });
+    expect(worker).toHaveBeenCalledTimes(1);
+  });
   it('runs a fixed validation once and leaves the canonical input unchanged', () => {
     const f = fixture();
     const original = readFileSync(f.backlog, 'utf8');

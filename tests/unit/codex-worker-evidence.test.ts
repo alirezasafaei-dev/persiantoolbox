@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { validateWorkerResult } from '../../scripts/growth/agent-loop/codex-worker-evidence.js';
+
+const records = [
+  { type: 'thread.started', thread_id: 'synthetic-thread' },
+  { type: 'turn.started' },
+  { type: 'item.completed', item: { type: 'agent_message', text: '{"answer":9}' } },
+  {
+    type: 'turn.completed',
+    usage: { input_tokens: 100, output_tokens: 10, cached_input_tokens: 0 },
+  },
+].map((event) => JSON.stringify(event));
+
+describe('Codex worker evidence gate', () => {
+  it('accepts validated JSON and returns bounded usage only', () => {
+    expect(
+      validateWorkerResult(0, records.join('\n'), '{"answer":9}', (result) => {
+        expect(result).toEqual({ answer: 9 });
+      }),
+    ).toEqual({ inputTokens: 100, outputTokens: 10, cachedInputTokens: 0 });
+  });
+
+  it.each([
+    [1, records, '{"answer":9}'],
+    [0, records.slice(0, -1), '{"answer":9}'],
+    [
+      0,
+      [
+        ...records.slice(0, -1),
+        '{"type":"item.completed","item":{"type":"command_execution"}}',
+        records.at(-1)!,
+      ],
+      '{"answer":9}',
+    ],
+    [0, records, '{"answer":8}'],
+    [0, [...records, 'garbage'], '{"answer":9}'],
+  ])('rejects an unverified receipt', (code, events, result) => {
+    expect(() => validateWorkerResult(code, events.join('\n'), result, () => {})).toThrow();
+  });
+
+  it('lets the independent acceptance check reject a syntactically valid result', () => {
+    expect(() =>
+      validateWorkerResult(0, records.join('\n'), '{"answer":9}', () => {
+        throw new Error('acceptance criteria failed');
+      }),
+    ).toThrow('acceptance criteria failed');
+  });
+});

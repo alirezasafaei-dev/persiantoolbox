@@ -1,6 +1,6 @@
 # Windows portfolio pilot
 
-This pilot extends the existing agent-loop CLI and Windows runner. It reads the portfolio backlog and active state and publishes a local receipt for its fixed, zero-cost OPS-002 intake validation. The receipt is evidence of intake, not completion of OPS-002. The pilot consumes no model quota and accepts no task-supplied executable, prompt, or external operation. The legacy Codex/OpenCode executor stays outside the scheduled pilot.
+This pilot extends the existing agent-loop CLI and Windows runner. It reads the portfolio backlog and active state and publishes a zero-cost receipt for OPS-002 intake. The scheduled runner performs intake only. The CLI can also run one explicitly selected Codex canary after intake. Both receipts are evidence for stages of OPS-002. Canonical completion requires separate acceptance.
 
 Run the commands below from a reviewed PersianToolbox checkout. Set the portfolio path to the existing private checkout's portfolio-control directory and the runtime path to a dedicated directory under LOCALAPPDATA. Use NTFS for atomic receipt publication. Keep runtime files outside both Git checkouts. Only the owner or a trusted local operator should have write access to these directories.
 
@@ -12,5 +12,13 @@ pwsh -NoProfile -File scripts/growth/windows/Register-CodexMissionSupervisor.ps1
 ```
 
 Other CLI actions are queue, providers, budget, approvals, weekly, poll, pause, resume, stop, emergency-stop and clear-emergency. Poll has a five-minute bound and runs only local intake. Pause and stop are observed between cycles. Emergency-stop prevents later cycles until clear-emergency is followed by resume. The current read-only validation requires no child-agent cancellation. Do not use a receipt as authority to execute a provider or alter the canonical mission state.
+
+For a bounded operator-run canary, set `$CodexExe` to the trusted installed Codex executable's absolute path. After successful intake, run:
+
+```powershell
+pnpm exec tsx scripts/growth/agent-loop/index.ts portfolio worker-run $PortfolioPath $RuntimePath $CodexExe
+```
+
+The canary sends three synthetic calendar examples via an existing ChatGPT sign-in. The CLI forces ChatGPT authentication, restricts the environment, disables shell and web tools, and runs with the Codex read-only sandbox. The worker stage uses one durable claim per runtime. `WORKER_VERIFIED` means the structured response passed the arithmetic validation. `NEEDS_RECONCILIATION` means a claim exists without an accepted receipt. Preserve that claim and inspect local evidence before considering another run, because the request may have consumed subscription quota. Use the same runtime to preserve the duplicate protection. Emergency stop requests cancellation and prevents further dispatch until explicitly cleared. OS-level worker confinement and scheduled model execution remain acceptance items.
 
 After acceptance, the installer takes OwnerApproved, saves the previous scheduler XML if present and registers the reviewed runner disabled. Preview does not write. Restore uses the saved XML and may reinstate the prior trigger and enabled state. The installer does not alter the power plan. Before enabling, verify the registration applies to the intended interactive identity and review end-to-end isolation and restart behavior. Full model dispatch, headless sign-in, verified power handling, charge enforcement for paid providers and actual reboot acceptance are outside this pilot.

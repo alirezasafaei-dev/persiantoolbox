@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import type { runCodexWorkerCanary } from './codex-worker-canary.js';
 
 export interface PortfolioPaths {
   backlog: string;
@@ -243,14 +244,83 @@ export function inspectPortfolio(paths: PortfolioPaths) {
   return {
     mode: mode(paths),
     tasks: input.tasks.map((task) => ({ id: task.task_id, status: route(paths, input, task) })),
+    worker: workerStatus(paths),
     adapters: {
       local: 'READY',
-      codex: 'MANUAL_ONLY',
+      codex: 'BOUNDED_OPT_IN',
       gemini: 'BILLING_UNVERIFIED',
       opencode: 'ISOLATION_REQUIRED',
     },
     costLimitUsd: 0,
   };
+}
+
+const workerStage = 'ops-002-codex-canary-v1';
+
+function workerStatus(paths: PortfolioPaths) {
+  for (const [suffix, status] of [
+    ['receipt', 'WORKER_VERIFIED'],
+    ['claim', 'NEEDS_RECONCILIATION'],
+  ] as const) {
+    try {
+      const record = object(readJson(join(paths.runtime, `${workerStage}-${suffix}.json`)));
+      if (record['stage'] !== workerStage) throw new Error('Invalid worker stage record');
+      return status;
+    } catch (error) {
+      if (!missing(error, 'ENOENT')) throw error;
+    }
+  }
+  return 'UNSTARTED';
+}
+
+export async function runPortfolioWorkerCycle(
+  paths: PortfolioPaths,
+  runWorker: () => ReturnType<typeof runCodexWorkerCanary>,
+  signal?: AbortSignal,
+) {
+  const current = mode(paths);
+  if (current !== 'RUNNING') return { status: current };
+  const initial = workerStatus(paths);
+  if (initial !== 'UNSTARTED') return { status: initial };
+  const input = readInputs(paths);
+  const task = input.byId.get(pilotTask);
+  if (!task || route(paths, input, task) !== 'RECORDED' || signal?.aborted)
+    return { status: 'IDLE' };
+
+  ensureRuntime(paths);
+  const claim = join(paths.runtime, `${workerStage}-claim.json`);
+  // An interrupted call may already have consumed quota. Keep its claim until
+  // the outcome is reconciled, even if a portfolio fingerprint is edited.
+  if (!publish(claim, { stage: workerStage, claimedAt: new Date().toISOString() }, false))
+    return { status: workerStatus(paths) };
+
+  const eligible = () => {
+    if (signal?.aborted || mode(paths) !== 'RUNNING') return false;
+    const latest = readInputs(paths);
+    const entry = latest.byId.get(pilotTask);
+    return (
+      entry?.duplicate_fingerprint === task.duplicate_fingerprint &&
+      route(paths, latest, entry) === 'RECORDED'
+    );
+  };
+  try {
+    if (eligible()) {
+      const evidence = await runWorker();
+      if (
+        eligible() &&
+        publish(
+          join(paths.runtime, `${workerStage}-receipt.json`),
+          { stage: workerStage, ...evidence },
+          false,
+        )
+      )
+        return { status: 'WORKER_VERIFIED' as const };
+    }
+  } catch {
+    // The durable claim is the evidence when the attempt has no accepted result.
+    // Provider output and error strings do not belong in the portfolio projection.
+  }
+  return { status: 'NEEDS_RECONCILIATION' as const };
 }
 
 export function runPortfolioCycle(paths: PortfolioPaths) {

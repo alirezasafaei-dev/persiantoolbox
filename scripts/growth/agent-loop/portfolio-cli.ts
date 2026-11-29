@@ -1,7 +1,13 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { controlPortfolio, inspectPortfolio, runPortfolioCycle } from './portfolio.js';
+import {
+  controlPortfolio,
+  inspectPortfolio,
+  runPortfolioCycle,
+  runPortfolioWorkerCycle,
+} from './portfolio.js';
+import { runCodexWorkerCanary } from './codex-worker-canary.js';
 
 const controls = ['pause', 'resume', 'stop', 'emergency-stop', 'clear-emergency'] as const;
 type Control = (typeof controls)[number];
@@ -32,8 +38,14 @@ function paths(directory: string, runtime: string) {
 }
 
 export async function runPortfolioCommand(args: string[]): Promise<void> {
-  const [action, directory, runtime, extra] = args;
-  if (!action || !directory || !runtime || extra !== undefined)
+  const [action, directory, runtime, extra, unexpected] = args;
+  if (
+    !action ||
+    !directory ||
+    !runtime ||
+    unexpected !== undefined ||
+    (extra !== undefined && action !== 'worker-run')
+  )
     throw new Error('Invalid portfolio arguments');
   const input = paths(directory, runtime);
   const emit = (value: unknown) => console.log(JSON.stringify(value));
@@ -69,9 +81,39 @@ export async function runPortfolioCommand(args: string[]): Promise<void> {
     console.log(action === 'daily' ? '# وضعیت روزانه سبد' : '# خلاصه مرور هفتگی سبد');
     console.log('حالت اجرا ' + status.mode);
     for (const [key, count] of byStatus) console.log('- ' + labels[key] + ' · ' + count);
-    console.log('- مصرف مدل این مسیر صفر است. KPI، CI و نسخه زنده از پرونده پروژه‌ها بررسی شوند.');
+    console.log('- وضعیت مرحله آزمایشی Codex ' + status.worker);
+    console.log('- KPI، CI و نسخه زنده از پرونده پروژه‌ها بررسی شوند.');
     return;
   }
+  if (action === 'worker-run') {
+    if (!extra) throw new Error('Codex worker requires an explicit executable');
+    const controller = new AbortController();
+    const interrupt = () => controller.abort();
+    process.once('SIGINT', interrupt);
+    process.once('SIGTERM', interrupt);
+    const observe = setInterval(() => {
+      try {
+        if (inspectPortfolio(input).mode !== 'RUNNING') controller.abort();
+      } catch {
+        controller.abort();
+      }
+    }, 500);
+    try {
+      emit(
+        await runPortfolioWorkerCycle(
+          input,
+          () => runCodexWorkerCanary(extra, input.runtime, controller.signal),
+          controller.signal,
+        ),
+      );
+    } finally {
+      clearInterval(observe);
+      process.off('SIGINT', interrupt);
+      process.off('SIGTERM', interrupt);
+    }
+    return;
+  }
+
   if (action === 'run') {
     emit(runPortfolioCycle(input));
     return;
