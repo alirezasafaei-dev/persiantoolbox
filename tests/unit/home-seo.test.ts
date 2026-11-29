@@ -37,13 +37,13 @@ describe('homepage SEO helpers', () => {
   it('dates SEO-updated routes for the next sitemap crawl', () => {
     const changedRoutes = [
       '/tools/check-penalty',
-      '/tools/invoice-generator',
       '/validation-tools/national-id',
       '/validation-tools/postal-code',
     ];
     for (const route of changedRoutes) {
       expect(getToolByPathOrThrow(route).lastModified).toBe('2026-09-13');
     }
+    expect(getToolByPathOrThrow('/tools/invoice-generator').lastModified).toBe('2026-11-21');
     const pdfRoutes = [
       '/pdf-tools/split/split-pdf',
       '/pdf-tools/merge/merge-pdf',
