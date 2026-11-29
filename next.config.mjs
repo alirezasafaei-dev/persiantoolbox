@@ -74,6 +74,8 @@ const nextConfig = {
       // Redirect confirmed category aliases before React streaming starts.
       ...[
         ['نگارش', 'متن'],
+        ['متنی', 'متن'],
+        ['ابزارها', 'ابزار'],
         ['راهنماها', 'راهنما'],
         ['آموزش', 'آموزشی'],
       ].map(([alias, primary]) => ({

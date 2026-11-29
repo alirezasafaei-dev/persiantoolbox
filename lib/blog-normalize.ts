@@ -39,6 +39,8 @@ export function normalizeSeriesLabel(series: unknown): string | null {
 
 const CATEGORY_ROUTE_ALIASES: Record<string, string> = {
   نگارش: 'متن',
+  متنی: 'متن',
+  ابزارها: 'ابزار',
   راهنماها: 'راهنما',
   آموزش: 'آموزشی',
 };
