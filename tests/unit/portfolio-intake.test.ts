@@ -6,6 +6,7 @@ import {
   controlPortfolio,
   runPortfolioCycle,
   runPortfolioWorkerCycle,
+  runPortfolioBatch,
   inspectPortfolio,
 } from '../../scripts/growth/agent-loop/portfolio.js';
 
@@ -50,6 +51,42 @@ afterEach(() => {
 });
 
 describe('zero-spend portfolio intake', () => {
+  it('continues to the PDF candidate after an unresolved worker and an owner gate', async () => {
+    const f = fixture([
+      task('OPS-002'),
+      task('APPROVAL-001', { approval_required: true }),
+      task('PT-PRODUCT-001'),
+    ]);
+    const worker = vi.fn(async () => {
+      throw new Error('uncertain model outcome');
+    });
+    const verify = vi.fn(() => ({ base: 'a'.repeat(40), head: 'b'.repeat(40) }));
+    const candidate = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+    expect(await runPortfolioBatch(f, worker, candidate, verify)).toMatchObject({
+      worker: 'NEEDS_RECONCILIATION',
+      pdf: 'PDF_DIFF_VERIFIED',
+    });
+    expect(inspectPortfolio(f).tasks[1]?.status).toBe('WAITING_FOR_OWNER');
+    expect(await runPortfolioBatch(f, worker, candidate, verify)).toMatchObject({
+      worker: 'NEEDS_RECONCILIATION',
+      pdf: 'PDF_DIFF_VERIFIED',
+    });
+    expect(worker).toHaveBeenCalledTimes(1);
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks a PDF candidate behind the owner gate', async () => {
+    const f = fixture([task('PT-PRODUCT-001', { approval_required: true })]);
+    const worker = vi.fn(async () => workerEvidence);
+    const candidate = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+    const verify = vi.fn(() => candidate);
+    expect(await runPortfolioBatch(f, worker, candidate, verify)).toMatchObject({
+      worker: 'IDLE',
+      pdf: 'WAITING_FOR_OWNER',
+    });
+    expect(worker).not.toHaveBeenCalled();
+    expect(verify).not.toHaveBeenCalled();
+  });
   it('claims the approved worker stage once across competing cycles and restarts', async () => {
     const f = fixture([task('EXTERNAL-001', { approval_required: true }), task('OPS-002')]);
     const worker = vi.fn(async () => workerEvidence);

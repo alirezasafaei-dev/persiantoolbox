@@ -223,7 +223,7 @@ function hasReceipt(paths: PortfolioPaths, task: Task): boolean {
   }
 }
 
-function route(paths: PortfolioPaths, input: ReturnType<typeof readInputs>, task: Task) {
+function gate(input: ReturnType<typeof readInputs>, task: Task) {
   if (
     task.status !== 'READY_FOR_REVIEW' ||
     task.priority === 'HOLD' ||
@@ -235,6 +235,12 @@ function route(paths: PortfolioPaths, input: ReturnType<typeof readInputs>, task
   if (input.claims.has(task.task_id)) return 'CLAIMED';
   if (task.dependencies.some((id) => input.byId.get(id)?.status !== 'DONE_VERIFIED'))
     return 'BLOCKED';
+  return 'READY';
+}
+
+function route(paths: PortfolioPaths, input: ReturnType<typeof readInputs>, task: Task) {
+  const status = gate(input, task);
+  if (status !== 'READY') return status;
   if (task.task_id !== pilotTask || task.project !== 'persiantoolbox') return 'BLOCKED';
   return hasReceipt(paths, task) ? 'RECORDED' : 'READY';
 }
@@ -401,4 +407,83 @@ export function runPortfolioCycle(paths: PortfolioPaths) {
   } as const;
   if (!publish(receiptPath(paths, task), receipt, false)) return { status: 'IDLE' };
   return receipt;
+}
+
+export interface PdfCandidate {
+  base: string;
+  head: string;
+}
+
+export async function runPortfolioBatch(
+  paths: PortfolioPaths,
+  runWorker: Parameters<typeof runPortfolioWorkerCycle>[1],
+  candidate: PdfCandidate,
+  verifyPdf: (candidate: PdfCandidate) => PdfCandidate,
+  signal?: AbortSignal,
+) {
+  const sha = /^[a-f0-9]{40}$/;
+  if (!sha.test(candidate.base) || !sha.test(candidate.head) || candidate.base === candidate.head)
+    throw new Error('PDF candidate requires two distinct, immutable commit IDs');
+  const intake = runPortfolioCycle(paths);
+  const worker = await runPortfolioWorkerCycle(paths, runWorker, signal);
+  const result = { intake: intake.status, worker: worker.status };
+  const current = mode(paths);
+  if (current !== 'RUNNING' || signal?.aborted)
+    return { ...result, pdf: current === 'RUNNING' ? 'CANCELLED' : current };
+  const input = readInputs(paths);
+  const task = input.byId.get('PT-PRODUCT-001');
+  if (!task || task.project !== 'persiantoolbox') return { ...result, pdf: 'IDLE' };
+  const status = gate(input, task);
+  if (status !== 'READY') return { ...result, pdf: status };
+
+  const digest = createHash('sha256')
+    .update(JSON.stringify([basename(receiptPath(paths, task)), candidate.base, candidate.head]))
+    .digest('hex');
+  const file = join(paths.runtime, `pdf-diff-${digest}.json`);
+  try {
+    const receipt = object(readJson(file));
+    if (
+      receipt['taskId'] !== task.task_id ||
+      receipt['check'] !== 'git-diff-check' ||
+      receipt['base'] !== candidate.base ||
+      receipt['head'] !== candidate.head ||
+      receipt['costUsd'] !== 0 ||
+      typeof receipt['completedAt'] !== 'string' ||
+      !Number.isFinite(Date.parse(receipt['completedAt']))
+    )
+      throw new Error('Invalid PDF verification receipt');
+    return { ...result, pdf: 'PDF_DIFF_VERIFIED' };
+  } catch (error) {
+    if (!missing(error, 'ENOENT')) throw error;
+  }
+  try {
+    const verified = verifyPdf(candidate);
+    if (verified.base !== candidate.base || verified.head !== candidate.head)
+      throw new Error('Unexpected PDF verification result');
+  } catch {
+    return { ...result, pdf: 'DIFF_CHECK_FAILED' };
+  }
+  const latest = readInputs(paths);
+  const entry = latest.byId.get(task.task_id);
+  if (
+    mode(paths) !== 'RUNNING' ||
+    signal?.aborted ||
+    entry?.project !== task.project ||
+    entry.duplicate_fingerprint !== task.duplicate_fingerprint ||
+    gate(latest, entry) !== 'READY'
+  )
+    return { ...result, pdf: 'RECHECK_REQUIRED' };
+  ensureRuntime(paths);
+  publish(
+    file,
+    {
+      taskId: task.task_id,
+      check: 'git-diff-check',
+      ...candidate,
+      costUsd: 0,
+      completedAt: new Date().toISOString(),
+    },
+    false,
+  );
+  return { ...result, pdf: 'PDF_DIFF_VERIFIED' };
 }

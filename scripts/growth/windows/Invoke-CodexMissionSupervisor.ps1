@@ -3,6 +3,9 @@ param(
   [string]$RepositoryPath = (Get-Location).Path,
   [string]$PortfolioPath,
   [string]$RuntimePath,
+  [string]$PilotCodexExe,
+  [string]$PdfBaseSha,
+  [string]$PdfHeadSha,
   [switch]$WhatIf
 )
 
@@ -26,6 +29,10 @@ try {
   if (-not $PortfolioPath -or -not $RuntimePath) {
     throw 'Explicit portfolio and local runtime directories are required.'
   }
+  $batchRequested = $PilotCodexExe -or $PdfBaseSha -or $PdfHeadSha
+  if ($batchRequested -and (-not $PilotCodexExe -or -not $PdfBaseSha -or -not $PdfHeadSha)) {
+    throw 'The bounded pilot requires an executable and both PDF commit IDs.'
+  }
   $entry = Join-Path $RepositoryPath 'scripts/growth/agent-loop/index.ts'
   $tsx = Join-Path $RepositoryPath 'node_modules/tsx/dist/cli.mjs'
   $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
@@ -35,10 +42,22 @@ try {
   # A fresh PowerShell invocation owns this process environment. Keep only
   # platform variables needed by the fixed local Node/tsx validation.
   $allowedEnvironment = @('SystemRoot', 'SystemDrive', 'WinDir', 'TEMP', 'TMP', 'ComSpec', 'PATHEXT', 'PATH')
+  if ($batchRequested) {
+    $allowedEnvironment += @('USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOME', 'CODEX_HOME', 'HOMEDRIVE', 'HOMEPATH')
+  }
   Get-ChildItem Env: | Where-Object { $_.Name -notin $allowedEnvironment } | ForEach-Object {
     [Environment]::SetEnvironmentVariable($_.Name, $null, 'Process')
   }
-  & $node $tsx $entry portfolio run $PortfolioPath $RuntimePath
+  if ($batchRequested) {
+    Push-Location -LiteralPath $RepositoryPath
+    try {
+      & $node $tsx $entry portfolio batch $PortfolioPath $RuntimePath $PilotCodexExe $PdfBaseSha $PdfHeadSha
+    } finally {
+      Pop-Location
+    }
+  } else {
+    & $node $tsx $entry portfolio run $PortfolioPath $RuntimePath
+  }
   exit $LASTEXITCODE
 } catch {
   Write-Error -ErrorAction Continue 'Supervisor cycle rejected or unavailable. Use portfolio doctor to inspect readiness.'

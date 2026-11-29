@@ -4,9 +4,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   controlPortfolio,
   inspectPortfolio,
+  runPortfolioBatch,
   runPortfolioCycle,
   runPortfolioWorkerCycle,
 } from './portfolio.js';
+import type { PdfCandidate } from './portfolio.js';
 import { runCodexWorkerCanary } from './codex-worker-canary.js';
 
 const controls = ['pause', 'resume', 'stop', 'emergency-stop', 'clear-emergency'] as const;
@@ -38,13 +40,13 @@ function paths(directory: string, runtime: string) {
 }
 
 export async function runPortfolioCommand(args: string[]): Promise<void> {
-  const [action, directory, runtime, extra, unexpected] = args;
+  const [action, directory, runtime, extra, base, head, unexpected] = args;
   if (
     !action ||
     !directory ||
     !runtime ||
     unexpected !== undefined ||
-    (extra !== undefined && action !== 'worker-run')
+    (action === 'batch' ? args.length !== 6 : args.length > (action === 'worker-run' ? 4 : 3))
   )
     throw new Error('Invalid portfolio arguments');
   const input = paths(directory, runtime);
@@ -85,8 +87,9 @@ export async function runPortfolioCommand(args: string[]): Promise<void> {
     console.log('- KPI، CI و نسخه زنده از پرونده پروژه‌ها بررسی شوند.');
     return;
   }
-  if (action === 'worker-run') {
-    if (!extra) throw new Error('Codex worker requires an explicit executable');
+  if (action === 'worker-run' || action === 'batch') {
+    if (!extra || !isAbsolute(extra) || basename(extra).toLowerCase() !== 'codex.exe')
+      throw new Error('Codex worker requires an explicit absolute executable');
     const controller = new AbortController();
     const interrupt = () => controller.abort();
     process.once('SIGINT', interrupt);
@@ -99,13 +102,14 @@ export async function runPortfolioCommand(args: string[]): Promise<void> {
       }
     }, 500);
     try {
-      emit(
-        await runPortfolioWorkerCycle(
-          input,
-          () => runCodexWorkerCanary(extra, input.runtime, controller.signal),
-          controller.signal,
-        ),
-      );
+      const runWorker = () => runCodexWorkerCanary(extra, input.runtime, controller.signal);
+      if (action === 'batch' && base && head)
+        emit(
+          await runPortfolioBatch(input, runWorker, { base, head }, verifyPdf, controller.signal),
+        );
+      else if (action === 'worker-run')
+        emit(await runPortfolioWorkerCycle(input, runWorker, controller.signal));
+      else throw new Error('PDF candidate arguments are required');
     } finally {
       clearInterval(observe);
       process.off('SIGINT', interrupt);
@@ -139,4 +143,22 @@ export async function runPortfolioCommand(args: string[]): Promise<void> {
     return;
   }
   throw new Error('Unknown portfolio action');
+}
+import { execFileSync } from 'node:child_process';
+
+function verifyPdf(candidate: PdfCandidate): PdfCandidate {
+  const git = (args: string[]) =>
+    execFileSync('git', args, {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      timeout: 10_000,
+      maxBuffer: 32_000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  for (const id of [candidate.base, candidate.head]) {
+    if (git(['cat-file', '-t', id]).trim() !== 'commit') throw new Error('Invalid commit type');
+  }
+  git(['diff', '--check', '--no-ext-diff', '--no-textconv', candidate.base, candidate.head, '--']);
+  return candidate;
 }
