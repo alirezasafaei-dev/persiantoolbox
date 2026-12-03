@@ -93,6 +93,12 @@ describe('date difference regression coverage', () => {
     expect(screen.getByLabelText('سال تاریخ شروع')).toHaveFocus();
   });
 
+  it('explains the calendar day boundary before the user enters dates', () => {
+    render(<DateDifferencePage />);
+
+    expect(screen.getByText(/اگر دو تاریخ یکی باشند، فاصله صفر روز است/)).toBeVisible();
+    expect(screen.getByText(/برای شمارش هر دو روزِ شروع و پایان، یک روز اضافه کنید/)).toBeVisible();
+  });
   it('calculates an exact one-day difference for consecutive Jalali dates', () => {
     render(<DateDifferencePage />);
 

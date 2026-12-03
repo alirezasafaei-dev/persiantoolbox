@@ -225,6 +225,10 @@ export default function DateDifferencePage() {
         />
       </div>
 
+      <p className="text-sm leading-7 text-(--text-muted)">
+        اگر دو تاریخ یکی باشند، فاصله صفر روز است. برای شمارش هر دو روزِ شروع و پایان، یک روز اضافه
+        کنید.
+      </p>
       {calculation.invalid ? (
         <p
           role="alert"
