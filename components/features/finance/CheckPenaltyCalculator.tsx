@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { Card } from '@/components/ui';
 import FinancialTransparencyBox from '@/components/finance/FinancialTransparencyBox';
-import { formatMoneyFa, toEnglishDigits } from '@/shared/utils';
+import { formatMoneyFa, parsePositiveDecimal } from '@/shared/utils';
 import ShareResult from '@/components/ui/ShareResult';
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/shared/analytics/events';
 
@@ -13,16 +13,6 @@ type Result = {
   total: number;
   ratio: number;
 };
-
-function parsePositiveDecimal(input: string): number | null {
-  const normalized = toEnglishDigits(input).trim();
-  if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/.test(normalized)) {
-    return null;
-  }
-
-  const value = Number(normalized.replaceAll(',', ''));
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
 
 function calculate(
   principal: number,
