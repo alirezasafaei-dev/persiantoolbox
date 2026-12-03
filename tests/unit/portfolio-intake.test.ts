@@ -8,6 +8,7 @@ import {
   runPortfolioWorkerCycle,
   runPortfolioBatch,
   inspectPortfolio,
+  summarizePortfolioReport,
 } from '../../scripts/growth/agent-loop/portfolio.js';
 
 const roots: string[] = [];
@@ -52,6 +53,42 @@ afterEach(() => {
 });
 
 describe('zero-spend portfolio intake', () => {
+  it('summarizes only validated receipts within the report window and lists owner decisions', async () => {
+    const f = fixture([
+      task('OPS-002'),
+      task('APPROVAL-001', { status: 'WAITING_FOR_OWNER', note: 'private-marker' }),
+      task('PT-PRODUCT-001'),
+    ]);
+    vi.setSystemTime(new Date('2026-11-29T02:00:00Z'));
+    const candidate = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+    await runPortfolioBatch(
+      f,
+      async () => workerEvidence,
+      candidate,
+      () => candidate,
+    );
+    const now = new Date('2026-12-03T11:00:00Z');
+    expect(summarizePortfolioReport(f, 'daily', now)).toMatchObject({
+      fromUtc: '2026-12-03',
+      workerRuns: [],
+      pdfRuns: [],
+      waitingForOwner: ['APPROVAL-001'],
+      usage: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
+    });
+    const report = summarizePortfolioReport(f, 'weekly', now);
+    expect(report).toMatchObject({
+      fromUtc: '2026-11-27',
+      throughUtc: '2026-12-03',
+      workerRuns: [
+        { taskId: 'OPS-002', profile: 'operator', completedAt: workerEvidence.completedAt },
+      ],
+      usage: workerEvidence.usage,
+      pdfRuns: [{ taskId: 'PT-PRODUCT-001', ...candidate }],
+      waitingForOwner: ['APPROVAL-001'],
+    });
+    expect(JSON.stringify(report)).not.toContain('private-marker');
+    expect(JSON.stringify(report)).not.toContain(f.runtime);
+  });
   it('tracks scheduled contract evidence without reopening an uncertain operator claim', async () => {
     vi.setSystemTime(new Date('2026-11-29T23:59:00Z'));
     const f = fixture();

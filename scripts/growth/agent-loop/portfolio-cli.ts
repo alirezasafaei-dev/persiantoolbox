@@ -7,6 +7,7 @@ import {
   runPortfolioBatch,
   runPortfolioCycle,
   runPortfolioWorkerCycle,
+  summarizePortfolioReport,
 } from './portfolio.js';
 import type { PdfCandidate } from './portfolio.js';
 import { runCodexWorkerCanary } from './codex-worker-canary.js';
@@ -85,7 +86,7 @@ async function runCommand(args: string[]): Promise<void> {
     return;
   }
   if (action === 'daily' || action === 'weekly') {
-    const status = inspectPortfolio(input);
+    const status = summarizePortfolioReport(input, action);
     const byStatus = new Map<string, number>();
     for (const task of status.tasks) {
       byStatus.set(task.status, (byStatus.get(task.status) ?? 0) + 1);
@@ -95,15 +96,30 @@ async function runCommand(args: string[]): Promise<void> {
       READY: 'آماده اعتبارسنجی',
       CLAIMED: 'دارای claim',
       WAITING_FOR_OWNER: 'منتظر تصمیم مالک',
-      BLOCKED: 'مسدود',
+      BLOCKED: 'مسدود در مسیر intake',
       SKIPPED: 'خارج از اجرای این چرخه',
     };
     console.log(action === 'daily' ? '# وضعیت روزانه سبد' : '# خلاصه مرور هفتگی سبد');
+    console.log('');
+    console.log(`بازه UTC از ${status.fromUtc} تا ${status.throughUtc}`);
     console.log('حالت اجرا ' + status.mode);
     for (const [key, count] of byStatus) console.log('- ' + labels[key] + ' · ' + count);
     console.log('- وضعیت مرحله آزمایشی Codex ' + status.worker);
     console.log('- وضعیت آزمون Scheduler ' + status.schedulerWorker);
     console.log('- تلاش باقی‌مانده Codex در روز UTC ' + status.codexBudget.remainingAttempts);
+    console.log('- شناسه‌های منتظر مالک ' + (status.waitingForOwner.join('، ') || 'هیچ‌کدام'));
+    console.log('- رسیدهای معتبر Codex در بازه ' + status.workerRuns.length);
+    for (const run of status.workerRuns) {
+      console.log(`  - ${run.taskId} · ${run.profile} · ${run.completedAt}`);
+    }
+    console.log('- رسیدهای بررسی Git برای PDF در بازه ' + status.pdfRuns.length);
+    for (const run of status.pdfRuns) {
+      console.log(`  - ${run.taskId} · ${run.head.slice(0, 8)} · ${run.completedAt}`);
+    }
+    console.log(
+      `- توکن ثبت‌شده · ورودی ${status.usage.inputTokens}، کش ${status.usage.cachedInputTokens}، خروجی ${status.usage.outputTokens}`,
+    );
+    console.log('- مبلغ واقعی صورتحساب اشتراک · UNKNOWN');
     console.log('- KPI، CI و نسخه زنده از پرونده پروژه‌ها بررسی شوند.');
     return;
   }

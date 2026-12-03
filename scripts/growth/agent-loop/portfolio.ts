@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   unlinkSync,
   writeFileSync,
@@ -247,7 +248,7 @@ function route(paths: PortfolioPaths, input: ReturnType<typeof readInputs>, task
   return hasReceipt(paths, task) ? 'RECORDED' : 'READY';
 }
 
-export function inspectPortfolio(paths: PortfolioPaths) {
+export function inspectPortfolio(paths: PortfolioPaths, now = new Date()) {
   const input = readInputs(paths);
   return {
     mode: mode(paths),
@@ -262,7 +263,7 @@ export function inspectPortfolio(paths: PortfolioPaths) {
       opencode: 'ISOLATION_REQUIRED',
     },
     costLimitUsd: 0,
-    codexBudget: inspectCodexBudget(paths, new Date().toISOString().slice(0, 10)),
+    codexBudget: inspectCodexBudget(paths, now.toISOString().slice(0, 10)),
   };
 }
 
@@ -342,18 +343,73 @@ function verifyWorkerRecord(record: Record<string, unknown>, profile: WorkerProf
     cached > input
   )
     throw new Error('Invalid worker evidence record');
+  return {
+    taskId: pilotTask,
+    profile,
+    completedAt: new Date(completed).toISOString(),
+    usage: { inputTokens: input, cachedInputTokens: cached, outputTokens: output },
+  };
+}
+
+function verifiedWorkerReceipt(paths: PortfolioPaths, profile: WorkerProfile) {
+  const receipt = readWorkerFile(paths, profile, 'receipt');
+  if (!receipt) return undefined;
+  const evidence = verifyWorkerRecord(receipt, profile);
+  const claim = readWorkerFile(paths, profile, 'claim');
+  if (!claim || receipt['taskReceipt'] !== claim['taskReceipt'])
+    throw new Error('Worker receipt does not match its claim');
+  return evidence;
 }
 
 function workerStatus(paths: PortfolioPaths, profile: WorkerProfile) {
-  const receipt = readWorkerFile(paths, profile, 'receipt');
-  const claim = readWorkerFile(paths, profile, 'claim');
-  if (receipt) {
-    verifyWorkerRecord(receipt, profile);
-    if (!claim || receipt['taskReceipt'] !== claim['taskReceipt'])
-      throw new Error('Worker receipt does not match its claim');
-    return 'WORKER_VERIFIED';
+  if (verifiedWorkerReceipt(paths, profile)) return 'WORKER_VERIFIED';
+  return readWorkerFile(paths, profile, 'claim') ? 'NEEDS_RECONCILIATION' : 'UNSTARTED';
+}
+
+export function summarizePortfolioReport(
+  paths: PortfolioPaths,
+  period: 'daily' | 'weekly',
+  now = new Date(),
+) {
+  const state = inspectPortfolio(paths, now);
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  if (period === 'weekly') start.setUTCDate(start.getUTCDate() - 6);
+  const workerRuns = (Object.keys(workerProfiles) as WorkerProfile[])
+    .map((profile) => verifiedWorkerReceipt(paths, profile))
+    .filter((run) => run !== undefined)
+    .filter(
+      (run) =>
+        Date.parse(run.completedAt) >= start.getTime() &&
+        Date.parse(run.completedAt) <= now.getTime(),
+    )
+    .sort((a, b) => a.completedAt.localeCompare(b.completedAt));
+  const task = readInputs(paths).byId.get('PT-PRODUCT-001');
+  const pdfRuns =
+    task?.project === 'persiantoolbox'
+      ? verifiedPdfReceipts(paths, task).filter(
+          (run) =>
+            Date.parse(run.completedAt) >= start.getTime() &&
+            Date.parse(run.completedAt) <= now.getTime(),
+        )
+      : [];
+  const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+  for (const run of workerRuns) {
+    usage.inputTokens += run.usage.inputTokens;
+    usage.cachedInputTokens += run.usage.cachedInputTokens;
+    usage.outputTokens += run.usage.outputTokens;
   }
-  return claim ? 'NEEDS_RECONCILIATION' : 'UNSTARTED';
+  return {
+    ...state,
+    fromUtc: start.toISOString().slice(0, 10),
+    throughUtc: now.toISOString().slice(0, 10),
+    workerRuns,
+    pdfRuns,
+    usage,
+    waitingForOwner: state.tasks
+      .filter((task) => task.status === 'WAITING_FOR_OWNER')
+      .map((task) => task.id),
+  };
 }
 
 export async function runPortfolioWorkerCycle(
@@ -457,6 +513,49 @@ export interface PdfCandidate {
   head: string;
 }
 
+function pdfReceiptName(paths: PortfolioPaths, task: Task, candidate: PdfCandidate) {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([basename(receiptPath(paths, task)), candidate.base, candidate.head]))
+    .digest('hex');
+  return `pdf-diff-${digest}.json`;
+}
+
+function readPdfReceipt(paths: PortfolioPaths, task: Task, file: string) {
+  const receipt = object(readJson(join(paths.runtime, file)));
+  const { base, head, completedAt } = receipt;
+  const sha = /^[a-f0-9]{40}$/;
+  if (
+    receipt['taskId'] !== task.task_id ||
+    receipt['check'] !== 'git-diff-check' ||
+    receipt['costUsd'] !== 0 ||
+    typeof base !== 'string' ||
+    !sha.test(base) ||
+    typeof head !== 'string' ||
+    !sha.test(head) ||
+    head === base ||
+    typeof completedAt !== 'string' ||
+    !Number.isFinite(Date.parse(completedAt))
+  )
+    throw new Error('Invalid PDF verification receipt');
+  if (file !== pdfReceiptName(paths, task, { base, head })) return undefined;
+  return { taskId: task.task_id, base, head, completedAt: new Date(completedAt).toISOString() };
+}
+
+function verifiedPdfReceipts(paths: PortfolioPaths, task: Task) {
+  try {
+    const files = readdirSync(paths.runtime).filter((name) =>
+      /^pdf-diff-[a-f0-9]{64}\.json$/.test(name),
+    );
+    if (files.length > 200) throw new Error('Too many PDF verification receipts');
+    return files
+      .map((name) => readPdfReceipt(paths, task, name))
+      .filter((receipt) => receipt !== undefined);
+  } catch (error) {
+    if (missing(error, 'ENOENT')) return [];
+    throw error;
+  }
+}
+
 export async function runPortfolioBatch(
   paths: PortfolioPaths,
   runWorker: Parameters<typeof runPortfolioWorkerCycle>[1],
@@ -517,22 +616,9 @@ function runPdfCandidate(
   verifyPdf: (candidate: PdfCandidate) => PdfCandidate,
   signal?: AbortSignal,
 ) {
-  const digest = createHash('sha256')
-    .update(JSON.stringify([basename(receiptPath(paths, task)), candidate.base, candidate.head]))
-    .digest('hex');
-  const file = join(paths.runtime, `pdf-diff-${digest}.json`);
+  const file = pdfReceiptName(paths, task, candidate);
   try {
-    const receipt = object(readJson(file));
-    if (
-      receipt['taskId'] !== task.task_id ||
-      receipt['check'] !== 'git-diff-check' ||
-      receipt['base'] !== candidate.base ||
-      receipt['head'] !== candidate.head ||
-      receipt['costUsd'] !== 0 ||
-      typeof receipt['completedAt'] !== 'string' ||
-      !Number.isFinite(Date.parse(receipt['completedAt']))
-    )
-      throw new Error('Invalid PDF verification receipt');
+    if (!readPdfReceipt(paths, task, file)) throw new Error('Invalid PDF verification receipt');
     return 'PDF_DIFF_VERIFIED';
   } catch (error) {
     if (!missing(error, 'ENOENT')) throw error;
@@ -556,7 +642,7 @@ function runPdfCandidate(
     return 'RECHECK_REQUIRED';
   ensureRuntime(paths);
   publish(
-    file,
+    join(paths.runtime, file),
     {
       taskId: task.task_id,
       check: 'git-diff-check',
