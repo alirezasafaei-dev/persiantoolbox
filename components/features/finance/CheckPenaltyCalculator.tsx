@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { Card } from '@/components/ui';
 import FinancialTransparencyBox from '@/components/finance/FinancialTransparencyBox';
-import { formatMoneyFa } from '@/shared/utils';
+import { formatMoneyFa, toEnglishDigits } from '@/shared/utils';
 import ShareResult from '@/components/ui/ShareResult';
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/shared/analytics/events';
 
@@ -33,6 +33,16 @@ const CPI_INDEXES: Record<number, number> = {
   1405: 1280.0,
 };
 
+function parsePositiveDecimal(input: string): number | null {
+  const normalized = toEnglishDigits(input).trim();
+  if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/.test(normalized)) {
+    return null;
+  }
+
+  const value = Number(normalized.replaceAll(',', ''));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 function calculate(
   principal: number,
   dueDateIndex: number,
@@ -43,6 +53,9 @@ function calculate(
   }
   const ratio = paymentDateIndex / dueDateIndex;
   const total = principal * ratio;
+  if (!Number.isFinite(ratio) || !Number.isFinite(total) || total <= 0) {
+    return null;
+  }
   const penalty = total - principal;
   return { principal, penalty, total, ratio };
 }
@@ -55,27 +68,19 @@ export default function CheckPenaltyCalculator() {
   const [payIndexManual, setPayIndexManual] = useState('');
   const [useManualIndex, setUseManualIndex] = useState(false);
 
-  const parsedDue = parseFloat(dueIndexManual);
-  const parsedPay = parseFloat(payIndexManual);
-
-  let dueIndex: number;
-  if (useManualIndex) {
-    dueIndex = Number.isNaN(parsedDue) ? 0 : parsedDue;
-  } else {
-    dueIndex = CPI_INDEXES[parseInt(dueYear)] ?? 0;
-  }
-
-  let payIndex: number;
-  if (useManualIndex) {
-    payIndex = Number.isNaN(parsedPay) ? 0 : parsedPay;
-  } else {
-    payIndex = CPI_INDEXES[parseInt(payYear)] ?? 0;
-  }
-
-  const principalNum = useMemo(() => parseFloat(principal.replace(/,/g, '')) || 0, [principal]);
+  const dueIndex = useManualIndex
+    ? parsePositiveDecimal(dueIndexManual)
+    : CPI_INDEXES[Number(dueYear)];
+  const payIndex = useManualIndex
+    ? parsePositiveDecimal(payIndexManual)
+    : CPI_INDEXES[Number(payYear)];
+  const principalNum = parsePositiveDecimal(principal);
+  const invalidPrincipal = Boolean(principal.trim()) && principalNum === null;
+  const invalidDueIndex = useManualIndex && Boolean(dueIndexManual.trim()) && dueIndex === null;
+  const invalidPayIndex = useManualIndex && Boolean(payIndexManual.trim()) && payIndex === null;
 
   const result = useMemo(
-    () => calculate(principalNum, dueIndex, payIndex),
+    () => calculate(principalNum ?? 0, dueIndex ?? 0, payIndex ?? 0),
     [principalNum, dueIndex, payIndex],
   );
 
@@ -123,11 +128,14 @@ export default function CheckPenaltyCalculator() {
               <input
                 id="cp-principal"
                 type="text"
+                inputMode="decimal"
                 value={principal}
                 onChange={(e) => setPrincipal(e.target.value)}
                 placeholder="مثال: ۵۰۰,۰۰۰,۰۰۰"
                 className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                 aria-label="مبلغ اصلی چک"
+                aria-invalid={invalidPrincipal}
+                aria-describedby={invalidPrincipal ? 'cp-invalid-number' : undefined}
               />
             </div>
 
@@ -154,11 +162,14 @@ export default function CheckPenaltyCalculator() {
                   <input
                     id="cp-due-index"
                     type="text"
+                    inputMode="decimal"
                     value={dueIndexManual}
                     onChange={(e) => setDueIndexManual(e.target.value)}
                     placeholder="مثال: ۴۰۸.۸"
                     className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                     aria-label="شاخص CPI سال سررسید"
+                    aria-invalid={invalidDueIndex}
+                    aria-describedby={invalidDueIndex ? 'cp-invalid-number' : undefined}
                   />
                 </div>
                 <div>
@@ -168,11 +179,14 @@ export default function CheckPenaltyCalculator() {
                   <input
                     id="cp-pay-index"
                     type="text"
+                    inputMode="decimal"
                     value={payIndexManual}
                     onChange={(e) => setPayIndexManual(e.target.value)}
                     placeholder="مثال: ۱۲۸۰"
                     className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                     aria-label="شاخص CPI سال پرداخت"
+                    aria-invalid={invalidPayIndex}
+                    aria-describedby={invalidPayIndex ? 'cp-invalid-number' : undefined}
                   />
                 </div>
               </>
@@ -216,6 +230,11 @@ export default function CheckPenaltyCalculator() {
                 </div>
               </>
             )}
+            {invalidPrincipal || invalidDueIndex || invalidPayIndex ? (
+              <p id="cp-invalid-number" role="status" className="text-sm text-(--text-muted)">
+                مقدار مشخص‌شده باید یک عدد بزرگ‌تر از صفر باشد.
+              </p>
+            ) : null}
           </div>
           <div className="rounded-md bg-(--bg-subtle) p-3 text-xs text-(--text-muted)">
             فرمول: (شاخص سال پرداخت ÷ شاخص سال سررسید) × مبلغ اصلی = مبلغ قابل پرداخت به نرخ روز
