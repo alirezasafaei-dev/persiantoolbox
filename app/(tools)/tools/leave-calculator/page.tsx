@@ -30,6 +30,7 @@ export const metadata = buildMetadata({
 export default function LeaveCalculatorPage() {
   return (
     <ToolPageShell tool={tool}>
+      <h1 className="text-3xl font-bold text-(--text-primary)">محاسبه مانده مرخصی</h1>
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },

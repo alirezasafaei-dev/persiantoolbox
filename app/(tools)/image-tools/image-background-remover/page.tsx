@@ -29,6 +29,7 @@ export const metadata = buildMetadata({
 export default function ImageCropRoute() {
   return (
     <ToolPageShell tool={tool}>
+      <h1 className="text-3xl font-bold text-(--text-primary)">حذف پس‌زمینه تصویر</h1>
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },

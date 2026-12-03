@@ -29,6 +29,7 @@ export const metadata = buildMetadata({
 export default function InvestmentCalculatorRoute() {
   return (
     <ToolPageShell tool={tool}>
+      <h1 className="text-3xl font-bold text-(--text-primary)">محاسبه سود سرمایه‌گذاری</h1>
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },

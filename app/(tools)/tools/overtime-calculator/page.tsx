@@ -30,6 +30,7 @@ export const metadata = buildMetadata({
 export default function OvertimeCalculatorRoute() {
   return (
     <ToolPageShell tool={tool}>
+      <h1 className="text-3xl font-bold text-(--text-primary)">محاسبه اضافه‌کاری</h1>
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
