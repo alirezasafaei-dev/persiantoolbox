@@ -2,52 +2,27 @@
 
 import { useState, useCallback } from 'react';
 import { PDFDocument, rgb } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
 import Button from '@/shared/ui/Button';
-import { formatMoneyFa } from '@/shared/utils';
+import { formatMoneyFa, parsePositiveDecimal } from '@/shared/utils';
+import { createInvoiceFont, finishInvoiceFonts } from '@/lib/invoice-tools/rtl-pdf';
 
 type ReportType = 'check_penalty' | 'mahr' | 'debt_adjustment';
 
 const REPORT_TYPES: Record<ReportType, string> = {
-  check_penalty: 'گزارش خسارت تأخیر تأدیه چک',
-  mahr: 'گزارش مهریه به نرخ روز',
+  check_penalty: 'گزارش برآورد خسارت تأخیر تأدیه چک',
+  mahr: 'گزارش برآورد مهریه وجه رایج',
   debt_adjustment: 'گزارش تعدیل بدهی',
 };
 
 const REPORT_LABELS: Record<ReportType, string[]> = {
-  check_penalty: [
-    'مبلغ اصلی چک (تومان)',
-    'سال سررسید',
-    'شاخص CPI سررسید',
-    'سال پرداخت',
-    'شاخص CPI پرداخت',
-  ],
-  mahr: ['مبلغ مهریه (تومان)', 'سال ازدواج', 'شاخص CPI ازدواج', 'سال فعلی', 'شاخص CPI فعلی'],
+  check_penalty: ['مبلغ اصلی چک (تومان)', 'شاخص ماه سررسید چک', 'شاخص ماه پرداخت چک'],
+  mahr: ['مبلغ مهریه به وجه رایج (تومان)', 'شاخص سال وقوع عقد', 'شاخص سال قبل از پرداخت'],
   debt_adjustment: ['مبلغ اصلی بدهی (تومان)', 'تاریخ سررسید', 'نرخ تعدیل (%)', 'تاریخ پرداخت'],
 };
 
-const CPI_INDEXES: Record<number, number> = {
-  1390: 69.7,
-  1391: 81.8,
-  1392: 100.0,
-  1393: 121.8,
-  1394: 139.4,
-  1395: 157.0,
-  1396: 181.5,
-  1397: 235.2,
-  1398: 293.9,
-  1399: 331.2,
-  1400: 408.8,
-  1401: 510.6,
-  1402: 675.8,
-  1403: 892.4,
-  1404: 1085.7,
-  1405: 1280.0,
-};
-
-const YEAR_OPTIONS = Object.keys(CPI_INDEXES).map(Number);
+const INVALID_NUMBER = 'یک عدد بزرگ‌تر از صفر وارد کنید.';
 
 function calculateCheckPenalty(principal: number, dueIndex: number, payIndex: number) {
   if (principal <= 0 || dueIndex <= 0 || payIndex <= 0) {
@@ -55,15 +30,25 @@ function calculateCheckPenalty(principal: number, dueIndex: number, payIndex: nu
   }
   const ratio = payIndex / dueIndex;
   const total = principal * ratio;
+  if (!Number.isFinite(ratio) || !Number.isFinite(total) || total <= 0) {
+    return null;
+  }
   return { principal, penalty: total - principal, total, ratio };
 }
 
-function calculateMahr(mahrAmount: number, marriageIndex: number, currentIndex: number) {
-  if (mahrAmount <= 0 || marriageIndex <= 0 || currentIndex <= 0) {
+function calculateMahr(
+  mahrAmount: number,
+  marriageIndex: number,
+  previousPaymentYearIndex: number,
+) {
+  if (mahrAmount <= 0 || marriageIndex <= 0 || previousPaymentYearIndex <= 0) {
     return null;
   }
-  const ratio = currentIndex / marriageIndex;
+  const ratio = previousPaymentYearIndex / marriageIndex;
   const mahrToday = mahrAmount * ratio;
+  if (!Number.isFinite(ratio) || !Number.isFinite(mahrToday) || mahrToday <= 0) {
+    return null;
+  }
   return { mahrAmount, mahrToday, ratio, increase: mahrToday - mahrAmount };
 }
 
@@ -81,36 +66,29 @@ async function generateReportPdf(
   result: Record<string, number>,
 ) {
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.registerFontkit(fontkit);
 
   const resp = await fetch('/fonts/Vazirmatn-Regular.ttf');
-  const fontBytes = await resp.arrayBuffer();
+  if (!resp.ok) {
+    throw new Error('Report font unavailable');
+  }
 
-  const font = await pdfDoc.embedFont(fontBytes);
+  const font = await createInvoiceFont(pdfDoc, new Uint8Array(await resp.arrayBuffer()));
   const page = pdfDoc.addPage([595, 842]);
   const { width } = page.getSize();
 
   let y = 800;
-
-  const drawText = (
-    text: string,
-    x: number,
-    yPos: number,
-    options?: { size?: number; color?: ReturnType<typeof rgb> },
-  ) => {
-    const size = options?.size ?? 12;
-    const color = options?.color ?? rgb(0, 0, 0);
-    page.drawText(text, { x, y: yPos, size, font, color });
-  };
 
   const drawRight = (
     text: string,
     yPos: number,
     options?: { size?: number; color?: ReturnType<typeof rgb> },
   ) => {
-    const size = options?.size ?? 12;
-    const textWidth = font.widthOfTextAtSize(text, size);
-    drawText(text, width - 50 - textWidth, yPos, options);
+    font.draw(page, text, {
+      right: width - 50,
+      y: yPos,
+      size: options?.size ?? 12,
+      color: options?.color ?? rgb(0, 0, 0),
+    });
   };
 
   const drawLine = (yPos: number) => {
@@ -152,8 +130,8 @@ async function generateReportPdf(
   y -= 20;
 
   const formulas: Record<ReportType, string> = {
-    check_penalty: '(شاخص سال پرداخت / شاخص سال سررسید) * مبلغ اصلی = مبلغ قابل پرداخت',
-    mahr: '(شاخص سال فعلی / شاخص سال ازدواج) * مبلغ مهریه = مهریه به نرخ روز',
+    check_penalty: '(شاخص ماه پرداخت / شاخص ماه سررسید) × اصل مبلغ = مبلغ کل برآوردی',
+    mahr: '(شاخص سال قبل از پرداخت / شاخص سال وقوع عقد) × اصل مهریه = مبلغ برآوردی',
     debt_adjustment: 'مبلغ اصلی + (مبلغ اصلی * نرخ تعدیل / 100) = مبلغ نهایی',
   };
   drawRight(formulas[reportType], y, { size: 10 });
@@ -170,7 +148,8 @@ async function generateReportPdf(
     penalty: 'خسارت / افزایش',
     total: 'مبلغ نهایی',
     ratio: 'نسبت',
-    mahrToday: 'مهریه به نرخ روز',
+    mahrAmount: 'اصل مبلغ مهریه',
+    mahrToday: 'برآورد مهریه',
     increase: 'افزایش بر اساس تورم',
     adjustment: 'مبلغ تعدیل',
     rate: 'نرخ تعدیل (%)',
@@ -178,7 +157,12 @@ async function generateReportPdf(
 
   resultEntries.forEach(([key, value]) => {
     const label = resultLabels[key] ?? key;
-    const displayValue = key === 'ratio' ? value.toFixed(4) : `${formatMoneyFa(value)} تومان`;
+    let displayValue = `${formatMoneyFa(value)} تومان`;
+    if (key === 'ratio') {
+      displayValue = value.toFixed(4);
+    } else if (key === 'rate') {
+      displayValue = `${value}٪`;
+    }
     drawRight(`${label}: ${displayValue}`, y, { size: 12 });
     y -= 20;
   });
@@ -190,7 +174,7 @@ async function generateReportPdf(
   const disclaimers = [
     'این گزارش صرفاً جهت اطلاع‌رسانی است و جایگزین حکم دادگاه نیست.',
     'برای اعداد قطعی با مراجع ذیصلاح مشورت کنید.',
-    'محاسبات بر اساس شاخص CPI بانک مرکزی انجام شده است.',
+    'مبنای محاسبه، مقادیری است که کاربر وارد کرده است.',
   ];
   disclaimers.forEach((d) => {
     drawRight(d, y, { size: 9, color: rgb(0.6, 0.6, 0.6) });
@@ -203,6 +187,7 @@ async function generateReportPdf(
 
   drawRight('PersianToolbox.ir | جعبه ابزار فارسی', y, { size: 10, color: rgb(0.4, 0.4, 0.6) });
 
+  await finishInvoiceFonts(pdfDoc, [font]);
   const pdfBytes = await pdfDoc.save();
   const blob = new Blob([pdfBytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
@@ -216,61 +201,55 @@ async function generateReportPdf(
 export default function ReportGenerator() {
   const [reportType, setReportType] = useState<ReportType>('check_penalty');
   const [loading, setLoading] = useState(false);
+  const [exportError, setExportError] = useState(false);
 
   const [principal, setPrincipal] = useState('');
-  const [dueYear, setDueYear] = useState('1400');
   const [dueIndex, setDueIndex] = useState('');
-  const [payYear, setPayYear] = useState('1405');
   const [payIndex, setPayIndex] = useState('');
-  const [useManualIndex, setUseManualIndex] = useState(false);
 
   const [mahrAmount, setMahrAmount] = useState('');
-  const [marriageYear, setMarriageYear] = useState('1400');
   const [marriageIndex, setMarriageIndex] = useState('');
-  const [currentYear, setCurrentYear] = useState('1405');
-  const [currentIndex, setCurrentIndex] = useState('');
-  const [useMahrManual, setUseMahrManual] = useState(false);
+  const [previousPaymentIndex, setPreviousPaymentIndex] = useState('');
 
   const [debtAmount, setDebtAmount] = useState('');
   const [debtDate, setDebtDate] = useState('');
   const [adjustmentRate, setAdjustmentRate] = useState('');
   const [paymentDate, setPaymentDate] = useState('');
 
-  const getDueIdx = useManualIndex
-    ? parseFloat(dueIndex) || 0
-    : (CPI_INDEXES[parseInt(dueYear)] ?? 0);
-  const getPayIdx = useManualIndex
-    ? parseFloat(payIndex) || 0
-    : (CPI_INDEXES[parseInt(payYear)] ?? 0);
-  const principalNum = parseFloat(principal.replace(/,/g, '')) || 0;
+  const dueIndexValue = parsePositiveDecimal(dueIndex);
+  const payIndexValue = parsePositiveDecimal(payIndex);
+  const principalValue = parsePositiveDecimal(principal);
 
-  const marriageIdx = useMahrManual
-    ? parseFloat(marriageIndex) || 0
-    : (CPI_INDEXES[parseInt(marriageYear)] ?? 0);
-  const currentIdx = useMahrManual
-    ? parseFloat(currentIndex) || 0
-    : (CPI_INDEXES[parseInt(currentYear)] ?? 0);
-  const mahrNum = parseFloat(mahrAmount.replace(/,/g, '')) || 0;
+  const marriageIndexValue = parsePositiveDecimal(marriageIndex);
+  const previousPaymentIndexValue = parsePositiveDecimal(previousPaymentIndex);
+  const mahrAmountValue = parsePositiveDecimal(mahrAmount);
 
   const debtNum = parseFloat(debtAmount.replace(/,/g, '')) || 0;
   const rateNum = parseFloat(adjustmentRate) || 0;
 
-  const checkResult = calculateCheckPenalty(principalNum, getDueIdx, getPayIdx);
-  const mahrResult = calculateMahr(mahrNum, marriageIdx, currentIdx);
+  const checkResult = calculateCheckPenalty(
+    principalValue ?? 0,
+    dueIndexValue ?? 0,
+    payIndexValue ?? 0,
+  );
+  const mahrResult = calculateMahr(
+    mahrAmountValue ?? 0,
+    marriageIndexValue ?? 0,
+    previousPaymentIndexValue ?? 0,
+  );
   const debtResult = calculateDebtAdjustment(debtNum, rateNum);
 
   const handleGenerate = useCallback(async () => {
     setLoading(true);
+    setExportError(false);
     try {
       if (reportType === 'check_penalty' && checkResult) {
         await generateReportPdf(
           'check_penalty',
           {
-            principal,
-            dueYear,
-            dueIndex: String(getDueIdx),
-            payYear,
-            payIndex: String(getPayIdx),
+            principal: principal.trim(),
+            dueIndex: String(dueIndexValue),
+            payIndex: String(payIndexValue),
           },
           checkResult,
         );
@@ -278,11 +257,9 @@ export default function ReportGenerator() {
         await generateReportPdf(
           'mahr',
           {
-            mahrAmount,
-            marriageYear,
-            marriageIndex: String(marriageIdx),
-            currentYear,
-            currentIndex: String(currentIdx),
+            mahrAmount: mahrAmount.trim(),
+            marriageIndex: String(marriageIndexValue),
+            previousPaymentIndex: String(previousPaymentIndexValue),
           },
           mahrResult,
         );
@@ -298,6 +275,8 @@ export default function ReportGenerator() {
           debtResult,
         );
       }
+    } catch {
+      setExportError(true);
     } finally {
       setLoading(false);
     }
@@ -307,15 +286,11 @@ export default function ReportGenerator() {
     mahrResult,
     debtResult,
     principal,
-    dueYear,
-    getDueIdx,
-    payYear,
-    getPayIdx,
     mahrAmount,
-    marriageYear,
-    marriageIdx,
-    currentYear,
-    currentIdx,
+    dueIndexValue,
+    payIndexValue,
+    marriageIndexValue,
+    previousPaymentIndexValue,
     debtAmount,
     debtDate,
     adjustmentRate,
@@ -350,13 +325,16 @@ export default function ReportGenerator() {
               <select
                 id="report-type"
                 value={reportType}
-                onChange={(e) => setReportType(e.target.value as ReportType)}
+                onChange={(e) => {
+                  setReportType(e.target.value as ReportType);
+                  setExportError(false);
+                }}
                 className={selectClasses}
                 aria-label="نوع گزارش"
               >
-                <option value="check_penalty">گزارش خسارت تأخیر تأدیه چک</option>
-                <option value="mahr">گزارش مهریه به نرخ روز</option>
-                <option value="debt_adjustment">گزارش تعدیل بدهی</option>
+                <option value="check_penalty">{REPORT_TYPES.check_penalty}</option>
+                <option value="mahr">{REPORT_TYPES.mahr}</option>
+                <option value="debt_adjustment">{REPORT_TYPES.debt_adjustment}</option>
               </select>
             </div>
 
@@ -364,163 +342,64 @@ export default function ReportGenerator() {
               <>
                 <Input
                   label="مبلغ اصلی چک (تومان)"
+                  aria-label="مبلغ اصلی چک"
+                  inputMode="decimal"
                   value={principal}
                   onChange={(e) => setPrincipal(e.target.value)}
-                  placeholder="مثال: ۵۰۰,۰۰۰,۰۰۰"
-                  aria-label="مبلغ اصلی چک"
+                  error={principal.trim() && principalValue === null ? INVALID_NUMBER : ''}
                 />
-                <div className="flex items-center gap-2">
-                  <input
-                    id="rp-manual"
-                    type="checkbox"
-                    checked={useManualIndex}
-                    onChange={(e) => setUseManualIndex(e.target.checked)}
-                    className="rounded"
-                    aria-label="ورود دستی شاخص CPI"
-                  />
-                  <label htmlFor="rp-manual" className="text-sm text-(--text-muted)">
-                    ورود دستی شاخص CPI
-                  </label>
-                </div>
-                {useManualIndex ? (
-                  <>
-                    <Input
-                      label="شاخص CPI سررسید"
-                      value={dueIndex}
-                      onChange={(e) => setDueIndex(e.target.value)}
-                      placeholder="مثال: ۴۰۸.۸"
-                      aria-label="شاخص CPI سررسید"
-                    />
-                    <Input
-                      label="شاخص CPI پرداخت"
-                      value={payIndex}
-                      onChange={(e) => setPayIndex(e.target.value)}
-                      placeholder="مثال: ۱۲۸۰"
-                      aria-label="شاخص CPI پرداخت"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <label htmlFor="rp-due-year" className="text-sm text-(--text-muted)">
-                        سال سررسید
-                      </label>
-                      <select
-                        id="rp-due-year"
-                        value={dueYear}
-                        onChange={(e) => setDueYear(e.target.value)}
-                        className={selectClasses}
-                        aria-label="سال سررسید"
-                      >
-                        {YEAR_OPTIONS.map((y) => (
-                          <option key={y} value={y}>
-                            {y} (شاخص: {CPI_INDEXES[y]})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="rp-pay-year" className="text-sm text-(--text-muted)">
-                        سال پرداخت
-                      </label>
-                      <select
-                        id="rp-pay-year"
-                        value={payYear}
-                        onChange={(e) => setPayYear(e.target.value)}
-                        className={selectClasses}
-                        aria-label="سال پرداخت"
-                      >
-                        {YEAR_OPTIONS.map((y) => (
-                          <option key={y} value={y}>
-                            {y} (شاخص: {CPI_INDEXES[y]})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                )}
+                <p className="text-sm text-(--text-muted)">
+                  شاخص‌های ماه سررسید و پرداخت را از یک جدول و با سال پایهٔ یکسان وارد کنید.
+                </p>
+                <Input
+                  label="شاخص ماه سررسید چک"
+                  inputMode="decimal"
+                  value={dueIndex}
+                  onChange={(e) => setDueIndex(e.target.value)}
+                  error={dueIndex.trim() && dueIndexValue === null ? INVALID_NUMBER : ''}
+                />
+                <Input
+                  label="شاخص ماه پرداخت چک"
+                  inputMode="decimal"
+                  value={payIndex}
+                  onChange={(e) => setPayIndex(e.target.value)}
+                  error={payIndex.trim() && payIndexValue === null ? INVALID_NUMBER : ''}
+                />
               </>
             )}
 
             {reportType === 'mahr' && (
               <>
                 <Input
-                  label="مبلغ مهریه (تومان)"
+                  label="مبلغ مهریه به وجه رایج (تومان)"
+                  aria-label="مبلغ مهریه به وجه رایج"
+                  inputMode="decimal"
                   value={mahrAmount}
                   onChange={(e) => setMahrAmount(e.target.value)}
-                  placeholder="مثال: ۵۰۰ سکه یا مبلغ تومان"
-                  aria-label="مبلغ مهریه"
+                  error={mahrAmount.trim() && mahrAmountValue === null ? INVALID_NUMBER : ''}
                 />
-                <div className="flex items-center gap-2">
-                  <input
-                    id="rp-mahr-manual"
-                    type="checkbox"
-                    checked={useMahrManual}
-                    onChange={(e) => setUseMahrManual(e.target.checked)}
-                    className="rounded"
-                    aria-label="ورود دستی شاخص CPI"
-                  />
-                  <label htmlFor="rp-mahr-manual" className="text-sm text-(--text-muted)">
-                    ورود دستی شاخص CPI
-                  </label>
-                </div>
-                {useMahrManual ? (
-                  <>
-                    <Input
-                      label="شاخص CPI ازدواج"
-                      value={marriageIndex}
-                      onChange={(e) => setMarriageIndex(e.target.value)}
-                      placeholder="مثال: ۴۰۸.۸"
-                      aria-label="شاخص CPI ازدواج"
-                    />
-                    <Input
-                      label="شاخص CPI فعلی"
-                      value={currentIndex}
-                      onChange={(e) => setCurrentIndex(e.target.value)}
-                      placeholder="مثال: ۱۲۸۰"
-                      aria-label="شاخص CPI فعلی"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <label htmlFor="rp-marriage-year" className="text-sm text-(--text-muted)">
-                        سال ازدواج
-                      </label>
-                      <select
-                        id="rp-marriage-year"
-                        value={marriageYear}
-                        onChange={(e) => setMarriageYear(e.target.value)}
-                        className={selectClasses}
-                        aria-label="سال ازدواج"
-                      >
-                        {YEAR_OPTIONS.map((y) => (
-                          <option key={y} value={y}>
-                            {y} (شاخص: {CPI_INDEXES[y]})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="rp-current-year" className="text-sm text-(--text-muted)">
-                        سال فعلی
-                      </label>
-                      <select
-                        id="rp-current-year"
-                        value={currentYear}
-                        onChange={(e) => setCurrentYear(e.target.value)}
-                        className={selectClasses}
-                        aria-label="سال فعلی"
-                      >
-                        {YEAR_OPTIONS.map((y) => (
-                          <option key={y} value={y}>
-                            {y} (شاخص: {CPI_INDEXES[y]})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                )}
+                <p className="text-sm text-(--text-muted)">
+                  شاخص‌های سال وقوع عقد و سال قبل از پرداخت را از یک جدول و با سال پایهٔ یکسان وارد
+                  کنید.
+                </p>
+                <Input
+                  label="شاخص سال وقوع عقد"
+                  inputMode="decimal"
+                  value={marriageIndex}
+                  onChange={(e) => setMarriageIndex(e.target.value)}
+                  error={marriageIndex.trim() && marriageIndexValue === null ? INVALID_NUMBER : ''}
+                />
+                <Input
+                  label="شاخص سال قبل از پرداخت"
+                  inputMode="decimal"
+                  value={previousPaymentIndex}
+                  onChange={(e) => setPreviousPaymentIndex(e.target.value)}
+                  error={
+                    previousPaymentIndex.trim() && previousPaymentIndexValue === null
+                      ? INVALID_NUMBER
+                      : ''
+                  }
+                />
               </>
             )}
 
@@ -570,6 +449,11 @@ export default function ReportGenerator() {
               >
                 دانلود گزارش PDF
               </Button>
+              {exportError ? (
+                <p role="alert" className="mt-2 text-sm text-danger">
+                  ساخت گزارش PDF انجام نشد. دوباره تلاش کنید.
+                </p>
+              ) : null}
             </div>
           </div>
         </Card>
@@ -599,7 +483,7 @@ export default function ReportGenerator() {
               <div className="pt-2">
                 <div className="flex items-center justify-between py-2 border-b border-(--border-light)">
                   <span className="text-sm font-semibold text-(--text-primary)">
-                    مبلغ قابل پرداخت به نرخ روز
+                    مبلغ کل برآوردی
                   </span>
                   <span className="text-lg font-bold text-success">
                     {formatMoneyFa(checkResult.total)} تومان
@@ -630,9 +514,7 @@ export default function ReportGenerator() {
               </div>
               <div className="pt-2">
                 <div className="flex items-center justify-between py-2 border-b border-(--border-light)">
-                  <span className="text-sm font-semibold text-(--text-primary)">
-                    مهریه به نرخ روز
-                  </span>
+                  <span className="text-sm font-semibold text-(--text-primary)">برآورد مهریه</span>
                   <span className="text-lg font-bold text-success">
                     {formatMoneyFa(mahrResult.mahrToday)} تومان
                   </span>

@@ -80,6 +80,17 @@ export function parseLooseNumber(input: string): number | null {
   return n;
 }
 
+/** Parse a positive decimal with optional, correctly grouped thousands. */
+export function parsePositiveDecimal(input: string): number | null {
+  const normalized = toEnglishDigits(input).trim();
+  if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/.test(normalized)) {
+    return null;
+  }
+
+  const value = Number(normalized.replaceAll(',', ''));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 /**
  * Format a number with Persian digits and separators.
  * Complexity: O(1) per Intl.NumberFormat implementation.
