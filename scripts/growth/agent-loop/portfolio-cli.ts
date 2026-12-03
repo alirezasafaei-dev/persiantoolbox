@@ -103,6 +103,7 @@ async function runCommand(args: string[]): Promise<void> {
     for (const [key, count] of byStatus) console.log('- ' + labels[key] + ' · ' + count);
     console.log('- وضعیت مرحله آزمایشی Codex ' + status.worker);
     console.log('- وضعیت آزمون Scheduler ' + status.schedulerWorker);
+    console.log('- تلاش باقی‌مانده Codex در روز UTC ' + status.codexBudget.remainingAttempts);
     console.log('- KPI، CI و نسخه زنده از پرونده پروژه‌ها بررسی شوند.');
     return;
   }

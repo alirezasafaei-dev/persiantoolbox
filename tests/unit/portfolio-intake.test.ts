@@ -47,11 +47,13 @@ function fixture(tasks = [task('OPS-002')], paused_projects: string[] = []) {
   return { backlog, state, runtime };
 }
 afterEach(() => {
+  vi.useRealTimers();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 describe('zero-spend portfolio intake', () => {
   it('tracks scheduled contract evidence without reopening an uncertain operator claim', async () => {
+    vi.setSystemTime(new Date('2026-11-29T23:59:00Z'));
     const f = fixture();
     runPortfolioCycle(f);
     const operatorWorker = vi.fn(async () => {
@@ -65,6 +67,12 @@ describe('zero-spend portfolio intake', () => {
       scope: 'scheduler-calendar-contract-v2' as const,
     }));
     expect(await runPortfolioWorkerCycle(f, schedulerWorker, undefined, 'scheduler')).toEqual({
+      status: 'QUOTA_WAIT',
+    });
+    expect(schedulerWorker).not.toHaveBeenCalled();
+    expect(inspectPortfolio(f).codexBudget).toMatchObject({ remainingAttempts: 0 });
+    vi.setSystemTime(new Date('2026-11-30T00:01:00Z'));
+    expect(await runPortfolioWorkerCycle(f, schedulerWorker, undefined, 'scheduler')).toEqual({
       status: 'WORKER_VERIFIED',
     });
     expect(await runPortfolioWorkerCycle(f, schedulerWorker, undefined, 'scheduler')).toEqual({
@@ -76,6 +84,34 @@ describe('zero-spend portfolio intake', () => {
     });
     expect(operatorWorker).toHaveBeenCalledTimes(1);
     expect(schedulerWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it('reserves one attempt across competing profiles and leaves independent work eligible', async () => {
+    const f = fixture([task('OPS-002'), task('PT-PRODUCT-001')]);
+    runPortfolioCycle(f);
+    const worker = vi.fn(async () => workerEvidence);
+    const scheduler = vi.fn(async () => ({
+      ...workerEvidence,
+      scope: 'scheduler-calendar-contract-v2' as const,
+    }));
+    const [first, second] = await Promise.all([
+      runPortfolioWorkerCycle(f, worker),
+      runPortfolioWorkerCycle(f, scheduler, undefined, 'scheduler'),
+    ]);
+    expect(first.status).toBe('WORKER_VERIFIED');
+    expect(second.status).toBe('QUOTA_WAIT');
+    const candidate = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+    const batch = await runPortfolioBatch(
+      f,
+      scheduler,
+      candidate,
+      () => candidate,
+      undefined,
+      'scheduler',
+    );
+    expect(batch).toMatchObject({ worker: 'QUOTA_WAIT', pdf: 'PDF_DIFF_VERIFIED' });
+    expect(worker).toHaveBeenCalledTimes(1);
+    expect(scheduler).not.toHaveBeenCalled();
   });
   it('continues to the PDF candidate after an unresolved worker and an owner gate', async () => {
     const f = fixture([

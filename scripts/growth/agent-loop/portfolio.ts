@@ -262,6 +262,7 @@ export function inspectPortfolio(paths: PortfolioPaths) {
       opencode: 'ISOLATION_REQUIRED',
     },
     costLimitUsd: 0,
+    codexBudget: inspectCodexBudget(paths, new Date().toISOString().slice(0, 10)),
   };
 }
 
@@ -287,6 +288,32 @@ function readWorkerFile(
     if (missing(error, 'ENOENT')) return undefined;
     throw error;
   }
+}
+
+function codexBudgetFile(paths: PortfolioPaths, utcDate: string) {
+  return join(paths.runtime, `codex-budget-${utcDate}.json`);
+}
+
+function inspectCodexBudget(paths: PortfolioPaths, utcDate: string) {
+  let used = false;
+  try {
+    const record = object(readJson(codexBudgetFile(paths, utcDate)));
+    if (record['utcDate'] !== utcDate || record['provider'] !== 'codex-chatgpt')
+      throw new Error('Invalid Codex attempt reservation');
+    used = true;
+  } catch (error) {
+    if (!missing(error, 'ENOENT')) throw error;
+  }
+  // Claims made before the reservation format existed already count for their day.
+  for (const profile of Object.keys(workerProfiles) as WorkerProfile[]) {
+    const claim = readWorkerFile(paths, profile, 'claim');
+    if (!claim) continue;
+    const at = claim['claimedAt'];
+    if (typeof at !== 'string' || !Number.isFinite(Date.parse(at)))
+      throw new Error('Invalid Codex worker claim timestamp');
+    used ||= new Date(at).toISOString().slice(0, 10) >= utcDate;
+  }
+  return { utcDate, attemptLimit: 1, remainingAttempts: used ? 0 : 1 };
 }
 
 function verifyWorkerRecord(record: Record<string, unknown>, profile: WorkerProfile) {
@@ -372,15 +399,18 @@ export async function runPortfolioWorkerCycle(
   if (initial === 'NEEDS_RECONCILIATION') return promote();
 
   ensureRuntime(paths);
+  if (!eligible()) return { status: 'IDLE' };
+  const claimedAt = new Date().toISOString();
+  const utcDate = claimedAt.slice(0, 10);
+  if (
+    inspectCodexBudget(paths, utcDate).remainingAttempts === 0 ||
+    !publish(codexBudgetFile(paths, utcDate), { utcDate, provider: 'codex-chatgpt', stage }, false)
+  )
+    return { status: 'QUOTA_WAIT' };
+
   // An interrupted call may already have consumed quota. Keep its claim, even
   // if the task fingerprint changes. Only accept a checkpoint from this task.
-  if (
-    !publish(
-      workerFile(paths, profile, 'claim'),
-      { stage, taskReceipt, claimedAt: new Date().toISOString() },
-      false,
-    )
-  )
+  if (!publish(workerFile(paths, profile, 'claim'), { stage, taskReceipt, claimedAt }, false))
     return promote();
 
   try {
