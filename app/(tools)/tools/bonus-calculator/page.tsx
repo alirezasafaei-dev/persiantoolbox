@@ -30,6 +30,7 @@ export const metadata = buildMetadata({
 export default function BonusCalculatorPage() {
   return (
     <ToolPageShell tool={tool}>
+      <h1 className="text-3xl font-bold text-(--text-primary)">محاسبه عیدی</h1>
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },

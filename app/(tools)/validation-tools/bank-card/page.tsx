@@ -29,6 +29,7 @@ export const metadata = buildMetadata({
 export default function BankCardValidatorRoute() {
   return (
     <ToolPageShell tool={tool}>
+      <h1 className="text-3xl font-bold text-(--text-primary)">اعتبارسنجی شماره کارت بانکی</h1>
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },

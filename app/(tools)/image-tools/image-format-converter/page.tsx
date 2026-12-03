@@ -29,6 +29,7 @@ export const metadata = buildMetadata({
 export default function ImageFormatConverterRoute() {
   return (
     <ToolPageShell tool={tool}>
+      <h1 className="text-3xl font-bold text-(--text-primary)">تبدیل فرمت تصویر</h1>
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
