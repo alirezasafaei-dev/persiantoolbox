@@ -9,13 +9,18 @@ function setInput(label: string, value: string) {
 const resultLabel = 'نتیجه محاسبه خسارت';
 
 describe('check penalty calculator numeric inputs', () => {
-  it('accepts Persian amounts using the default index selections', () => {
+  it('requires explicit indexes and shows a result only after both are entered', () => {
     render(<CheckPenaltyCalculator />);
 
     setInput('مبلغ اصلی چک', '۵۰۰٬۰۰۰');
+    expect(screen.queryByRole('region', { name: resultLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    setInput('شاخص ماه سررسید چک', '۱۰۰');
+    expect(screen.queryByRole('region', { name: resultLabel })).not.toBeInTheDocument();
+    setInput('شاخص ماه پرداخت چک', '۲۰۰');
 
     const result = screen.getByRole('region', { name: resultLabel });
-    expect(within(result).getByText('۵۰۰٬۰۰۰ تومان')).toBeInTheDocument();
+    expect(within(result).getByText('۱٬۰۰۰٬۰۰۰ تومان')).toBeInTheDocument();
   });
 
   it.each([
@@ -24,10 +29,9 @@ describe('check penalty calculator numeric inputs', () => {
     ['٥٠٠٬٠٠٠', '١٠٠٫٥', '٢٠١'],
   ])('treats localized amounts and manual indexes equivalently (%s)', (principal, due, paid) => {
     render(<CheckPenaltyCalculator />);
-    fireEvent.click(screen.getByLabelText('ورود دستی شاخص CPI'));
     setInput('مبلغ اصلی چک', principal);
-    setInput('شاخص CPI سال سررسید', due);
-    setInput('شاخص CPI سال پرداخت', paid);
+    setInput('شاخص ماه سررسید چک', due);
+    setInput('شاخص ماه پرداخت چک', paid);
 
     const result = screen.getByRole('region', { name: resultLabel });
     expect(within(result).getByText('2.0000')).toBeInTheDocument();
@@ -38,16 +42,15 @@ describe('check penalty calculator numeric inputs', () => {
     'clears the prior result on invalid input (%s)',
     (invalid) => {
       render(<CheckPenaltyCalculator />);
-      fireEvent.click(screen.getByLabelText('ورود دستی شاخص CPI'));
       setInput('مبلغ اصلی چک', '500');
-      setInput('شاخص CPI سال سررسید', '100');
-      setInput('شاخص CPI سال پرداخت', '200');
+      setInput('شاخص ماه سررسید چک', '100');
+      setInput('شاخص ماه پرداخت چک', '200');
       expect(screen.getByRole('region', { name: resultLabel })).toBeInTheDocument();
 
-      setInput('شاخص CPI سال پرداخت', invalid);
+      setInput('شاخص ماه پرداخت چک', invalid);
 
       expect(screen.queryByRole('region', { name: resultLabel })).not.toBeInTheDocument();
-      expect(screen.getByLabelText('شاخص CPI سال پرداخت')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('شاخص ماه پرداخت چک')).toHaveAttribute('aria-invalid', 'true');
     },
   );
 });
