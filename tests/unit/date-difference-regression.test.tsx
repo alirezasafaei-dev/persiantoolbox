@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import DateDifferencePage from '@/components/features/date-tools/DateDifference';
 import { trackAnalyticsEvent } from '@/shared/analytics/events';
+import { ANALYTICS_CONSENT_KEY, writeAnalyticsConsent } from '@/shared/consent/analyticsConsent';
 
 vi.mock(import('@/shared/analytics/events'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -13,7 +14,42 @@ function change(label: string, value: string) {
 }
 
 describe('date difference regression coverage', () => {
+  afterEach(() => window.localStorage.removeItem(ANALYTICS_CONSENT_KEY));
+
+  function setConsent(granted: boolean) {
+    writeAnalyticsConsent({
+      analytics_storage: granted,
+      ad_storage: false,
+      ad_user_data: false,
+      ad_personalization: false,
+      version: 'v2',
+    });
+  }
+
+  it.each([false, true])(
+    'does not record completion after late consent or renewed consent (initially granted: %s)',
+    (initiallyGranted) => {
+      const track = vi.mocked(trackAnalyticsEvent);
+      track.mockClear();
+      setConsent(initiallyGranted);
+      render(<DateDifferencePage />);
+      change('سال تاریخ شروع', '1405');
+      expect(track).toHaveBeenCalledTimes(initiallyGranted ? 1 : 0);
+
+      setConsent(false);
+      setConsent(true);
+      change('ماه تاریخ شروع', '1');
+      change('روز تاریخ شروع', '1');
+      change('سال تاریخ پایان', '1405');
+      change('ماه تاریخ پایان', '1');
+      change('روز تاریخ پایان', '2');
+      expect(screen.getByText('نتیجه اختلاف دو تاریخ')).toBeInTheDocument();
+      expect(track).toHaveBeenCalledTimes(initiallyGranted ? 1 : 0);
+    },
+  );
+
   it('records one start and one successful result without sending any date inputs', () => {
+    setConsent(true);
     const track = vi.mocked(trackAnalyticsEvent);
     track.mockClear();
     render(<DateDifferencePage />);
