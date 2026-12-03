@@ -46,6 +46,24 @@ describe('SEO comprehensive checks', () => {
   });
 
   describe('robots.txt', () => {
+    it('allows only the audited rendering fonts within the default blocked font directory', () => {
+      const config = robots();
+      const rules = Array.isArray(config.rules) ? config.rules : [config.rules];
+      const defaults = rules.find((rule) => rule.userAgent === '*');
+      expect(defaults?.disallow).toContain('/fonts/');
+      expect(defaults?.allow).toEqual([
+        '/',
+        '/fonts/Vazirmatn-Regular.woff2$',
+        '/fonts/Vazirmatn-Bold.woff2$',
+        '/fonts/Vazirmatn-SemiBold.woff2$',
+        '/fonts/NotoSans-Regular.woff2$',
+      ]);
+      for (const rule of rules.filter((item) => item.userAgent !== '*')) {
+        expect(rule.disallow).toContain('/fonts/');
+        expect(rule.allow).toBe('/');
+      }
+    });
+
     it('disallows /admin/', () => {
       const config = robots();
       const rules = Array.isArray(config.rules) ? config.rules : [config.rules];
