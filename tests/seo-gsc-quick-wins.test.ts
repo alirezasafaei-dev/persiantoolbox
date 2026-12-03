@@ -109,8 +109,8 @@ describe('GSC metadata quick wins', () => {
       fs.readFileSync(path.join(process.cwd(), 'content/blog', `${slug}.md`), 'utf8'),
     );
 
-    expect(data.published).toBe(true);
-    expect((data.faq ?? []).map(({ question }: { question: string }) => question)).toEqual(
+    expect(data['published']).toBe(true);
+    expect((data['faq'] ?? []).map(({ question }: { question: string }) => question)).toEqual(
       questions,
     );
     expect(content.match(/\]\(\/tools\/check-penalty\)/g)).toHaveLength(links);
