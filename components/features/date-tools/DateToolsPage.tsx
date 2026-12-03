@@ -15,7 +15,7 @@ const dateTools = [
   {
     id: 'date-difference',
     title: 'محاسبه اختلاف تاریخ',
-    description: 'محاسبه روز، هفته، ماه و سال بین دو تاریخ میلادی',
+    description: 'محاسبه تعداد روزها بین دو تاریخ شمسی یا میلادی',
     icon: '📊',
     path: '/date-tools/date-difference',
   },
