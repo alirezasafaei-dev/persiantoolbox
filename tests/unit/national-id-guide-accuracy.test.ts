@@ -14,14 +14,14 @@ describe('national ID guide', () => {
     expect(post.contentHtml).toContain('این نمونه از نظر ساختاری نامعتبر است');
   });
 
-  it('serves the same scope and privacy answers in the article and FAQ data', () => {
+  it('keeps the scope and privacy answers in the shared FAQ data only', () => {
     const post = getPostBySlug(slug);
     expect(post.faq).toHaveLength(3);
     for (const { question, answer } of post.faq) {
-      expect(post.contentHtml).toContain(question);
-      expect(post.contentHtml).toContain(answer);
+      expect(post.contentHtml).not.toContain(question);
+      expect(post.contentHtml).not.toContain(answer);
     }
-    expect(post.contentHtml).toContain('مالکیت یا هویت شخص را تأیید نمی‌کند');
+    expect(post.faq[0]?.answer).toContain('مالکیت یا هویت شخص را تأیید نمی‌کند');
     expect(post.contentHtml).toContain('href="/validation-tools/national-id"');
   });
 });
