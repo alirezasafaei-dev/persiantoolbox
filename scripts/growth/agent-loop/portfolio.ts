@@ -226,12 +226,13 @@ function hasReceipt(paths: PortfolioPaths, task: Task): boolean {
 
 function gate(input: ReturnType<typeof readInputs>, task: Task) {
   if (
-    task.status !== 'READY_FOR_REVIEW' ||
     task.priority === 'HOLD' ||
     input.paused.has(task.project) ||
     !input.order.includes(task.task_id)
   )
     return 'SKIPPED';
+  if (task.status === 'WAITING_FOR_OWNER') return 'WAITING_FOR_OWNER';
+  if (task.status !== 'READY_FOR_REVIEW') return 'SKIPPED';
   if (task.approval_required || task.deployment_required) return 'WAITING_FOR_OWNER';
   if (input.claims.has(task.task_id)) return 'CLAIMED';
   if (task.dependencies.some((id) => input.byId.get(id)?.status !== 'DONE_VERIFIED'))
@@ -437,18 +438,55 @@ export async function runPortfolioBatch(
   const sha = /^[a-f0-9]{40}$/;
   if (!sha.test(candidate.base) || !sha.test(candidate.head) || candidate.base === candidate.head)
     throw new Error('PDF candidate requires two distinct, immutable commit IDs');
-  const intake = runPortfolioCycle(paths);
-  const worker = await runPortfolioWorkerCycle(paths, runWorker, signal, profile);
-  const result = { intake: intake.status, worker: worker.status, workerProfile: profile };
-  const current = mode(paths);
-  if (current !== 'RUNNING' || signal?.aborted)
-    return { ...result, pdf: current === 'RUNNING' ? 'CANCELLED' : current };
-  const input = readInputs(paths);
-  const task = input.byId.get('PT-PRODUCT-001');
-  if (!task || task.project !== 'persiantoolbox') return { ...result, pdf: 'IDLE' };
-  const status = gate(input, task);
-  if (status !== 'READY') return { ...result, pdf: status };
+  const result = {
+    intake: 'IDLE',
+    worker: 'IDLE',
+    workerProfile: profile,
+    pdf: 'IDLE',
+    stages: [] as { taskId: string; status: string }[],
+  };
+  const initial = mode(paths);
+  if (initial !== 'RUNNING' || signal?.aborted) {
+    const status = signal?.aborted && initial === 'RUNNING' ? 'CANCELLED' : initial;
+    return { ...result, intake: status, worker: status, pdf: status };
+  }
+  for (const taskId of readInputs(paths).order) {
+    // The order is scoped to this cycle; permissions and claims are read just
+    // before work so a worker cannot reuse stale eligibility for the next stage.
+    const input = readInputs(paths);
+    const task = input.byId.get(taskId);
+    if (!task) continue;
+    const current = mode(paths);
+    let status: string =
+      current === 'RUNNING' && !signal?.aborted
+        ? gate(input, task)
+        : current === 'RUNNING'
+          ? 'CANCELLED'
+          : current;
+    if (taskId === pilotTask && task.project === 'persiantoolbox') {
+      if (status === 'READY') {
+        result.intake = runPortfolioCycle(paths).status;
+        status = (await runPortfolioWorkerCycle(paths, runWorker, signal, profile)).status;
+      }
+      result.worker = status;
+    } else if (taskId === 'PT-PRODUCT-001' && task.project === 'persiantoolbox') {
+      if (status === 'READY') status = runPdfCandidate(paths, task, candidate, verifyPdf, signal);
+      result.pdf = status;
+    } else if (status === 'READY') {
+      status = 'BLOCKED';
+    }
+    result.stages.push({ taskId, status });
+  }
+  return result;
+}
 
+function runPdfCandidate(
+  paths: PortfolioPaths,
+  task: Task,
+  candidate: PdfCandidate,
+  verifyPdf: (candidate: PdfCandidate) => PdfCandidate,
+  signal?: AbortSignal,
+) {
   const digest = createHash('sha256')
     .update(JSON.stringify([basename(receiptPath(paths, task)), candidate.base, candidate.head]))
     .digest('hex');
@@ -465,7 +503,7 @@ export async function runPortfolioBatch(
       !Number.isFinite(Date.parse(receipt['completedAt']))
     )
       throw new Error('Invalid PDF verification receipt');
-    return { ...result, pdf: 'PDF_DIFF_VERIFIED' };
+    return 'PDF_DIFF_VERIFIED';
   } catch (error) {
     if (!missing(error, 'ENOENT')) throw error;
   }
@@ -474,7 +512,7 @@ export async function runPortfolioBatch(
     if (verified.base !== candidate.base || verified.head !== candidate.head)
       throw new Error('Unexpected PDF verification result');
   } catch {
-    return { ...result, pdf: 'DIFF_CHECK_FAILED' };
+    return 'DIFF_CHECK_FAILED';
   }
   const latest = readInputs(paths);
   const entry = latest.byId.get(task.task_id);
@@ -485,7 +523,7 @@ export async function runPortfolioBatch(
     entry.duplicate_fingerprint !== task.duplicate_fingerprint ||
     gate(latest, entry) !== 'READY'
   )
-    return { ...result, pdf: 'RECHECK_REQUIRED' };
+    return 'RECHECK_REQUIRED';
   ensureRuntime(paths);
   publish(
     file,
@@ -498,5 +536,5 @@ export async function runPortfolioBatch(
     },
     false,
   );
-  return { ...result, pdf: 'PDF_DIFF_VERIFIED' };
+  return 'PDF_DIFF_VERIFIED';
 }

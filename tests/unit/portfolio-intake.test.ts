@@ -113,6 +113,48 @@ describe('zero-spend portfolio intake', () => {
     expect(worker).not.toHaveBeenCalled();
     expect(verify).not.toHaveBeenCalled();
   });
+
+  it('runs fresh stages in canonical order and includes owner waits in the execution trace', async () => {
+    const f = fixture([
+      task('PT-PRODUCT-001'),
+      task('APPROVAL-001', { status: 'WAITING_FOR_OWNER' }),
+      task('OPS-002'),
+    ]);
+    const execution: string[] = [];
+    const candidate = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+    const verify = vi.fn(() => {
+      execution.push('pdf');
+      return candidate;
+    });
+    const worker = vi.fn(async () => {
+      execution.push('codex');
+      return workerEvidence;
+    });
+
+    const run = await runPortfolioBatch(f, worker, candidate, verify);
+    expect(execution).toEqual(['pdf', 'codex']);
+    expect(run.stages).toEqual([
+      { taskId: 'PT-PRODUCT-001', status: 'PDF_DIFF_VERIFIED' },
+      { taskId: 'APPROVAL-001', status: 'WAITING_FOR_OWNER' },
+      { taskId: 'OPS-002', status: 'WORKER_VERIFIED' },
+    ]);
+    expect(inspectPortfolio(f).tasks[1]?.status).toBe('WAITING_FOR_OWNER');
+    await runPortfolioBatch(f, worker, candidate, verify);
+    expect(execution).toEqual(['pdf', 'codex']);
+  });
+
+  it('rechecks emergency stop before starting a second independent stage', async () => {
+    const f = fixture([task('PT-PRODUCT-001'), task('OPS-002')]);
+    const candidate = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+    const worker = vi.fn(async () => workerEvidence);
+    const run = await runPortfolioBatch(f, worker, candidate, () => {
+      controlPortfolio(f, 'emergency-stop');
+      return candidate;
+    });
+    expect(run.pdf).toBe('RECHECK_REQUIRED');
+    expect(run.worker).toBe('EMERGENCY_STOP');
+    expect(worker).not.toHaveBeenCalled();
+  });
   it('claims the approved worker stage once across competing cycles and restarts', async () => {
     const f = fixture([task('EXTERNAL-001', { approval_required: true }), task('OPS-002')]);
     const worker = vi.fn(async () => workerEvidence);
