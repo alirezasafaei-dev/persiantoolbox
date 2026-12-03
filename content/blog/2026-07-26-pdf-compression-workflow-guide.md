@@ -117,4 +117,4 @@ PDF/A برای آرشیو و PDF معمولی برای استفاده روزمر
 
 ---
 
-**ابزار مرتبط:** [کاهش حجم PDF](/pdf-tools/compress/compress-pdf) | [ترکیب PDF](/pdf-tools/merge/merge-pdf) | [جداسازی PDF](/pdf-tools/split/split-pdf) | [تبدیل فرمت](/pdf-tools/converter/pdf-to-word)
+**ابزار مرتبط:** [کاهش حجم PDF](/pdf-tools/compress/compress-pdf) | [ترکیب PDF](/pdf-tools/merge/merge-pdf) | [جداسازی PDF](/pdf-tools/split/split-pdf) | [تبدیل PDF به Word](/pdf-tools/convert/pdf-to-word)
