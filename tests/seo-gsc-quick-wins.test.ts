@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import matter from 'gray-matter';
 import { describe, expect, it } from 'vitest';
 import { getToolWithMetadataOverride } from '@/lib/tool-metadata-overrides';
 
@@ -98,5 +99,20 @@ describe('GSC metadata quick wins', () => {
 
     expect(nextConfig).toContain("source: '/blog/2026-06-26-ocr-persian-guide'");
     expect(nextConfig).toContain("destination: '/blog/2026-06-19-ocr-persian-guide'");
+  });
+
+  it.each([
+    ['2026-06-18-check-penalty-guide', [], 1],
+    ['2026-06-01-check-penalty-complete-guide', ['۱. مهلت شکایت کیفری؟'], 2],
+  ] as const)('keeps complete FAQ entries and calculator links in %s', (slug, questions, links) => {
+    const { data, content } = matter(
+      fs.readFileSync(path.join(process.cwd(), 'content/blog', `${slug}.md`), 'utf8'),
+    );
+
+    expect(data.published).toBe(true);
+    expect((data.faq ?? []).map(({ question }: { question: string }) => question)).toEqual(
+      questions,
+    );
+    expect(content.match(/\]\(\/tools\/check-penalty\)/g)).toHaveLength(links);
   });
 });
