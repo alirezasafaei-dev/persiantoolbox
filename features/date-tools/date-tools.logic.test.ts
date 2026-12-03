@@ -136,6 +136,20 @@ describe('date tools logic', () => {
     expect(result).toEqual({ years: 0, months: 1, days: 21 });
   });
 
+  it('counts anchored months and elapsed days in both directions', () => {
+    const start = { year: 2024, month: 1, day: 31 };
+    const end = { year: 2024, month: 3, day: 1 };
+    expect(differenceInYmd(start, end)).toEqual({ years: 0, months: 1, days: 1 });
+    expect(differenceInYmd(end, start)).toEqual({ years: 0, months: -1, days: -1 });
+    expect(differenceInDays(start, end)).toBe(30);
+  });
+
+  it('uses the literal Gregorian year for UTC arithmetic before year 100', () => {
+    const start = { year: 4, month: 2, day: 28 };
+    const end = { year: 4, month: 3, day: 1 };
+    expect(createUtcDate(start).getUTCFullYear()).toBe(4);
+    expect(differenceInDays(start, end)).toBe(2);
+  });
   it('throws for jalali out of range', () => {
     expect(() => isLeapJalali(4000)).toThrow('سال شمسی خارج از بازه معتبر است.');
   });
