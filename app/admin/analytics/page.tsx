@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Card from '@/shared/ui/Card';
 import DataTable from '@/shared/ui/DataTable';
 import Tabs from '@/shared/ui/Tabs';
@@ -8,7 +8,16 @@ import BarChart from '@/shared/ui/charts/BarChart';
 import PieChart from '@/shared/ui/charts/PieChart';
 import LineChart from '@/shared/ui/charts/LineChart';
 
+type ToolCounts = {
+  toolId: string;
+  starts: number;
+  completions: number;
+  outputCopies: number | null;
+};
+
 type AnalyticsData = {
+  range: DateRange;
+  toolFunnel?: ToolCounts[];
   ok?: boolean;
   error?: string;
   message?: string;
@@ -20,11 +29,12 @@ type AnalyticsData = {
   lastUpdated: string;
 };
 
-type DateRange = 'all' | 'today' | '7d' | '30d';
+type DateRange = 'all' | 'today' | '7d' | '28d' | '30d';
 
 const DATE_RANGES: { value: DateRange; label: string }[] = [
   { value: 'all', label: 'همه زمان‌ها' },
   { value: '30d', label: '۳۰ روز اخیر' },
+  { value: '28d', label: '۲۸ روز اخیر' },
   { value: '7d', label: '۷ روز اخیر' },
   { value: 'today', label: 'امروز' },
 ];
@@ -32,7 +42,7 @@ const DATE_RANGES: { value: DateRange; label: string }[] = [
 function toCSV(data: AnalyticsData): string {
   const lines: string[] = [];
   lines.push('Metric,Value');
-  lines.push(`Total Views,${data.totalEvents}`);
+  lines.push(`Total Recorded Events,${data.totalEvents}`);
   lines.push('');
   lines.push('--- Top Paths ---');
   lines.push('Path,Views');
@@ -56,6 +66,12 @@ function toCSV(data: AnalyticsData): string {
   lines.push('Date,Views');
   for (const d of data.dailyViews) {
     lines.push(`${d.date},${d.views}`);
+  }
+  lines.push('', '--- Tool Counts ---');
+  lines.push(`Range,${data.range} UTC`);
+  lines.push('Tool,Starts,Completions,Output Copies');
+  for (const row of data.toolFunnel ?? []) {
+    lines.push(`${row.toolId},${row.starts},${row.completions},${row.outputCopies ?? ''}`);
   }
   return lines.join('\n');
 }
@@ -91,13 +107,18 @@ export default function AnalyticsPage() {
   const [range, setRange] = useState<DateRange>('all');
   const [lastFetched, setLastFetched] = useState<string>('');
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const latestRequest = useRef(0);
 
   const fetchData = useCallback(async (r: DateRange) => {
+    const requestId = ++latestRequest.current;
     setLoading(true);
     try {
       const res = await fetch(`/api/admin/analytics?range=${r}`);
       const json = await res.json();
-      if (json.ok === false && json.error) {
+      if (requestId !== latestRequest.current) {
+        return;
+      }
+      if (!res.ok || json.ok === false) {
         setData(null);
       } else {
         setData(json);
@@ -106,7 +127,9 @@ export default function AnalyticsPage() {
     } catch {
       // keep previous data
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -161,22 +184,25 @@ export default function AnalyticsPage() {
     value: d.views,
   }));
 
-  const totalToolEvents = (data?.topEvents ?? [])
-    .filter((e) => e.event.startsWith('tool_'))
-    .reduce((s, e) => s + e.count, 0);
-  const overallConversionRate =
-    data && data.totalEvents > 0 ? ((totalToolEvents / data.totalEvents) * 100).toFixed(1) : '—';
-
-  const pathConversionData = (data?.topPaths ?? []).slice(0, 8).map((p) => {
-    const matchedEvent = (data?.topEvents ?? []).find(
-      (e) => e.event === 'tool_run' && p.path.includes(e.event),
-    );
-    const estimatedConversions = matchedEvent
-      ? Math.round((matchedEvent.count / (data?.topEvents.length ?? 1)) * 100)
-      : 0;
-    const rate = p.views > 0 ? ((estimatedConversions / p.views) * 100).toFixed(1) : '۰';
-    return { path: p.path, views: p.views, conversions: estimatedConversions, rate };
-  });
+  const toolFunnel = data?.range === range ? (data.toolFunnel ?? []) : [];
+  const toolColumns = [
+    { key: 'toolId', header: 'ابزار' },
+    {
+      key: 'starts',
+      header: 'شروع',
+      render: (row: ToolCounts) => row.starts.toLocaleString('fa-IR'),
+    },
+    {
+      key: 'completions',
+      header: 'تکمیل',
+      render: (row: ToolCounts) => row.completions.toLocaleString('fa-IR'),
+    },
+    {
+      key: 'outputCopies',
+      header: 'کپی خروجی',
+      render: (row: ToolCounts) => row.outputCopies?.toLocaleString('fa-IR') ?? '—',
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -220,7 +246,7 @@ export default function AnalyticsPage() {
             {autoRefresh ? 'خودکار' : 'دستی'}
           </button>
         </div>
-        {data ? (
+        {data?.range === range ? (
           <button
             type="button"
             onClick={() => downloadCSV(data)}
@@ -255,7 +281,7 @@ export default function AnalyticsPage() {
 
       <div className="grid gap-4 sm:grid-cols-4">
         <Card className="p-5">
-          <p className="text-xs text-(--text-muted)">کل بازدیدها</p>
+          <p className="text-xs text-(--text-muted)">کل رویدادهای ثبت‌شده</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
             {data?.totalEvents?.toLocaleString('fa-IR') ?? '۰'}
           </p>
@@ -273,9 +299,9 @@ export default function AnalyticsPage() {
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-(--text-muted)">نرخ تعامل ابزارها</p>
+          <p className="text-xs text-(--text-muted)">ابزارهای دارای داده</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
-            {overallConversionRate !== '—' ? `${overallConversionRate}%` : '—'}
+            {toolFunnel.length.toLocaleString('fa-IR')}
           </p>
         </Card>
       </div>
@@ -342,40 +368,19 @@ export default function AnalyticsPage() {
               ),
             },
             {
-              id: 'landing',
-              label: 'فرود و تبدیل',
+              id: 'tool-funnel',
+              label: 'شروع، تکمیل و کپی',
               content: (
                 <div className="space-y-4">
                   <p className="text-sm text-(--text-muted)">
-                    مسیرهای فرود برتر با نرخ تعامل تخمینی (بر اساس رویدادهای ابزار)
+                    شمار رویدادهای ثبت‌شده در بازهٔ انتخابی بر پایهٔ UTC. خط تیره یعنی شمار کپی ثبت
+                    نشده است.
                   </p>
                   <DataTable
-                    columns={[
-                      { key: 'path', header: 'مسیر', sortable: true },
-                      {
-                        key: 'views',
-                        header: 'بازدید',
-                        sortable: true,
-                        render: (row: Record<string, unknown>) =>
-                          Number(row['views']).toLocaleString('fa-IR'),
-                      },
-                      {
-                        key: 'conversions',
-                        header: 'تعامل',
-                        sortable: true,
-                        render: (row: Record<string, unknown>) =>
-                          Number(row['conversions']).toLocaleString('fa-IR'),
-                      },
-                      {
-                        key: 'rate',
-                        header: 'نرخ تبدیل',
-                        sortable: true,
-                        render: (row: Record<string, unknown>) => `${row['rate']}%`,
-                      },
-                    ]}
-                    data={pathConversionData as unknown as Record<string, unknown>[]}
+                    columns={toolColumns}
+                    data={toolFunnel}
                     pageSize={8}
-                    emptyMessage="دادهٔ کافی برای تحلیل تبدیل وجود ندارد"
+                    emptyMessage="داده‌ای برای این بازه ثبت نشده است"
                   />
                 </div>
               ),

@@ -1,12 +1,43 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import DateDifferencePage from '@/components/features/date-tools/DateDifference';
+import { trackAnalyticsEvent } from '@/shared/analytics/events';
+
+vi.mock(import('@/shared/analytics/events'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  trackAnalyticsEvent: vi.fn(),
+}));
 
 function change(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
 describe('date difference regression coverage', () => {
+  it('records one start and one successful result without sending any date inputs', () => {
+    const track = vi.mocked(trackAnalyticsEvent);
+    track.mockClear();
+    render(<DateDifferencePage />);
+    expect(track).not.toHaveBeenCalled();
+
+    change('سال تاریخ شروع', '1405');
+    expect(track.mock.calls).toEqual([['tool_start', { tool_id: 'date-difference' }]]);
+    change('ماه تاریخ شروع', '1');
+    change('روز تاریخ شروع', '1');
+    change('سال تاریخ پایان', '1405');
+    change('ماه تاریخ پایان', '1');
+    change('روز تاریخ پایان', '32');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(track).toHaveBeenCalledTimes(1);
+
+    change('روز تاریخ پایان', '2');
+    change('روز تاریخ پایان', '3');
+    change('روز تاریخ پایان', '32');
+    change('روز تاریخ پایان', '4');
+    expect(track.mock.calls).toEqual([
+      ['tool_start', { tool_id: 'date-difference' }],
+      ['tool_complete', { tool_id: 'date-difference' }],
+    ]);
+  });
   it.each(['۱٫۵', '1e3', '0x578', '۱۴۰۵/۱', '۱٬۴۰۵', '1405x'])(
     'rejects non-date numeric syntax without silently changing it: %s',
     (value) => {
