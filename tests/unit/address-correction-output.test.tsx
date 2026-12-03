@@ -2,9 +2,15 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import AddressFaToEnTool from '@/components/features/text-tools/AddressFaToEnTool';
+import { trackAnalyticsEvent } from '@/shared/analytics/events';
 
 vi.mock('@/shared/ui/toast-context', () => ({
   useToast: () => ({ showToast: vi.fn() }),
+}));
+
+vi.mock(import('@/shared/analytics/events'), async (original) => ({
+  ...(await original()),
+  trackAnalyticsEvent: vi.fn(),
 }));
 
 async function enterAddress(user: ReturnType<typeof userEvent.setup>) {
@@ -17,8 +23,14 @@ async function enterAddress(user: ReturnType<typeof userEvent.setup>) {
     await user.type(screen.getByLabelText(label), value);
 }
 
+function getCorrectionCard(label: HTMLElement): HTMLElement {
+  const card = label.parentElement?.parentElement;
+  if (!card) throw new Error('Missing address correction card');
+  return card;
+}
+
 async function correctLine(user: ReturnType<typeof userEvent.setup>) {
-  const card = screen.getByText('خط اول آدرس', { exact: true }).parentElement!.parentElement!;
+  const card = getCorrectionCard(screen.getByText('خط اول آدرس', { exact: true }));
   await user.click(within(card).getByRole('button', { name: 'اصلاح املا' }));
   const input = screen.getByLabelText('اصلاح املای خط اول آدرس');
   await user.clear(input);
@@ -70,7 +82,7 @@ describe('manual address corrections', () => {
     const user = userEvent.setup();
     render(<AddressFaToEnTool compact />);
     await enterAddress(user);
-    const card = screen.getByText('خط اول آدرس', { exact: true }).parentElement!.parentElement!;
+    const card = getCorrectionCard(screen.getByText('خط اول آدرس', { exact: true }));
     await user.click(within(card).getByRole('button', { name: 'اصلاح املا' }));
     await user.clear(screen.getByLabelText('اصلاح املای خط اول آدرس'));
     await user.type(screen.getByLabelText('اصلاح املای خط اول آدرس'), 'OLD ADDRESS');
@@ -90,8 +102,7 @@ describe('manual address corrections', () => {
       await user.clear(screen.getByLabelText('شهر'));
       await user.type(screen.getByLabelText('شهر'), 'شهر آزمایشی');
       await user.click(screen.getByRole('button', { name: mode }));
-      const card = screen.getByText('شهر', { selector: 'span', exact: true }).parentElement!
-        .parentElement!;
+      const card = getCorrectionCard(screen.getByText('شهر', { selector: 'span', exact: true }));
       await user.click(within(card).getByRole('button', { name: 'اصلاح املا' }));
       await user.clear(screen.getByLabelText('اصلاح املای شهر'));
       await user.type(screen.getByLabelText('اصلاح املای شهر'), 'Test City{Enter}');
@@ -100,7 +111,7 @@ describe('manual address corrections', () => {
       );
       for (const name of ['باز کردن در نشان', 'باز کردن در بلد']) {
         expect(
-          decodeURIComponent(screen.getByRole('link', { name }).getAttribute('href')!),
+          decodeURIComponent(screen.getByRole('link', { name }).getAttribute('href') ?? ''),
         ).toContain('Test City');
       }
       await user.click(screen.getByRole('button', { name: 'کپی چندخطی' }));
@@ -114,4 +125,39 @@ describe('manual address corrections', () => {
       expect(report.input.city).toBe('شهر آزمایشی');
     },
   );
+
+  it('counts only the first successful direct output copy with analytics consent', async () => {
+    localStorage.removeItem('pt-consent');
+    const events = vi.mocked(trackAnalyticsEvent);
+    events.mockClear();
+    const user = userEvent.setup();
+    const { unmount } = render(<AddressFaToEnTool compact />);
+    try {
+      await enterAddress(user);
+      const single = screen.getByRole('button', { name: 'کپی تک‌خطی' });
+      const multi = screen.getByRole('button', { name: 'کپی چندخطی' });
+      const copyEvents = () => events.mock.calls.filter(([name]) => name === 'tool_output_copy');
+      await user.click(single);
+      expect(copyEvents()).toHaveLength(0);
+
+      localStorage.setItem(
+        'pt-consent',
+        JSON.stringify({ version: 'v2', analytics_storage: true }),
+      );
+      const write = vi.spyOn(navigator.clipboard, 'writeText');
+      write.mockRejectedValueOnce(new Error('clipboard unavailable'));
+      await user.click(single);
+      expect(copyEvents()).toHaveLength(0);
+
+      await user.click(screen.getByRole('button', { name: 'کپی گزارش خطا' }));
+      expect(copyEvents()).toHaveLength(0);
+      await user.click(multi);
+      await user.click(single);
+      expect(copyEvents()).toEqual([['tool_output_copy', { tool_id: 'address-fa-to-en' }]]);
+    } finally {
+      vi.restoreAllMocks();
+      localStorage.removeItem('pt-consent');
+      unmount();
+    }
+  });
 });

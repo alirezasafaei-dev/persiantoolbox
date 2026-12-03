@@ -13,6 +13,7 @@ import {
 } from '@/features/text-tools/address-fa-to-en';
 import { trackAddressEvent } from '@/features/text-tools/address-fa-to-en/analytics';
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/shared/analytics/events';
+import { readAnalyticsConsent } from '@/shared/consent/analyticsConsent';
 import AddressSuccessCta from './AddressSuccessCta';
 import AddressCorrection from './AddressCorrection';
 import AddressFastInput from './AddressFastInput';
@@ -60,6 +61,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
   const [showFastInput, setShowFastInput] = useState(false);
   const startTrackedRef = useRef(false);
   const completionTrackedRef = useRef(false);
+  const outputCopyTrackedRef = useRef(false);
 
   useEffect(() => {
     const hasUserInput = Object.entries(form).some(
@@ -141,7 +143,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
   const copyText = async (value: string, label: string) => {
     const text = value.trim();
     if (!text) {
-      return;
+      return false;
     }
     try {
       await navigator.clipboard.writeText(text);
@@ -151,8 +153,24 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
       trackAddressEvent(isSingleLine ? 'address_copy_single_line' : 'address_copy_field', {
         fieldType: isSingleLine ? 'singleLine' : 'multiLine',
       });
+      return true;
     } catch {
       showToast('کپی انجام نشد', 'error');
+      return false;
+    }
+  };
+
+  const copyOutput = async (value: string, label: string) => {
+    const consented = readAnalyticsConsent()?.analytics_storage === true;
+    const copied = await copyText(value, label);
+    if (
+      copied &&
+      consented &&
+      readAnalyticsConsent()?.analytics_storage &&
+      !outputCopyTrackedRef.current
+    ) {
+      outputCopyTrackedRef.current = true;
+      trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_OUTPUT_COPY, { tool_id: 'address-fa-to-en' });
     }
   };
 
@@ -333,14 +351,14 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => copyText(multiLineOutput, 'خروجی چندخطی')}
+              onClick={() => copyOutput(multiLineOutput, 'خروجی چندخطی')}
             >
               کپی چندخطی
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => copyText(output.singleLine, 'خروجی تک‌خطی')}
+              onClick={() => copyOutput(output.singleLine, 'خروجی تک‌خطی')}
             >
               کپی تک‌خطی
             </button>
