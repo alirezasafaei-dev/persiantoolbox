@@ -13,6 +13,7 @@ import {
 } from '@/features/text-tools/address-fa-to-en';
 import { trackAddressEvent } from '@/features/text-tools/address-fa-to-en/analytics';
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/shared/analytics/events';
+import { useToolFunnel } from '@/shared/analytics/useToolFunnel';
 import { readAnalyticsConsent } from '@/shared/consent/analyticsConsent';
 import AddressSuccessCta from './AddressSuccessCta';
 import AddressCorrection from './AddressCorrection';
@@ -24,6 +25,7 @@ type AddressFaToEnToolProps = {
 };
 
 const SUPPORT_EMAIL = 'alirezasafaeisystems@gmail.com';
+const FUNNEL_METADATA = { tool_id: 'address-fa-to-en', category: 'text-tools' };
 
 const initialForm: PersianAddressInput = {
   country: 'ایران',
@@ -59,24 +61,19 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
     fields: AddressCorrections;
   } | null>(null);
   const [showFastInput, setShowFastInput] = useState(false);
-  const startTrackedRef = useRef(false);
-  const completionTrackedRef = useRef(false);
+  const { start, complete } = useToolFunnel(FUNNEL_METADATA);
+  const addressGeneratedRef = useRef(false);
   const outputCopyTrackedRef = useRef(false);
 
-  useEffect(() => {
-    const hasUserInput = Object.entries(form).some(
+  const updateForm = (fields: Partial<PersianAddressInput>) => {
+    const hasUserInput = Object.entries(fields).some(
       ([field, value]) => field !== 'country' && nonEmpty(value),
     );
-    if (!hasUserInput || startTrackedRef.current) {
-      return;
+    if (hasUserInput) {
+      start();
     }
-
-    startTrackedRef.current = true;
-    trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_START, {
-      tool_id: 'address-fa-to-en',
-      category: 'text-tools',
-    });
-  }, [form]);
+    setForm((prev) => ({ ...prev, ...fields }));
+  };
 
   const canGenerate =
     nonEmpty(form.province) &&
@@ -95,15 +92,12 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
   }, [canGenerate, form, mode, corrections]);
 
   useEffect(() => {
-    if (output && !completionTrackedRef.current) {
-      completionTrackedRef.current = true;
+    if (output && !addressGeneratedRef.current) {
+      addressGeneratedRef.current = true;
       trackAddressEvent('address_generated', { mode: output.mode });
-      trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_COMPLETE, {
-        tool_id: 'address-fa-to-en',
-        category: 'text-tools',
-      });
+      complete();
     }
-  }, [output]);
+  }, [output, complete]);
 
   const multiLineOutput = useMemo(() => {
     if (!output) {
@@ -192,7 +186,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
   };
 
   const handleFastInputParsed = (parsed: PersianAddressInput) => {
-    setForm((prev) => ({ ...prev, ...parsed }));
+    updateForm(parsed);
     setShowFastInput(false);
     trackAddressEvent('fast_input_parsed');
   };
@@ -253,42 +247,42 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
           <Input
             label="استان *"
             value={form.province}
-            onChange={(e) => setForm((prev) => ({ ...prev, province: e.target.value }))}
+            onChange={(e) => updateForm({ province: e.target.value })}
             placeholder="تهران"
             aria-label="استان"
           />
           <Input
             label="شهر *"
             value={form.city}
-            onChange={(e) => setForm((prev) => ({ ...prev, city: e.target.value }))}
+            onChange={(e) => updateForm({ city: e.target.value })}
             placeholder="تهران"
             aria-label="شهر"
           />
           <Input
             label="محله"
             value={form.district}
-            onChange={(e) => setForm((prev) => ({ ...prev, district: e.target.value }))}
+            onChange={(e) => updateForm({ district: e.target.value })}
             placeholder="ونک"
             aria-label="محله"
           />
           <Input
             label="خیابان *"
             value={form.street}
-            onChange={(e) => setForm((prev) => ({ ...prev, street: e.target.value }))}
+            onChange={(e) => updateForm({ street: e.target.value })}
             placeholder="خیابان ولیعصر"
             aria-label="خیابان"
           />
           <Input
             label="کوچه"
             value={form.alley}
-            onChange={(e) => setForm((prev) => ({ ...prev, alley: e.target.value }))}
+            onChange={(e) => updateForm({ alley: e.target.value })}
             placeholder="کوچه ۲۳"
             aria-label="کوچه"
           />
           <Input
             label="پلاک *"
             value={form.plaqueNo}
-            onChange={(e) => setForm((prev) => ({ ...prev, plaqueNo: e.target.value }))}
+            onChange={(e) => updateForm({ plaqueNo: e.target.value })}
             placeholder="12"
             inputMode="numeric"
             aria-label="پلاک"
@@ -296,7 +290,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
           <Input
             label="واحد"
             value={form.unit}
-            onChange={(e) => setForm((prev) => ({ ...prev, unit: e.target.value }))}
+            onChange={(e) => updateForm({ unit: e.target.value })}
             placeholder="5"
             inputMode="numeric"
             aria-label="واحد"
@@ -304,7 +298,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
           <Input
             label="طبقه"
             value={form.floor}
-            onChange={(e) => setForm((prev) => ({ ...prev, floor: e.target.value }))}
+            onChange={(e) => updateForm({ floor: e.target.value })}
             placeholder="3"
             inputMode="numeric"
             aria-label="طبقه"
@@ -312,7 +306,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
           <Input
             label="کدپستی"
             value={form.postalCode}
-            onChange={(e) => setForm((prev) => ({ ...prev, postalCode: e.target.value }))}
+            onChange={(e) => updateForm({ postalCode: e.target.value })}
             placeholder="1234567890"
             inputMode="numeric"
             aria-label="کدپستی"
@@ -320,7 +314,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
           <Input
             label="نشانه تکمیلی"
             value={form.landmark}
-            onChange={(e) => setForm((prev) => ({ ...prev, landmark: e.target.value }))}
+            onChange={(e) => updateForm({ landmark: e.target.value })}
             placeholder="جنب بانک..."
             aria-label="نشانه تکمیلی"
           />

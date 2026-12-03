@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card } from '@/components/ui';
-import { ANALYTICS_EVENTS, trackAnalyticsEvent } from '@/shared/analytics/events';
+import { useToolFunnel } from '@/shared/analytics/useToolFunnel';
 import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
   differenceInDays,
@@ -122,7 +122,7 @@ export default function DateDifferencePage() {
   const [calendar, setCalendar] = useState<SupportedCalendar>('jalali');
   const [startDate, setStartDate] = useState<DateInputState>(EMPTY_DATE);
   const [endDate, setEndDate] = useState<DateInputState>(EMPTY_DATE);
-  const funnel = useRef<'unstarted' | 'started' | 'completed'>('unstarted');
+  const { start, complete } = useToolFunnel(FUNNEL_METADATA);
 
   const calculation = useMemo(() => {
     const parsedStart = parseDate(startDate);
@@ -158,16 +158,14 @@ export default function DateDifferencePage() {
   }, [calendar, endDate, startDate]);
 
   useEffect(() => {
-    if (calculation.result && funnel.current === 'started') {
-      funnel.current = 'completed';
-      trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_COMPLETE, FUNNEL_METADATA);
+    if (calculation.result) {
+      complete();
     }
-  }, [calculation.result]);
+  }, [calculation.result, complete]);
 
   const updateDate = (target: 'start' | 'end', field: keyof DateInputState, value: string) => {
-    if (value.trim() && funnel.current === 'unstarted') {
-      funnel.current = 'started';
-      trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_START, FUNNEL_METADATA);
+    if (value.trim()) {
+      start();
     }
     const updater = target === 'start' ? setStartDate : setEndDate;
     updater((current) => ({ ...current, [field]: value }));
