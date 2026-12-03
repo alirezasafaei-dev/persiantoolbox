@@ -131,6 +131,7 @@ export async function GET(request: Request) {
   const status = searchParams.get('Status');
 
   if (status && status !== 'OK') {
+    logger.info('Subscription payment return', { outcome: 'gateway_non_ok' });
     return NextResponse.redirect(
       new URL('/payments/failure?error=پرداخت لغو شد', resolveSiteUrl()),
     );
@@ -138,10 +139,12 @@ export async function GET(request: Request) {
 
   const user = await getUserFromRequest(request);
   if (!user) {
+    logger.info('Subscription payment return', { outcome: 'login_required' });
     return NextResponse.redirect(new URL('/account?redirect=/subscription', resolveSiteUrl()));
   }
 
   if (!validReference(authority)) {
+    logger.info('Subscription payment return', { outcome: 'invalid_reference' });
     return NextResponse.redirect(
       new URL('/payments/failure?error=Authority پرداخت نامعتبر است', resolveSiteUrl()),
     );
@@ -149,10 +152,7 @@ export async function GET(request: Request) {
 
   const payment = await getPaymentByAuthority(authority);
   if (!payment || payment.userId !== user.id) {
-    logger.warn('GET subscription confirmation ownership mismatch', {
-      userId: user.id,
-      paymentId: payment?.id,
-    });
+    logger.warn('Subscription payment return', { outcome: 'payment_unavailable' });
     return NextResponse.redirect(
       new URL('/payments/failure?error=پرداخت یافت نشد', resolveSiteUrl()),
     );
@@ -164,20 +164,13 @@ export async function GET(request: Request) {
   });
 
   if (!result.success) {
-    logger.warn('GET subscription confirm failed', {
-      userId: user.id,
-      authority,
-      error: result.error,
-    });
+    logger.warn('Subscription payment return', { outcome: 'verification_failed' });
     return NextResponse.redirect(
       new URL('/payments/failure?error=تأیید پرداخت ناموفق', resolveSiteUrl()),
     );
   }
 
-  logger.info('Subscription confirmed via lock-safe GET callback', {
-    userId: user.id,
-    paymentId: result.payment?.id,
-  });
+  logger.info('Subscription payment return', { outcome: 'verified' });
   return NextResponse.redirect(
     new URL(
       `/payments/success?paymentId=${encodeURIComponent(result.payment?.id ?? '')}`,
