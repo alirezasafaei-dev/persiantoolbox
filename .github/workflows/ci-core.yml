@@ -172,8 +172,7 @@ jobs:
           pnpm audit --prod --audit-level=high --json > pnpm-audit.json
           AUDIT_EXIT=$?
           set -e
-          node scripts/security/assert-audit-report.mjs pnpm-audit.json
-          exit "$AUDIT_EXIT"
+          node scripts/security/assert-audit-report.mjs pnpm-audit.json "$AUDIT_EXIT"
       - name: Upload dependency audit diagnostics
         if: failure() && steps.production_audit.outcome == 'failure'
         uses: actions/upload-artifact@v7
