@@ -18,6 +18,7 @@ vi.mock('@/lib/server/logger', () => ({
 
 import { GET as callback } from '@/app/api/payments/callback/route';
 import { GET as confirm } from '@/app/api/subscription/confirm/route';
+import { logger } from '@/lib/server/logger';
 
 function request(path: string, query = 'Authority=test-authority-123&Status=OK') {
   return new NextRequest(`https://localhost:3000${path}?${query}`, {
@@ -34,6 +35,31 @@ describe('payment return redirects behind a reverse proxy', () => {
     mocks.verify.mockResolvedValue({ success: true, payment: { id: 'test-payment' } });
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['gateway_non_ok', 'info'],
+    ['login_required', 'info'],
+    ['invalid_reference', 'info'],
+    ['payment_unavailable', 'warn'],
+    ['verification_failed', 'warn'],
+    ['verified', 'info'],
+  ] as const)('records only the coarse subscription return outcome %s', async (outcome, level) => {
+    let query = 'Authority=test-authority-123&Status=OK';
+    if (outcome === 'gateway_non_ok') query = 'Authority=test-authority-123&Status=NOK';
+    if (outcome === 'invalid_reference') query = 'Status=OK';
+    if (outcome === 'login_required') mocks.user.mockResolvedValue(null);
+    if (outcome === 'payment_unavailable') mocks.payment.mockResolvedValue(null);
+    if (outcome === 'verification_failed') {
+      mocks.verify.mockResolvedValue({ success: false, error: 'test-private-error' });
+    }
+
+    await confirm(request('/api/subscription/confirm', query));
+
+    expect(vi.mocked(logger[level]).mock.calls).toEqual([
+      ['Subscription payment return', { outcome }],
+    ]);
+    expect(logger[level === 'warn' ? 'info' : 'warn']).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['payment callback', callback, '/api/payments/callback'],
