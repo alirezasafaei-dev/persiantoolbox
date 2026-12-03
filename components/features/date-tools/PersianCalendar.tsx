@@ -2,39 +2,12 @@
 
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
-import { gregorianToJalali, isLeapJalali } from '@/features/date-tools/date-tools.logic';
-
-function gregorianToJd(year: number, month: number, day: number): number {
-  const a = Math.floor((14 - month) / 12);
-  const y = year + 4800 - a;
-  const m = month + 12 * a - 3;
-  return (
-    day +
-    Math.floor((153 * m + 2) / 5) +
-    365 * y +
-    Math.floor(y / 4) -
-    Math.floor(y / 100) +
-    Math.floor(y / 400) -
-    32045
-  );
-}
-
-function persianToJd(year: number, month: number, day: number): number {
-  const epbase = year - 474;
-  const epyear = 474 + (epbase % 2820);
-  let jd = day;
-  if (month < 7) {
-    jd += (month - 1) * 31;
-  } else {
-    jd += (month - 7) * 30 + 6;
-  }
-  jd +=
-    Math.floor((epyear * 682 - 110) / 2816) +
-    (epyear - 1) * 365 +
-    Math.floor(epbase / 2820) * 1029983 +
-    (1948439 - 10925);
-  return jd;
-}
+import {
+  createUtcDate,
+  gregorianToJalali,
+  isLeapJalali,
+  jalaliToGregorian,
+} from '@/features/date-tools/date-tools.logic';
 
 const PERSIAN_MONTHS = [
   'فروردین',
@@ -61,10 +34,9 @@ function getDaysInPersianMonth(year: number, month: number): number {
 }
 
 function getFirstDayOfWeek(year: number, month: number): number {
-  const jd = gregorianToJd(2000, 3, 20);
-  const pjd = persianToJd(year, month, 1);
-  const diff = pjd - jd;
-  return ((diff % 7) + 7) % 7;
+  const weekday = createUtcDate(jalaliToGregorian(year, month, 1)).getUTCDay();
+  // JavaScript starts the week on Sunday. The calendar starts on Saturday.
+  return (weekday + 1) % 7;
 }
 
 function getTodayPersian(): { year: number; month: number; day: number } {
