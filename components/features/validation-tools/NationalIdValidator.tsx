@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
 import { useToast } from '@/shared/ui/toast-context';
@@ -15,11 +15,14 @@ export default function NationalIdValidator() {
   const [show, setShow] = useState(true);
   const [copied, setCopied] = useState(false);
 
-  const ok = useMemo(() => (value ? isValidNationalId(value) : false), [value]);
+  const complete = value.length === 10;
+  const ok = complete && isValidNationalId(value);
+  const lengthError = value.length > 10 ? 'کد ملی باید دقیقاً ۱۰ رقم باشد.' : undefined;
+  const checksumError = complete && !ok ? 'کد ملی وارد شده معتبر نیست.' : undefined;
+  const inputError = lengthError ?? checksumError;
 
   const digitsOnly = (v: string) => toEnglishDigits(v).replace(/\D+/g, '');
-  const format = (v: string) => {
-    const d = digitsOnly(v).slice(0, 10);
+  const format = (d: string) => {
     if (d.length <= 3) {
       return d;
     }
@@ -30,24 +33,25 @@ export default function NationalIdValidator() {
   };
 
   return (
-    <Card className={`p-5 md:p-6 space-y-4 ${getCardTone(value, ok)}`}>
+    <Card className={`p-5 md:p-6 space-y-4 ${getCardTone(complete ? value : '', ok)}`}>
       <h1 className="text-xl font-black text-(--text-primary) md:text-2xl">
         اعتبارسنجی کد ملی رایگان
       </h1>
       <div className="flex items-center justify-between">
         <div className="text-sm font-bold text-(--text-primary)">کد ملی</div>
-        {value ? <ResultBadge ok={ok} text={ok ? 'معتبر' : 'نامعتبر'} /> : null}
+        {complete ? <ResultBadge ok={ok} text={ok ? 'معتبر' : 'نامعتبر'} /> : null}
       </div>
       <Input
         label="کد ملی ۱۰ رقمی"
         type={show ? 'text' : 'password'}
-        value={show ? format(value) : digitsOnly(value)}
+        value={show ? format(value) : value}
         onChange={(e) => setValue(digitsOnly(e.target.value))}
         dir="ltr"
         placeholder="0010350829"
         inputMode="numeric"
         ref={ref}
-        {...(value && !ok ? { error: 'کد ملی وارد شده معتبر نیست.' } : {})}
+        helperText="هر ۱۰ رقم کد ملی را وارد کنید."
+        {...(inputError ? { error: inputError } : {})}
         endAction={
           <button
             type="button"
@@ -62,10 +66,9 @@ export default function NationalIdValidator() {
         <span>فرمت استاندارد: ۱۲۳-۴۵۶-۷۸۹۰</span>
         <button
           type="button"
-          className="font-semibold text-primary"
-          onClick={() =>
-            copyToClipboard(digitsOnly(value), 'nationalId', copied, setCopied, showToast)
-          }
+          className="font-semibold text-primary disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!complete}
+          onClick={() => copyToClipboard(value, 'nationalId', copied, setCopied, showToast)}
         >
           {copied ? 'کپی شد' : 'کپی مقدار'}
         </button>
