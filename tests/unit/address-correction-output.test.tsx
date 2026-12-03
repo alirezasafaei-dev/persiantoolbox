@@ -160,4 +160,25 @@ describe('manual address corrections', () => {
       unmount();
     }
   });
+
+  it('offers bulk conversion contact after a direct copy and keeps the address out of contact links', async () => {
+    const user = userEvent.setup();
+    render(<AddressFaToEnTool compact />);
+    await enterAddress(user);
+    const contactName = 'تماس درباره تبدیل گروهی';
+    expect(screen.queryByRole('link', { name: contactName })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'کپی گزارش خطا' }));
+    expect(screen.queryByRole('link', { name: contactName })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'کپی تک‌خطی' }));
+    expect(screen.getByRole('link', { name: contactName })).toHaveAttribute('href', '/contact');
+    const email = new URL(
+      screen.getByRole('link', { name: 'پرس‌وجو با ایمیل' }).getAttribute('href') ?? '',
+    );
+    expect(email.protocol).toBe('mailto:');
+    expect([...email.searchParams.entries()]).toEqual([
+      ['subject', 'پرس‌وجو درباره تبدیل گروهی آدرس'],
+    ]);
+  });
 });
