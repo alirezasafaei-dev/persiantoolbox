@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
   jalaliToGregorian,
   gregorianToJalali,
@@ -26,17 +27,9 @@ function gregorianToJd(year: number, month: number, day: number): number {
   );
 }
 
-function jalaliDaysInMonth(year: number, month: number): number {
-  if (month <= 6) {
-    return 31;
-  }
-  if (month <= 11) {
-    return 30;
-  }
-  const epbase = year - 474;
-  const epyear = 474 + (epbase % 2820);
-  const leap = (epyear * 682 - 110) % 2816 < 682;
-  return leap ? 30 : 29;
+function parseDatePart(value: string): number | null {
+  const digits = toEnglishDigits(value).trim();
+  return /^\d+$/.test(digits) ? Number(digits) : null;
 }
 
 function computeAge(
@@ -77,10 +70,10 @@ export default function AgeCalculatorPage() {
   }, []);
 
   const result = useMemo(() => {
-    const y = parseInt(birthYear);
-    const m = parseInt(birthMonth);
-    const d = parseInt(birthDay);
-    if (isNaN(y) || isNaN(m) || isNaN(d)) {
+    const y = parseDatePart(birthYear);
+    const m = parseDatePart(birthMonth);
+    const d = parseDatePart(birthDay);
+    if (y === null || m === null || d === null) {
       return null;
     }
     if (mode === 'jalali' && !isValidJalaliDate({ year: y, month: m, day: d })) {
@@ -107,18 +100,6 @@ export default function AgeCalculatorPage() {
       return null;
     }
   }, [mode, birthYear, birthMonth, birthDay, today]);
-
-  const maxDay = useMemo(() => {
-    const y = parseInt(birthYear);
-    const m = parseInt(birthMonth);
-    if (isNaN(y) || isNaN(m) || m < 1 || m > 12) {
-      return 31;
-    }
-    if (mode === 'jalali') {
-      return jalaliDaysInMonth(y, m);
-    }
-    return daysInGregorianMonth(y, m) || 30;
-  }, [mode, birthYear, birthMonth]);
 
   return (
     <div className="space-y-8">
@@ -162,7 +143,8 @@ export default function AgeCalculatorPage() {
             </label>
             <input
               id="age-year"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={birthYear}
               onChange={(e) => setBirthYear(e.target.value)}
               placeholder={mode === 'jalali' ? '۱۳۷۵' : '1996'}
@@ -176,12 +158,11 @@ export default function AgeCalculatorPage() {
             </label>
             <input
               id="age-month"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={birthMonth}
               onChange={(e) => setBirthMonth(e.target.value)}
               placeholder="۶"
-              min="1"
-              max="12"
               className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
               aria-label="ماه تولد"
             />
@@ -192,12 +173,11 @@ export default function AgeCalculatorPage() {
             </label>
             <input
               id="age-day"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={birthDay}
               onChange={(e) => setBirthDay(e.target.value)}
               placeholder="۱۵"
-              min="1"
-              max={maxDay}
               className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
               aria-label="روز تولد"
             />
