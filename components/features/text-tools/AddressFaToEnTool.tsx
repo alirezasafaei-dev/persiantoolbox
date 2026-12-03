@@ -148,7 +148,6 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
     try {
       await navigator.clipboard.writeText(text);
       showToast(`${label} کپی شد`, 'success');
-      setHasUsedOutput(true);
       const isSingleLine = value === output?.singleLine;
       trackAddressEvent(isSingleLine ? 'address_copy_single_line' : 'address_copy_field', {
         fieldType: isSingleLine ? 'singleLine' : 'multiLine',
@@ -163,6 +162,9 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
   const copyOutput = async (value: string, label: string) => {
     const consented = readAnalyticsConsent()?.analytics_storage === true;
     const copied = await copyText(value, label);
+    if (copied) {
+      setHasUsedOutput(true);
+    }
     if (
       copied &&
       consented &&
