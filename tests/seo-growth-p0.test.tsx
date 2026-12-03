@@ -75,8 +75,9 @@ describe('GSC growth P0 SEO regressions', () => {
     const tool = getToolWithMetadataOverride('/date-tools/date-difference');
 
     expect(tool.title).toBe('محاسبه فاصله بین دو تاریخ شمسی و میلادی | تعداد روز');
-    expect(tool.description).toContain('تعداد دقیق روزهای بین دو تاریخ');
-    expect(tool.description).toContain('شمسی و میلادی');
+    expect(tool.description).toContain('تعداد دقیق روز تقویمی');
+    expect(tool.description).toContain('معادل تقریبی هفته، ماه و سال');
+    expect(tool.description).toContain('شمسی یا میلادی');
   });
 
   it('provides citation-ready national-id answers without overstating privacy', () => {
