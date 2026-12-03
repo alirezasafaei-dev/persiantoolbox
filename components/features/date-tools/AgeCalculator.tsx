@@ -6,56 +6,16 @@ import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
   jalaliToGregorian,
   gregorianToJalali,
-  daysInGregorianMonth,
+  differenceInDays,
+  differenceInYmd,
   compareDateParts,
   isValidJalaliDate,
   isValidGregorianDate,
 } from '@/features/date-tools/date-tools.logic';
 
-function gregorianToJd(year: number, month: number, day: number): number {
-  const a = Math.floor((14 - month) / 12);
-  const y = year + 4800 - a;
-  const m = month + 12 * a - 3;
-  return (
-    day +
-    Math.floor((153 * m + 2) / 5) +
-    365 * y +
-    Math.floor(y / 4) -
-    Math.floor(y / 100) +
-    Math.floor(y / 400) -
-    32045
-  );
-}
-
 function parseDatePart(value: string): number | null {
   const digits = toEnglishDigits(value).trim();
   return /^\d+$/.test(digits) ? Number(digits) : null;
-}
-
-function computeAge(
-  birthG: { year: number; month: number; day: number },
-  refG: { year: number; month: number; day: number },
-): { years: number; months: number; days: number; totalDays: number } {
-  const jd1 = gregorianToJd(birthG.year, birthG.month, birthG.day);
-  const jd2 = gregorianToJd(refG.year, refG.month, refG.day);
-  const totalDays = jd2 - jd1;
-  if (totalDays < 0) {
-    return { years: 0, months: 0, days: 0, totalDays: 0 };
-  }
-  let years = refG.year - birthG.year;
-  let months = refG.month - birthG.month;
-  let days = refG.day - birthG.day;
-  if (days < 0) {
-    months--;
-    const prevMonth = refG.month === 1 ? 12 : refG.month - 1;
-    const prevYear = refG.month === 1 ? refG.year - 1 : refG.year;
-    days += daysInGregorianMonth(prevYear, prevMonth);
-  }
-  if (months < 0) {
-    years--;
-    months += 12;
-  }
-  return { years, months, days, totalDays };
 }
 
 export default function AgeCalculatorPage() {
@@ -93,7 +53,8 @@ export default function AgeCalculatorPage() {
         return null;
       }
       return {
-        ...computeAge(birthG, today),
+        ...differenceInYmd(birthG, today),
+        totalDays: differenceInDays(birthG, today),
         persian: gregorianToJalali(birthG.year, birthG.month, birthG.day),
       };
     } catch {

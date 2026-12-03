@@ -39,3 +39,24 @@ it('rejects exponent, fractional, and invalid Gregorian dates', () => {
   fillBirthDate('١٩٩٦', '۲', '۲۹');
   expect(screen.getByText('سن دقیق شما')).toBeInTheDocument();
 });
+
+it('counts whole calendar months before remaining days across short months', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 2, 1, 12));
+  render(<AgeCalculator />);
+  fireEvent.click(screen.getByRole('button', { name: 'تولد میلادی' }));
+  fillBirthDate('2000', '1', '31');
+  expect(screen.getByText('26 سال و 1 ماه و 1 روز')).toBeInTheDocument();
+  expect(screen.getByText((9526).toLocaleString('fa'))).toBeInTheDocument();
+});
+
+it('treats the last day of a short month as the monthly or yearly anniversary', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2025, 1, 28, 12));
+  render(<AgeCalculator />);
+  fireEvent.click(screen.getByRole('button', { name: 'تولد میلادی' }));
+  fillBirthDate('2025', '1', '31');
+  expect(screen.getByText('0 سال و 1 ماه و 0 روز')).toBeInTheDocument();
+  fillBirthDate('2024', '2', '29');
+  expect(screen.getByText('1 سال و 0 ماه و 0 روز')).toBeInTheDocument();
+});
