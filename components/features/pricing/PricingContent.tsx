@@ -101,8 +101,14 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
     setLoading(planId);
     try {
       const meRes = await fetch('/api/auth/me');
+      if (meRes.status === 401) {
+        window.location.href = '/account?from=pricing';
+        return;
+      }
+
       if (!meRes.ok) {
-        window.location.href = '/account';
+        setError('بررسی نشست حساب ناموفق بود. لطفاً دوباره تلاش کنید.');
+        setLoading(null);
         return;
       }
 

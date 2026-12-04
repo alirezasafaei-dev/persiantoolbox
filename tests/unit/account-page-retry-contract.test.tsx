@@ -128,3 +128,23 @@ describe('AccountPage retry/state contract', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('دریافت تاریخچه با خطا مواجه شد.');
   });
 });
+
+it('offers a pricing continuation after the account session is confirmed', async () => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === '/api/auth/me'
+      ? { ok: true, json: async () => activeSubscriptionPayload() }
+      : { ok: true, json: async () => ({ payments: [], entries: [] }) },
+  );
+  vi.stubGlobal('fetch', fetchMock);
+
+  try {
+    render(<AccountPage fromPricing />);
+    expect(await screen.findByRole('link', { name: 'ادامهٔ انتخاب پلن' })).toHaveAttribute(
+      'href',
+      '/pricing',
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/subscription/checkout');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
