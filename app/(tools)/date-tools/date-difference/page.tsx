@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -72,6 +73,16 @@ export default function DateDifferenceRoute() {
         ]}
       />
       <DateDifferencePage />
+      <p className="text-sm leading-7 text-(--text-secondary)">
+        برای ثبت مدت پروژه یا سابقهٔ همکاری، نمونه‌های{' '}
+        <Link
+          href="/blog/calculate-date-difference-for-projects-and-hr"
+          className="font-semibold text-primary underline underline-offset-4"
+        >
+          شمارش روزهای تقویمی و کاری
+        </Link>{' '}
+        را ببینید.
+      </p>
     </ToolPageShell>
   );
 }
