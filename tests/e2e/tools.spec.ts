@@ -146,8 +146,14 @@ test.describe('Tool flows', () => {
   });
 
   test('date tools conversion should update Gregorian output', async ({ page }) => {
-    await page.goto('/date-tools/shamsi-gregorian');
+    const response = await page.goto('/date-tools/shamsi-gregorian');
     await page.waitForLoadState('domcontentloaded');
+
+    const example = '۱ فروردین ۱۴۰۳ برابر با ۲۰ مارس ۲۰۲۴ است.';
+    expect((await response?.text())?.includes(example), 'Example is present in the HTML').toBe(
+      true,
+    );
+    await expect(page.getByText(example, { exact: true })).toBeVisible();
 
     const year = page.getByRole('textbox', { name: 'سال شمسی' });
     const month = page.getByRole('textbox', { name: 'ماه شمسی' });
@@ -162,6 +168,12 @@ test.describe('Tool flows', () => {
 
     await expect(page.getByRole('heading', { name: 'تاریخ میلادی' })).toBeVisible();
     await expect(page.getByText('2024-03-20', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'میلادی → شمسی' }).click();
+    await page.getByRole('textbox', { name: 'سال میلادی' }).fill('2024');
+    await page.getByRole('textbox', { name: 'ماه میلادی' }).fill('3');
+    await page.getByRole('textbox', { name: 'روز میلادی' }).fill('20');
+    await expect(page.getByText('1403/01/01', { exact: true })).toBeVisible();
   });
 
   test('pdf compress page should render primary action', async ({ page }) => {
