@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { AsyncState } from '@/components/ui';
 import { type PlanId } from '@/lib/subscriptionPlans';
 import UserBadges from '@/components/ui/UserBadges';
@@ -38,7 +39,7 @@ import {
 
 type AuthTab = 'login' | 'register';
 
-export default function AccountPage() {
+export default function AccountPage({ fromPricing = false }: { fromPricing?: boolean }) {
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
@@ -565,6 +566,15 @@ export default function AccountPage() {
         accountRecoveryNotice={accountRecoveryNotice}
         handleLogout={handleLogout}
       />
+
+      {fromPricing ? (
+        <Link
+          href="/pricing"
+          className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-(--text-inverted)"
+        >
+          ادامهٔ انتخاب پلن
+        </Link>
+      ) : null}
 
       <QuickAccessGrid userRole={user.role} />
 
