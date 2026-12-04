@@ -149,9 +149,9 @@ test.describe('Tool flows', () => {
     await page.goto('/date-tools/shamsi-gregorian');
     await page.waitForLoadState('domcontentloaded');
 
-    const year = page.getByRole('spinbutton', { name: 'سال شمسی' });
-    const month = page.getByRole('spinbutton', { name: 'ماه شمسی' });
-    const day = page.getByRole('spinbutton', { name: 'روز شمسی' });
+    const year = page.getByRole('textbox', { name: 'سال شمسی' });
+    const month = page.getByRole('textbox', { name: 'ماه شمسی' });
+    const day = page.getByRole('textbox', { name: 'روز شمسی' });
 
     await expect(year).toBeVisible();
     await expect(month).toBeVisible();

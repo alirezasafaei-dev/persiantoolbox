@@ -2,23 +2,20 @@
 
 import { useMemo, useState } from 'react';
 import { Card } from '@/components/ui';
-import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
   differenceInDays,
   isValidGregorianDate,
   isValidJalaliDate,
   jalaliToGregorian,
+  parseDatePartsInput,
   type CalendarType,
   type DateParts,
+  type DatePartsInput,
 } from '@/features/date-tools/date-tools.logic';
 
 type SupportedCalendar = Extract<CalendarType, 'jalali' | 'gregorian'>;
 
-type DateInputState = {
-  year: string;
-  month: string;
-  day: string;
-};
+type DateInputState = DatePartsInput;
 
 type DateInputsProps = {
   target: 'start' | 'end';
@@ -29,22 +26,6 @@ type DateInputsProps = {
 };
 
 const EMPTY_DATE: DateInputState = { year: '', month: '', day: '' };
-
-const parseDate = (value: DateInputState): DateParts | null => {
-  const parts = [value.year, value.month, value.day].map((part) => toEnglishDigits(part).trim());
-  // Date parts are whole decimal digits, never loose numbers or exponent notation.
-  if (parts.some((part) => !/^[0-9]+$/.test(part))) {
-    return null;
-  }
-
-  const [year = NaN, month = NaN, day = NaN] = parts.map(Number);
-
-  if ([year, month, day].some((part) => !Number.isInteger(part))) {
-    return null;
-  }
-
-  return { year, month, day };
-};
 
 const isComplete = (value: DateInputState) => Boolean(value.year && value.month && value.day);
 
@@ -122,8 +103,8 @@ export default function DateDifferencePage() {
   const [endDate, setEndDate] = useState<DateInputState>(EMPTY_DATE);
 
   const calculation = useMemo(() => {
-    const parsedStart = parseDate(startDate);
-    const parsedEnd = parseDate(endDate);
+    const parsedStart = parseDatePartsInput(startDate);
+    const parsedEnd = parseDatePartsInput(endDate);
     const hasCompleteInput = isComplete(startDate) && isComplete(endDate);
 
     if (!parsedStart || !parsedEnd) {
