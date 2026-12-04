@@ -16,7 +16,7 @@ export const metadata = buildMetadata({
 export default async function PaymentFailurePage({
   searchParams,
 }: {
-  searchParams: { error?: string };
+  searchParams: Promise<{ error?: string | string[] }>;
 }) {
   const headersList = await headers();
   const request = new Request(`${siteUrl}/payments/failure`, {
@@ -27,7 +27,8 @@ export default async function PaymentFailurePage({
     redirect('/account');
   }
 
-  const errorMessage = searchParams.error ?? 'پرداخت ناموفق بود';
+  const { error } = await searchParams;
+  const errorMessage = typeof error === 'string' && error.trim() ? error : 'پرداخت ناموفق بود';
 
   return (
     <SiteShell containerClassName="py-12">
