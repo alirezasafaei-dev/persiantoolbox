@@ -2,7 +2,12 @@
  * Self-hosted analytics for privacy-first monitoring
  * No user data is sent to external services
  */
-import { readAnalyticsConsent } from '@/shared/consent/analyticsConsent';
+import {
+  ANALYTICS_CONSENT_EVENT,
+  ANALYTICS_CONSENT_KEY,
+  readAnalyticsConsent,
+  type AnalyticsConsentState,
+} from '@/shared/consent/analyticsConsent';
 
 type EventData = {
   event: string;
@@ -52,9 +57,9 @@ class AnalyticsClient {
       timestamp: Date.now(),
       path: typeof window !== 'undefined' ? window.location.pathname : '',
       metadata: {
+        ...(metadata ?? {}),
         consentGranted: true,
         consentVersion: consent.version,
-        ...(metadata ?? {}),
       },
     };
 
@@ -100,6 +105,16 @@ class AnalyticsClient {
         this.flushEvents();
       };
       window.addEventListener('pagehide', flush);
+      window.addEventListener(ANALYTICS_CONSENT_EVENT, (event) => {
+        if (!(event as CustomEvent<AnalyticsConsentState>).detail?.analytics_storage) {
+          this.events = [];
+        }
+      });
+      window.addEventListener('storage', (event) => {
+        if (event.key === ANALYTICS_CONSENT_KEY || event.key === null) {
+          this.events = [];
+        }
+      });
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
           flush();
