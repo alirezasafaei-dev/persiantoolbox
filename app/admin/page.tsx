@@ -158,7 +158,7 @@ export default function AdminDashboardPage() {
     },
     {
       title: 'آمادگی سرویس',
-      source: 'بررسی وابستگی پایگاه داده',
+      source: 'همان ارزیابی مسیر /api/ready',
       ok: ops?.serviceHealth.ready.ok,
       pass: 'آماده',
       fail: 'آماده نیست',
