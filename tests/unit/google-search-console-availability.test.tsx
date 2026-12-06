@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import Page from '@/app/admin/google-search-console/page';
 
@@ -56,4 +56,30 @@ it.each([
   expect(await screen.findByText(message)).toBeInTheDocument();
   expect(screen.getByText('نامشخص')).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'شاخص‌های عملکرد' })).not.toBeInTheDocument();
+});
+
+it('does not present a deprecated sitemap index count as a real metric', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (!url.endsWith('action=sitemaps')) return Response.json({ connected: true });
+      return Response.json({
+        ok: true,
+        sitemaps: [
+          {
+            path: 'https://persiantoolbox.ir/sitemap.xml',
+            type: 'sitemap',
+            isPending: false,
+            errors: 0,
+            warnings: 19,
+            contents: [{ type: 'web', submitted: 480, indexed: 0 }],
+          },
+        ],
+      });
+    }),
+  );
+  render(<Page />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Sitemap' }));
+  expect(screen.getByText('۴۸۰')).toBeInTheDocument();
+  expect(screen.queryByText('ایندکس‌شده')).not.toBeInTheDocument();
 });

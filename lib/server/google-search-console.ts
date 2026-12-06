@@ -55,7 +55,6 @@ type SitemapEntry = {
   contents?: Array<{
     type?: string;
     submitted?: number | string;
-    indexed?: number | string;
   }>;
 };
 
@@ -364,7 +363,6 @@ export async function getSitemapStatus() {
         contents: (sitemap.contents ?? []).map((content) => ({
           type: content.type ?? '',
           submitted: Number(content.submitted ?? 0),
-          indexed: Number(content.indexed ?? 0),
         })),
       })),
     };

@@ -60,7 +60,7 @@ type SitemapData = {
     isPending: boolean;
     errors: number;
     warnings: number;
-    contents: Array<{ type: string; submitted: number; indexed: number }>;
+    contents: Array<{ type: string; submitted: number }>;
   }>;
   error?: string;
 };
@@ -172,12 +172,6 @@ export default function GoogleSearchConsolePage() {
     sitemaps?.sitemaps.reduce(
       (sum, item) =>
         sum + item.contents.reduce((innerSum, content) => innerSum + content.submitted, 0),
-      0,
-    ) ?? 0;
-  const totalIndexed =
-    sitemaps?.sitemaps.reduce(
-      (sum, item) =>
-        sum + item.contents.reduce((innerSum, content) => innerSum + content.indexed, 0),
       0,
     ) ?? 0;
 
@@ -405,7 +399,6 @@ export default function GoogleSearchConsolePage() {
           <div className="grid gap-3 sm:grid-cols-4">
             {[
               ['ثبت‌شده', totalSubmitted],
-              ['ایندکس‌شده', totalIndexed],
               ['هشدار', totalSitemapWarnings],
               ['خطا', totalSitemapErrors],
             ].map(([label, value]) => (
