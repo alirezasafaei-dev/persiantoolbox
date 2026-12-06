@@ -183,7 +183,7 @@ async function getAnalyticsSummary(range: string) {
     return {
       ok: true,
       totalEvents: summaryRow ? Number(summaryRow.total_events) : 0,
-      totalPageViews: Number(pageViewResult.rows[0]?.count ?? 0),
+      totalPageViews: pageViewResult.rows[0] ? Number(pageViewResult.rows[0].count) : null,
       dailyViewsAvailable,
       topPaths,
       topEvents,

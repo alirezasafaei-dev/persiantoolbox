@@ -21,7 +21,7 @@ type AuditEntry = {
 };
 
 type AnalyticsSummary = {
-  totalPageViews: number;
+  totalPageViews: number | null;
   topPaths: Array<{ path: string; views: number }>;
   dailyViews: Array<{ date: string; views: number }>;
 };

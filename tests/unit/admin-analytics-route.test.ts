@@ -127,4 +127,23 @@ describe('admin analytics route', () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ ok: false, lastUpdated: null });
   });
+
+  it.each([{ rows: [] }, { rows: [{ count: 0 }] }])(
+    'keeps absent and recorded-zero page counters distinct (%j)',
+    async ({ rows }) => {
+      const read = query.getMockImplementation();
+      query.mockImplementation(async (sql: string, params?: unknown[]) => {
+        if (sql.includes("kind = 'event' AND key = 'page_view'")) {
+          return { rows };
+        }
+        return read?.(sql, params);
+      });
+      const { GET } = await import('@/app/api/admin/analytics/route');
+      const response = await GET(new Request('https://tools.example.test/api/admin/analytics'));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        totalPageViews: rows.length ? 0 : null,
+      });
+    },
+  );
 });

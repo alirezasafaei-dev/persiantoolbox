@@ -12,7 +12,7 @@ type AnalyticsData = {
   ok?: boolean;
   error?: string;
   message?: string;
-  totalPageViews: number;
+  totalPageViews: number | null;
   range: DateRange;
   dailyViewsAvailable: boolean;
   toolFunnelAvailable: boolean;
@@ -36,7 +36,7 @@ const DATE_RANGES: { value: DateRange; label: string }[] = [
 function toCSV(data: AnalyticsData): string {
   const lines: string[] = [];
   lines.push('Metric,Value');
-  lines.push(`Recorded page views (all time),${data.totalPageViews}`);
+  lines.push(`Recorded page views (all time),${data.totalPageViews ?? 'Unavailable'}`);
   lines.push('');
   lines.push('--- Top Paths ---');
   lines.push('Path,Recorded Events');
