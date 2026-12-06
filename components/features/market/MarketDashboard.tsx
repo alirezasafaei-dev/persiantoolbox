@@ -41,7 +41,7 @@ function MarketQuotes() {
         <Card>
           <div className="p-6 text-center">
             <p role="status" className="text-sm text-(--text-muted)">
-              داده‌های بازار موقتاً در دسترس نیستند.
+              {error}
             </p>
             <button type="button" onClick={refresh} className="mt-4 text-primary hover:underline">
               تلاش مجدد
@@ -53,7 +53,14 @@ function MarketQuotes() {
   }
 
   if (!data) {
-    return null;
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-(--text-muted)">دریافت نرخ‌های مرجع نیازمند اینترنت است.</p>
+        <button type="button" onClick={refresh} className="text-primary underline">
+          دریافت نرخ‌های مرجع
+        </button>
+      </div>
+    );
   }
 
   let freshnessDotClass = 'bg-red-500';

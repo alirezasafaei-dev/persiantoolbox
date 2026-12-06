@@ -48,7 +48,7 @@ it('calculates rial equivalents from user-supplied dollar prices during an outag
 vi.mock('@/shared/hooks/useMarketData', () => ({
   useMarketData: () => ({
     loading: false,
-    error: scenario.unavailable ? 'Failed to fetch market data' : null,
+    error: scenario.unavailable ? 'دریافت نرخ مرجع ممکن نشد. دوباره تلاش کنید.' : null,
     refresh: vi.fn(),
     data: scenario.unavailable
       ? null

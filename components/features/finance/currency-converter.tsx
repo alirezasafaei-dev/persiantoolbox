@@ -1,19 +1,18 @@
 'use client';
 
-import { useState, useCallback, useEffect, useMemo, type ChangeEvent } from 'react';
+import { useState, useCallback, useMemo, type ChangeEvent } from 'react';
 import Card from '@/shared/ui/Card';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
-import LoadingSpinner from '@/shared/ui/LoadingSpinner';
 import { useMarketData } from '@/shared/hooks/useMarketData';
 
 const FALLBACK_CURRENCIES = [
-  { code: 'USD', name: 'دلار آمریکا', rate: 1, change24h: 0 },
-  { code: 'EUR', name: 'یورو', rate: 0.92, change24h: 0 },
-  { code: 'GBP', name: 'پوند انگلیس', rate: 0.79, change24h: 0 },
-  { code: 'AED', name: 'درهم امارات', rate: 3.67, change24h: 0 },
-  { code: 'TRY', name: 'لیر ترکیه', rate: 32.5, change24h: 0 },
-  { code: 'IRR', name: 'تومان ایران', rate: 4200, change24h: 0 },
+  { code: 'USD', name: 'دلار آمریکا' },
+  { code: 'EUR', name: 'یورو' },
+  { code: 'GBP', name: 'پوند انگلیس' },
+  { code: 'AED', name: 'درهم امارات' },
+  { code: 'TRY', name: 'لیر ترکیه' },
+  { code: 'IRR', name: 'ریال ایران' },
 ];
 
 function getFreshnessClass(freshness: string) {
@@ -39,60 +38,33 @@ function getFreshnessLabel(freshness: string) {
 }
 
 export default function CurrencyConverterPage({ showTitle = true }: { showTitle?: boolean } = {}) {
-  const { data: marketData, error: marketError, refresh } = useMarketData();
+  const { data: marketData, error: marketError, loading, refresh } = useMarketData();
   const [amount, setAmount] = useState<string>('1');
   const [fromCurrency, setFromCurrency] = useState('USD');
   const [toCurrency, setToCurrency] = useState('IRR');
   const [result, setResult] = useState<number | null>(null);
-  const [processing, setProcessing] = useState(false);
 
   const currencies = useMemo(
     () => (marketData ? Object.values(marketData.currencies) : FALLBACK_CURRENCIES),
     [marketData],
   );
 
-  const convert = useCallback(async () => {
-    const numAmount = parseFloat(amount);
-    if (isNaN(numAmount) || numAmount <= 0) {
+  const convert = useCallback(() => {
+    const numAmount = Number(amount);
+    const fromRate = marketData?.currencies[fromCurrency]?.rate;
+    const toRate = marketData?.currencies[toCurrency]?.rate;
+    if (!Number.isFinite(numAmount) || numAmount <= 0 || !fromRate || !toRate) {
+      setResult(null);
       return;
     }
-
-    setProcessing(true);
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const fromRate = currencies.find((c) => c.code === fromCurrency)?.rate ?? 1;
-      const toRate = currencies.find((c) => c.code === toCurrency)?.rate ?? 1;
-      let converted = (numAmount / fromRate) * toRate;
-      if (toCurrency === 'IRR') {
-        converted = Math.round(converted / 10);
-      }
-      setResult(converted);
-    } finally {
-      setProcessing(false);
-    }
-  }, [amount, fromCurrency, toCurrency, currencies]);
-
+    const converted = (numAmount / fromRate) * toRate;
+    setResult(toCurrency === 'IRR' ? converted / 10 : converted);
+  }, [amount, fromCurrency, toCurrency, marketData]);
   const swapCurrencies = useCallback(() => {
     setFromCurrency(toCurrency);
     setToCurrency(fromCurrency);
     setResult(null);
   }, [fromCurrency, toCurrency]);
-
-  // Auto-convert when data loads
-  useEffect(() => {
-    if (marketData && amount) {
-      const numAmount = parseFloat(amount);
-      if (!isNaN(numAmount) && numAmount > 0) {
-        const fromRate = currencies.find((c) => c.code === fromCurrency)?.rate ?? 1;
-        const toRate = currencies.find((c) => c.code === toCurrency)?.rate ?? 1;
-        let converted = (numAmount / fromRate) * toRate;
-        if (toCurrency === 'IRR') {
-          converted = Math.round(converted / 10);
-        }
-        setResult(converted);
-      }
-    }
-  }, [marketData, amount, fromCurrency, toCurrency, currencies]);
 
   return (
     <div className="space-y-6">
@@ -109,17 +81,28 @@ export default function CurrencyConverterPage({ showTitle = true }: { showTitle?
                     className={`w-2 h-2 rounded-full ${getFreshnessClass(marketData.freshness)}`}
                   />
                   <span>{getFreshnessLabel(marketData.freshness)}</span>
-                  <button type="button" onClick={refresh} className="text-primary hover:underline">
-                    بروزرسانی
-                  </button>
                 </div>
               ) : null}
             </div>
           ) : null}
 
+          <div className="space-y-2">
+            <p className="text-sm text-(--text-muted)">دریافت نرخ مرجع نیازمند اینترنت است.</p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setResult(null);
+                void refresh();
+              }}
+              disabled={loading}
+            >
+              {loading ? 'در حال دریافت…' : 'دریافت نرخ مرجع'}
+            </Button>
+          </div>
+
           {marketError ? (
             <div className="p-3 rounded-lg text-sm bg-[rgb(var(--color-danger-rgb)/0.1)] text-danger">
-              خطا در دریافت نرخ ارز: {marketError}
+              {marketError}
             </div>
           ) : null}
 
@@ -179,15 +162,15 @@ export default function CurrencyConverterPage({ showTitle = true }: { showTitle?
             </div>
           </div>
 
-          <Button onClick={convert} disabled={processing} fullWidth>
-            {processing ? <LoadingSpinner size="sm" /> : 'تبدیل کن'}
+          <Button onClick={convert} disabled={!marketData || loading} fullWidth>
+            تبدیل کن
           </Button>
 
           {result !== null && (
             <div className="p-4 rounded-lg bg-[rgb(var(--color-info-rgb)/0.1)]">
               <p className="text-lg font-semibold text-center text-(--text-primary)">
                 {parseFloat(amount).toLocaleString('fa-IR')} {fromCurrency} ={' '}
-                {result.toLocaleString('fa-IR')} {toCurrency}
+                {result.toLocaleString('fa-IR')} {toCurrency === 'IRR' ? 'تومان' : toCurrency}
               </p>
             </div>
           )}

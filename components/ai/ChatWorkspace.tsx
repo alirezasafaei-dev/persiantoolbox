@@ -138,6 +138,10 @@ export default function ChatWorkspace({ enabled }: { enabled: boolean }) {
     ) {
       return;
     }
+    if (navigator.onLine === false) {
+      setError('ارسال پیام نیازمند اینترنت است. متن شما حفظ شد.');
+      return;
+    }
     const sent: ChatTurn = { role: 'user', content };
     const controller = new AbortController();
     const request: Pending = {
@@ -523,7 +527,8 @@ export default function ChatWorkspace({ enabled }: { enabled: boolean }) {
             </div>
           </div>
           <p id="ai-chat-guidance" className="ai-guidance">
-            پیام به سرویس ابری ارسال می‌شود؛ اطلاعات محرمانه نفرست. پاسخ ممکن است اشتباه باشد.
+            ارسال پیام نیازمند اینترنت است. پیام به سرویس ابری ارسال می‌شود؛ اطلاعات محرمانه نفرست.
+            پاسخ ممکن است اشتباه باشد.
           </p>
           <p className="ai-guidance">
             فقط دو پرسش‌وپاسخ اخیر، هر پیام تا ۴۰۰ نویسه، برای زمینه ارسال می‌شود.{' '}
