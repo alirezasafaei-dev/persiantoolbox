@@ -12,8 +12,8 @@ afterEach(() => {
 });
 
 describe('Google Search Console performance normalization', () => {
-  it('builds adjacent 28-day comparison windows with a two-day reporting lag', () => {
-    const windows = __testing.getComparisonWindows(new Date('2026-07-18T12:00:00.000Z'));
+  it('builds adjacent 28-day comparison windows from the last observed final date', () => {
+    const windows = __testing.getComparisonWindows('2026-07-16');
 
     expect(windows.current).toEqual({ startDate: '2026-06-19', endDate: '2026-07-16' });
     expect(windows.previous).toEqual({ startDate: '2026-05-22', endDate: '2026-06-18' });
@@ -26,6 +26,8 @@ describe('Google Search Console performance normalization', () => {
     const previous = __testing.normalizeTotals([
       { clicks: 10, impressions: 200, ctr: 0.05, position: 9 },
     ]);
+
+    if (!current || !previous) throw new Error('Expected reported totals');
 
     expect(__testing.buildComparison(current, previous)).toEqual({
       clicks: 2,
@@ -60,5 +62,16 @@ describe('Google Search Console performance normalization', () => {
     expect(opportunities).toHaveLength(1);
     expect(opportunities[0]?.key).toBe('high opportunity');
     expect(opportunities[0]?.score).toBeGreaterThan(0);
+  });
+});
+
+it('keeps absent totals distinct from a reported row with zero clicks', () => {
+  expect(__testing.normalizeTotals(undefined)).toBeNull();
+  expect(__testing.normalizeTotals([])).toBeNull();
+  expect(__testing.normalizeTotals([{ clicks: 0, impressions: 12, ctr: 0, position: 8 }])).toEqual({
+    clicks: 0,
+    impressions: 12,
+    ctr: 0,
+    position: 8,
   });
 });

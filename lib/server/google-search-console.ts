@@ -120,8 +120,17 @@ async function runWithSearchConsoleSite<T>(
 
 const toDateString = (date: Date): string => date.toISOString().slice(0, 10);
 
-function getComparisonWindows(now = new Date()): { current: DateWindow; previous: DateWindow } {
-  const currentEnd = new Date(now.getTime() - 2 * DAY_MS);
+function getRecentDateWindow(now = new Date()): DateWindow {
+  const endDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' }).format(now);
+  const startDate = toDateString(new Date(Date.parse(endDate) - 9 * DAY_MS));
+  return { startDate, endDate };
+}
+
+function getComparisonWindows(lastFinalDate: string): {
+  current: DateWindow;
+  previous: DateWindow;
+} {
+  const currentEnd = new Date(lastFinalDate);
   const currentStart = new Date(currentEnd.getTime() - 27 * DAY_MS);
   const previousEnd = new Date(currentStart.getTime() - DAY_MS);
   const previousStart = new Date(previousEnd.getTime() - 27 * DAY_MS);
@@ -164,16 +173,16 @@ function normalizeMetricRows(rows: Array<Record<string, unknown>> | undefined): 
   }));
 }
 
-function normalizeTotals(rows: Array<Record<string, unknown>> | undefined): SearchTotals {
+function normalizeTotals(rows: Array<Record<string, unknown>> | undefined): SearchTotals | null {
   const row = normalizeMetricRows(rows)[0];
   return row
     ? {
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: row.ctr,
-      position: row.position,
-    }
-    : { clicks: 0, impressions: 0, ctr: 0, position: 0 };
+        clicks: row.clicks,
+        impressions: row.impressions,
+        ctr: row.ctr,
+        position: row.position,
+      }
+    : null;
 }
 
 function percentChange(current: number, previous: number): number | null {
@@ -195,10 +204,10 @@ function buildComparison(current: SearchTotals, previous: SearchTotals) {
 function buildDimensionFilter(page?: string) {
   return page
     ? [
-      {
-        filters: [{ dimension: 'page', operator: 'equals', expression: page }],
-      },
-    ]
+        {
+          filters: [{ dimension: 'page', operator: 'equals', expression: page }],
+        },
+      ]
     : undefined;
 }
 
@@ -219,10 +228,20 @@ export async function getSearchPerformance(options: SearchPerformanceOptions = {
     const sc = getSearchConsole();
     const page = normalizePageFilter(options.page);
     const rowLimit = clampRowLimit(options.rowLimit);
-    const windows = getComparisonWindows();
+    const recent = getRecentDateWindow();
     const dimensionFilterGroups = buildDimensionFilter(page);
 
     const { siteUrl, data } = await runWithSearchConsoleSite(async (siteUrl) => {
+      const { data: recentData } = await sc.searchanalytics.query({
+        siteUrl,
+        requestBody: { ...recent, dimensions: ['date'], dataState: 'final' },
+      });
+      const lastFinalDate = recentData.rows?.at(-1)?.keys?.[0];
+      if (!lastFinalDate) {
+        return null;
+      }
+
+      const windows = getComparisonWindows(lastFinalDate);
       const query = (window: DateWindow, dimensions?: string[], limit = rowLimit) =>
         sc.searchanalytics.query({
           siteUrl,
@@ -245,6 +264,7 @@ export async function getSearchPerformance(options: SearchPerformanceOptions = {
       ]);
 
       return {
+        windows,
         currentTotals: currentTotals.data.rows,
         previousTotals: previousTotals.data.rows,
         daily: daily.data.rows,
@@ -255,27 +275,35 @@ export async function getSearchPerformance(options: SearchPerformanceOptions = {
     });
 
     const current = normalizeTotals(
-      data.currentTotals as Array<Record<string, unknown>> | undefined,
+      data?.currentTotals as Array<Record<string, unknown>> | undefined,
     );
     const previous = normalizeTotals(
-      data.previousTotals as Array<Record<string, unknown>> | undefined,
+      data?.previousTotals as Array<Record<string, unknown>> | undefined,
     );
-    const queries = normalizeMetricRows(data.queries as Array<Record<string, unknown>> | undefined);
+    const queries = normalizeMetricRows(
+      data?.queries as Array<Record<string, unknown>> | undefined,
+    );
 
     return {
       ok: true,
       property: siteUrl,
       page: page ?? null,
-      windows,
-      totals: { current, previous, change: buildComparison(current, previous) },
-      daily: normalizeMetricRows(data.daily as Array<Record<string, unknown>> | undefined).map(
+      windows: data?.windows ?? null,
+      totals: data
+        ? {
+            current,
+            previous,
+            change: current && previous ? buildComparison(current, previous) : null,
+          }
+        : null,
+      daily: normalizeMetricRows(data?.daily as Array<Record<string, unknown>> | undefined).map(
         (row) => ({ ...row, date: row.key }),
       ),
       queries: queries.map((row) => ({ ...row, query: row.key })),
-      pages: normalizeMetricRows(data.pages as Array<Record<string, unknown>> | undefined).map(
+      pages: normalizeMetricRows(data?.pages as Array<Record<string, unknown>> | undefined).map(
         (row) => ({ ...row, page: row.key }),
       ),
-      devices: normalizeMetricRows(data.devices as Array<Record<string, unknown>> | undefined).map(
+      devices: normalizeMetricRows(data?.devices as Array<Record<string, unknown>> | undefined).map(
         (row) => ({ ...row, device: row.key }),
       ),
       opportunities: buildOpportunities(queries).map((row) => ({ ...row, query: row.key })),
@@ -285,7 +313,7 @@ export async function getSearchPerformance(options: SearchPerformanceOptions = {
       ok: false,
       property: null,
       page: options.page ?? null,
-      windows: getComparisonWindows(),
+      windows: null,
       totals: null,
       daily: [],
       queries: [],
@@ -352,11 +380,11 @@ export async function getSitemapStatus() {
 export async function searchConsoleHealthCheck() {
   try {
     const sc = getSearchConsole();
-    const windows = getComparisonWindows();
+    const recent = getRecentDateWindow();
     const { siteUrl } = await runWithSearchConsoleSite((siteUrl) =>
       sc.searchanalytics.query({
         siteUrl,
-        requestBody: { ...windows.current, rowLimit: 1, dataState: 'final' },
+        requestBody: { ...recent, rowLimit: 1, dataState: 'final' },
       }),
     );
     return {
