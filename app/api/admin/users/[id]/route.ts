@@ -175,24 +175,43 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'invalid body' }, { status: 400 });
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'invalid body' }, { status: 400 });
+  }
   const { role, banned } = body;
+  if (role !== undefined && !['admin', 'editor', 'user'].includes(role)) {
+    return NextResponse.json({ error: 'invalid role' }, { status: 400 });
+  }
+  if (banned !== undefined && typeof banned !== 'boolean') {
+    return NextResponse.json({ error: 'invalid banned value' }, { status: 400 });
+  }
+  if (role === undefined && banned === undefined) {
+    return NextResponse.json({ error: 'no changes provided' }, { status: 400 });
+  }
 
   try {
     const { query } = await import('@/lib/server/db');
-
-    if (role !== undefined) {
-      if (!['admin', 'editor', 'user'].includes(role)) {
-        return NextResponse.json({ error: 'invalid role' }, { status: 400 });
-      }
-      await query('UPDATE users SET role = $1 WHERE id = $2', [role, id]);
+    const result =
+      banned === undefined
+        ? await query('UPDATE users SET role = $1 WHERE id = $2 RETURNING id', [role, id])
+        : await query(
+            'UPDATE users SET role = COALESCE($1, role), banned = $2 WHERE id = $3 RETURNING id',
+            [role ?? null, banned, id],
+          );
+    if (result.rows.length === 0) {
+      return NextResponse.json({ error: 'user not found' }, { status: 404 });
     }
-
-    if (banned !== undefined) {
-      await query('UPDATE users SET banned = $1 WHERE id = $2', [banned, id]);
-    }
-
     return NextResponse.json({ ok: true });
-  } catch {
+  } catch (error) {
+    if (
+      banned !== undefined &&
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === '42703'
+    ) {
+      return NextResponse.json({ error: 'ban status unavailable' }, { status: 409 });
+    }
     return NextResponse.json({ error: 'server error' }, { status: 500 });
   }
 }

@@ -111,6 +111,8 @@ export default function UsersPage() {
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [updatingUser, setUpdatingUser] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState(false);
 
   const [globalStats, setGlobalStats] = useState<UserStats | null>(null);
 
@@ -217,10 +219,49 @@ export default function UsersPage() {
     }
   };
 
+  const updateUser = async (id: string, changes: { role?: string; banned?: boolean }) => {
+    setUpdateError(false);
+    setUpdatingUser(id);
+    try {
+      const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(changes),
+      });
+      if (!response.ok || (await response.json()).ok !== true) {
+        throw new Error('User update was not confirmed');
+      }
+      setSelectedUser((previous) =>
+        previous?.user.id === id
+          ? { ...previous, user: { ...previous.user, ...changes } }
+          : previous,
+      );
+      setRetry((previous) => previous + 1);
+    } catch {
+      setUpdateError(true);
+    } finally {
+      setUpdatingUser(null);
+    }
+  };
+
+  const toggleBan = (user: User) => {
+    const banned = user.banned === false;
+    const action = banned ? 'مسدود کردن' : 'رفع مسدودی';
+    // eslint-disable-next-line no-alert
+    if (window.confirm(`آیا از ${action} این کاربر اطمینان دارید؟`)) {
+      void updateUser(user.id, { banned });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black text-(--text-primary)">مدیریت کاربران</h1>
+        {updateError ? (
+          <p role="alert" className="mt-1 text-sm text-danger">
+            تغییر کاربر تأیید نشد.
+          </p>
+        ) : null}
         {!loading && !loadError ? (
           <p className="mt-1 text-sm text-(--text-muted)">{total} نتیجه</p>
         ) : null}
@@ -364,6 +405,29 @@ export default function UsersPage() {
                     <Tag variant={user.subscription === 'free' ? 'default' : 'success'}>
                       {SUB_LABELS[user.subscription] ?? user.subscription}
                     </Tag>
+                    <select
+                      aria-label="تغییر نقش کاربر"
+                      value={user.role}
+                      disabled={updatingUser !== null}
+                      onChange={(event) => void updateUser(user.id, { role: event.target.value })}
+                      className="rounded border border-(--border-light) bg-(--surface-1) px-2 py-1 text-sm"
+                    >
+                      {Object.entries(ROLE_LABELS).map(([role, label]) => (
+                        <option key={role} value={role}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    {bannedAvailable === true && user.banned !== null ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={updatingUser !== null}
+                        onClick={() => toggleBan(user)}
+                      >
+                        {user.banned ? 'رفع مسدودی' : 'مسدود کردن'}
+                      </Button>
+                    ) : null}
                     {user.banned ? <Tag variant="danger">مسدود</Tag> : null}
                   </div>
                 </div>

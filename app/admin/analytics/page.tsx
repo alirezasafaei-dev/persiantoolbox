@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Card from '@/shared/ui/Card';
 import DataTable from '@/shared/ui/DataTable';
 import Tabs from '@/shared/ui/Tabs';
@@ -12,30 +12,34 @@ type AnalyticsData = {
   ok?: boolean;
   error?: string;
   message?: string;
-  totalEvents: number;
+  totalPageViews: number;
+  range: DateRange;
+  dailyViewsAvailable: boolean;
+  toolFunnelAvailable: boolean;
+  toolFunnel: Array<{ toolId: string; starts: number; completions: number }>;
   topPaths: Array<{ path: string; views: number }>;
   topEvents: Array<{ event: string; count: number }>;
   dailyViews: Array<{ date: string; views: number }>;
   categoryBreakdown: Array<{ category: string; views: number }>;
-  lastUpdated: string;
+  lastUpdated: string | null;
 };
 
-type DateRange = 'all' | 'today' | '7d' | '30d';
+type DateRange = 'all' | '28d' | '7d' | '30d';
 
 const DATE_RANGES: { value: DateRange; label: string }[] = [
   { value: 'all', label: 'همه زمان‌ها' },
   { value: '30d', label: '۳۰ روز اخیر' },
   { value: '7d', label: '۷ روز اخیر' },
-  { value: 'today', label: 'امروز' },
+  { value: '28d', label: '۲۸ روز اخیر' },
 ];
 
 function toCSV(data: AnalyticsData): string {
   const lines: string[] = [];
   lines.push('Metric,Value');
-  lines.push(`Total Views,${data.totalEvents}`);
+  lines.push(`Recorded page views (all time),${data.totalPageViews}`);
   lines.push('');
   lines.push('--- Top Paths ---');
-  lines.push('Path,Views');
+  lines.push('Path,Recorded Events');
   for (const p of data.topPaths) {
     lines.push(`${p.path},${p.views}`);
   }
@@ -47,7 +51,7 @@ function toCSV(data: AnalyticsData): string {
   }
   lines.push('');
   lines.push('--- Category Breakdown ---');
-  lines.push('Category,Views');
+  lines.push('Category,Recorded Events');
   for (const c of data.categoryBreakdown) {
     lines.push(`${c.category},${c.views}`);
   }
@@ -91,22 +95,33 @@ export default function AnalyticsPage() {
   const [range, setRange] = useState<DateRange>('all');
   const [lastFetched, setLastFetched] = useState<string>('');
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const latestRequest = useRef(0);
 
   const fetchData = useCallback(async (r: DateRange) => {
+    const requestId = ++latestRequest.current;
     setLoading(true);
     try {
       const res = await fetch(`/api/admin/analytics?range=${r}`);
       const json = await res.json();
-      if (json.ok === false && json.error) {
+      if (requestId !== latestRequest.current) {
+        return;
+      }
+      if (!res.ok || json.ok !== true) {
         setData(null);
+        setLastFetched('');
       } else {
         setData(json);
+        setLastFetched(new Date().toISOString());
       }
-      setLastFetched(new Date().toISOString());
     } catch {
-      // keep previous data
+      if (requestId === latestRequest.current) {
+        setData(null);
+        setLastFetched('');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -126,7 +141,7 @@ export default function AnalyticsPage() {
     { key: 'path', header: 'مسیر', sortable: true },
     {
       key: 'views',
-      header: 'بازدید',
+      header: 'رویداد ثبت‌شده',
       sortable: true,
       render: (row: Record<string, unknown>) => Number(row['views']).toLocaleString('fa-IR'),
     },
@@ -161,29 +176,18 @@ export default function AnalyticsPage() {
     value: d.views,
   }));
 
-  const totalToolEvents = (data?.topEvents ?? [])
-    .filter((e) => e.event.startsWith('tool_'))
-    .reduce((s, e) => s + e.count, 0);
-  const overallConversionRate =
-    data && data.totalEvents > 0 ? ((totalToolEvents / data.totalEvents) * 100).toFixed(1) : '—';
-
-  const pathConversionData = (data?.topPaths ?? []).slice(0, 8).map((p) => {
-    const matchedEvent = (data?.topEvents ?? []).find(
-      (e) => e.event === 'tool_run' && p.path.includes(e.event),
-    );
-    const estimatedConversions = matchedEvent
-      ? Math.round((matchedEvent.count / (data?.topEvents.length ?? 1)) * 100)
-      : 0;
-    const rate = p.views > 0 ? ((estimatedConversions / p.views) * 100).toFixed(1) : '۰';
-    return { path: p.path, views: p.views, conversions: estimatedConversions, rate };
-  });
+  const toolFunnel = data?.range === range && data.toolFunnelAvailable ? data.toolFunnel : null;
+  const toolStarts = toolFunnel?.reduce((sum, item) => sum + item.starts, 0);
+  const toolCompletions = toolFunnel?.reduce((sum, item) => sum + item.completions, 0);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black text-(--text-primary)">آمار و تحلیل</h1>
-          <p className="mt-1 text-sm text-(--text-muted)">بررسی عملکرد سایت و رفتار کاربران</p>
+          <p className="mt-1 text-sm text-(--text-muted)">
+            منبع: شمارنده‌های ثبت‌شدهٔ سامانه. بازهٔ انتخابی فقط بر شروع و تکمیل ابزار اثر دارد.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {DATE_RANGES.map((dr) => (
@@ -209,7 +213,10 @@ export default function AnalyticsPage() {
           <span
             className={`inline-block h-2 w-2 rounded-full ${loading ? 'animate-pulse bg-warning' : 'bg-success'}`}
           />
-          {lastFetched ? `آخرین بروزرسانی: ${formatTimeAgo(lastFetched)}` : 'در حال بارگذاری...'}
+          {data?.lastUpdated
+            ? `به‌روزرسانی داده: ${formatTimeAgo(data.lastUpdated)}`
+            : 'زمان به‌روزرسانی داده ناموجود است'}
+          {lastFetched ? ` · آخرین دریافت: ${formatTimeAgo(lastFetched)}` : null}
           <button
             type="button"
             onClick={() => setAutoRefresh(!autoRefresh)}
@@ -255,49 +262,54 @@ export default function AnalyticsPage() {
 
       <div className="grid gap-4 sm:grid-cols-4">
         <Card className="p-5">
-          <p className="text-xs text-(--text-muted)">کل بازدیدها</p>
+          <p className="text-xs text-(--text-muted)">بازدید ثبت‌شدهٔ صفحات در همهٔ زمان‌ها</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
-            {data?.totalEvents?.toLocaleString('fa-IR') ?? '۰'}
+            {data?.totalPageViews?.toLocaleString('fa-IR') ?? 'ناموجود'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-(--text-muted)">مسیرهای فعال</p>
+          <p className="text-xs text-(--text-muted)">مسیرها در فهرست ده‌تایی برتر</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
-            {data?.topPaths?.length?.toLocaleString('fa-IR') ?? '۰'}
+            {data?.topPaths.length.toLocaleString('fa-IR') ?? 'ناموجود'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-(--text-muted)">رویدادها</p>
+          <p className="text-xs text-(--text-muted)">شروع ثبت‌شدهٔ ابزارها در بازه</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
-            {data?.topEvents?.length?.toLocaleString('fa-IR') ?? '۰'}
+            {toolStarts?.toLocaleString('fa-IR') ?? 'ناموجود'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-(--text-muted)">نرخ تعامل ابزارها</p>
+          <p className="text-xs text-(--text-muted)">تکمیل ثبت‌شدهٔ ابزارها در بازه</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
-            {overallConversionRate !== '—' ? `${overallConversionRate}%` : '—'}
+            {toolCompletions?.toLocaleString('fa-IR') ?? 'ناموجود'}
           </p>
         </Card>
       </div>
 
       {dailyForChart.length > 0 && (
         <Card className="p-5">
-          <h3 className="mb-4 text-sm font-bold text-(--text-primary)">روند بازدید روزانه</h3>
+          <h3 className="mb-4 text-sm font-bold text-(--text-primary)">
+            بازدید ثبت‌شده در ۳۰ روز UTC
+          </h3>
           <LineChart data={dailyForChart} height={160} />
         </Card>
       )}
+      {data?.dailyViewsAvailable === false && <p role="status">روند روزانه در دسترس نیست.</p>}
 
       <div className="grid gap-4 md:grid-cols-3">
         {topPathsForChart.length > 0 && (
           <Card className="p-5">
-            <h3 className="mb-4 text-sm font-bold text-(--text-primary)">مسیرهای پربازدید</h3>
+            <h3 className="mb-4 text-sm font-bold text-(--text-primary)">
+              مسیرهای با بیشترین رویداد ثبت‌شده
+            </h3>
             <BarChart data={topPathsForChart} height={180} />
           </Card>
         )}
         {categoryForChart.length > 0 && (
           <Card className="p-5">
             <h3 className="mb-4 text-sm font-bold text-(--text-primary)">
-              بازدید بر اساس دسته‌بندی
+              رویداد ثبت‌شده بر اساس دسته‌بندی
             </h3>
             <PieChart data={categoryForChart} size={160} />
           </Card>
@@ -315,7 +327,7 @@ export default function AnalyticsPage() {
           tabs={[
             {
               id: 'paths',
-              label: 'مسیرهای پربازدید',
+              label: 'رویدادها بر اساس مسیر',
               content: (
                 <DataTable
                   columns={pathColumns}
@@ -342,41 +354,27 @@ export default function AnalyticsPage() {
               ),
             },
             {
-              id: 'landing',
-              label: 'فرود و تبدیل',
+              id: 'tools',
+              label: 'شروع و تکمیل ابزار',
               content: (
                 <div className="space-y-4">
                   <p className="text-sm text-(--text-muted)">
-                    مسیرهای فرود برتر با نرخ تعامل تخمینی (بر اساس رویدادهای ابزار)
+                    شمارش رخدادهای شروع و تکمیل ابزار در بازهٔ انتخابی، بر اساس روز UTC.
                   </p>
-                  <DataTable
-                    columns={[
-                      { key: 'path', header: 'مسیر', sortable: true },
-                      {
-                        key: 'views',
-                        header: 'بازدید',
-                        sortable: true,
-                        render: (row: Record<string, unknown>) =>
-                          Number(row['views']).toLocaleString('fa-IR'),
-                      },
-                      {
-                        key: 'conversions',
-                        header: 'تعامل',
-                        sortable: true,
-                        render: (row: Record<string, unknown>) =>
-                          Number(row['conversions']).toLocaleString('fa-IR'),
-                      },
-                      {
-                        key: 'rate',
-                        header: 'نرخ تبدیل',
-                        sortable: true,
-                        render: (row: Record<string, unknown>) => `${row['rate']}%`,
-                      },
-                    ]}
-                    data={pathConversionData as unknown as Record<string, unknown>[]}
-                    pageSize={8}
-                    emptyMessage="دادهٔ کافی برای تحلیل تبدیل وجود ندارد"
-                  />
+                  {toolFunnel === null ? (
+                    <p role="status">دادهٔ شروع و تکمیل ابزار در دسترس نیست.</p>
+                  ) : (
+                    <DataTable
+                      columns={[
+                        { key: 'toolId', header: 'ابزار', sortable: true },
+                        { key: 'starts', header: 'شروع', sortable: true },
+                        { key: 'completions', header: 'تکمیل', sortable: true },
+                      ]}
+                      data={toolFunnel}
+                      pageSize={10}
+                      emptyMessage="رویدادی در این بازه ثبت نشده است"
+                    />
+                  )}
                 </div>
               ),
             },

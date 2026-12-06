@@ -44,7 +44,10 @@ export async function GET(request: Request) {
 
   try {
     const summary = await getAnalyticsSummary(range);
-    return NextResponse.json(summary);
+    return NextResponse.json(summary, {
+      status: summary.ok ? 200 : 503,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch {
     return NextResponse.json(
       {
@@ -65,6 +68,9 @@ async function getAnalyticsSummary(range: string) {
       total_events: string | number;
       last_updated: string | number | null;
     }>('SELECT total_events, last_updated FROM analytics_summary WHERE id = 1');
+    const pageViewResult = await query<{ count: string | number }>(
+      "SELECT count FROM analytics_counters WHERE kind = 'event' AND key = 'page_view'",
+    );
     const topPathsResult = await query<CounterRow>(
       "SELECT key, count FROM analytics_counters WHERE kind = 'path' ORDER BY count DESC LIMIT 10",
     );
@@ -87,18 +93,20 @@ async function getAnalyticsSummary(range: string) {
     const roleDestinationResult = await query<CounterRow>(
       "SELECT key, count FROM analytics_counters WHERE kind = 'role_destination' ORDER BY count DESC LIMIT 10",
     );
-    const toolEventResult = rangeDays
-      ? await query<CounterRow>(
-          `SELECT key, SUM(count) AS count FROM analytics_daily
-           WHERE kind = 'tool_event' AND date::date >= CURRENT_DATE - ($1::int - 1)
+    const toolEventResult = await (
+      rangeDays
+        ? query<CounterRow>(
+            `SELECT key, SUM(count) AS count FROM analytics_daily
+           WHERE kind = 'tool_event' AND date::date >= (NOW() AT TIME ZONE 'UTC')::date - ($1::int - 1)
            GROUP BY key ORDER BY count DESC`,
-          [rangeDays],
-        )
-      : await query<CounterRow>(
-          "SELECT key, count FROM analytics_counters WHERE kind = 'tool_event' ORDER BY count DESC",
-        );
+            [rangeDays],
+          )
+        : query<CounterRow>(
+            "SELECT key, count FROM analytics_counters WHERE kind = 'tool_event' ORDER BY count DESC",
+          )
+    ).catch(() => null);
     const toolCounts = new Map<string, { starts: number; completions: number }>();
-    for (const row of toolEventResult.rows) {
+    for (const row of toolEventResult?.rows ?? []) {
       const match = row.key.match(/^([a-z0-9-]+):(tool_start|tool_complete)$/);
       if (!match) {
         continue;
@@ -152,14 +160,16 @@ async function getAnalyticsSummary(range: string) {
     const lastUpdatedAt =
       summaryRow && summaryResult.rows[0]?.['last_updated'] !== null
         ? new Date(Number(summaryResult.rows[0]?.['last_updated'])).toISOString()
-        : new Date().toISOString();
+        : null;
 
     // Daily views from analytics_daily table
     let dailyViews: Array<{ date: string; views: number }> = [];
+    let dailyViewsAvailable = true;
     try {
       const dailyResult = await query<{ date: string; views: string | number }>(
         `SELECT date, SUM(count) as views FROM analytics_daily
-         WHERE kind = 'path' AND date >= CURRENT_DATE - INTERVAL '30 days'
+         WHERE kind = 'event' AND key = 'page_view'
+           AND date::date >= (NOW() AT TIME ZONE 'UTC')::date - 29
          GROUP BY date ORDER BY date ASC`,
       );
       dailyViews = dailyResult.rows.map((r) => ({
@@ -167,12 +177,14 @@ async function getAnalyticsSummary(range: string) {
         views: Number(r.views),
       }));
     } catch {
-      dailyViews = [];
+      dailyViewsAvailable = false;
     }
 
     return {
       ok: true,
       totalEvents: summaryRow ? Number(summaryRow.total_events) : 0,
+      totalPageViews: Number(pageViewResult.rows[0]?.count ?? 0),
+      dailyViewsAvailable,
       topPaths,
       topEvents,
       dailyViews,
@@ -188,6 +200,7 @@ async function getAnalyticsSummary(range: string) {
         })),
       },
       toolFunnel,
+      toolFunnelAvailable: toolEventResult !== null,
       range,
       rangeSupported: range === 'all' || rangeDays !== null,
       rangeScope: rangeDays ? 'toolFunnel' : 'all-time aggregates',
@@ -198,20 +211,10 @@ async function getAnalyticsSummary(range: string) {
       ok: false,
       error: 'ANALYTICS_QUERY_FAILED',
       message: 'خطا در اجرای کوئری تحلیلی.',
-      totalEvents: 0,
-      topPaths: [],
-      topEvents: [],
-      dailyViews: [],
-      categoryBreakdown: [],
-      rolePathBreakdown: {
-        tracks: [],
-        destinations: [],
-      },
-      toolFunnel: [],
       range,
       rangeSupported: range === 'all' || rangeToDays(range) !== null,
       rangeScope: rangeToDays(range) ? 'toolFunnel' : 'all-time aggregates',
-      lastUpdated: new Date().toISOString(),
+      lastUpdated: null,
     };
   }
 }

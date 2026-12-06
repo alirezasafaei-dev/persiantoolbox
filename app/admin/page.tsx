@@ -8,7 +8,7 @@ import Button from '@/shared/ui/Button';
 import BarChart from '@/shared/ui/charts/BarChart';
 import type { BarChartData } from '@/shared/ui/charts/BarChart';
 import LoadingSpinner from '@/shared/ui/LoadingSpinner';
-import { formatUptimeFa } from '@/shared/utils/format';
+import type { OpsDashboardSnapshot } from '@/lib/admin/opsDashboard';
 import { getCategories, getToolCountForDisplay } from '@/lib/tools-registry';
 import { toPersianNumbers } from '@/shared/utils/localization/persian';
 
@@ -20,14 +20,8 @@ type AuditEntry = {
   details: string;
 };
 
-type OpsSnapshot = {
-  runtime: { version: string; uptime: string; memoryMB: number };
-  dependencies: { database: { ok: boolean; reason?: string } };
-  serviceHealth: { health: { ok: boolean }; ready: { ok: boolean } };
-};
-
 type AnalyticsSummary = {
-  totalEvents: number;
+  totalPageViews: number;
   topPaths: Array<{ path: string; views: number }>;
   dailyViews: Array<{ date: string; views: number }>;
 };
@@ -44,18 +38,19 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 export default function AdminDashboardPage() {
-  const [ops, setOps] = useState<OpsSnapshot | null>(null);
+  const [ops, setOps] = useState<OpsDashboardSnapshot | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
       const [opsRes, analyticsRes, auditRes] = await Promise.all([
-        fetch('/api/admin/ops').then((r) => r.json()),
+        fetch('/api/admin/ops', { cache: 'no-store' })
+          .then(async (r) => (r.ok ? r.json() : null))
+          .catch(() => null),
         fetch('/api/admin/analytics?range=7d')
           .then((r) => r.json())
           .catch(() => null),
@@ -64,18 +59,13 @@ export default function AdminDashboardPage() {
           .catch(() => null),
       ]);
 
-      if (opsRes?.ok) {
-        setOps(opsRes.snapshot);
-      }
-      if (analyticsRes?.totalEvents !== undefined) {
-        setAnalytics(analyticsRes);
-      }
+      setOps(opsRes?.ok === true ? (opsRes.snapshot ?? null) : null);
+      setAnalytics(analyticsRes?.ok === true ? analyticsRes : null);
       if (auditRes?.ok) {
         setAuditEntries(auditRes.entries ?? []);
       }
     } finally {
       setLoading(false);
-      setLastRefresh(new Date());
     }
   }, []);
 
@@ -151,32 +141,34 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const dbOk = ops?.dependencies.database.ok ?? false;
-  const healthOk = ops?.serviceHealth.health.ok ?? false;
-  const readyOk = ops?.serviceHealth.ready.ok ?? false;
-  const memoryMB = ops?.runtime.memoryMB ?? 0;
-  const uptime = Number(ops?.runtime.uptime ?? '0');
+  const checks = [
+    {
+      title: 'سرور اصلی',
+      source: 'پاسخ سرویس مدیریت',
+      ok: ops?.serviceHealth.health.ok,
+      pass: 'فعال',
+      fail: 'مشکل',
+    },
+    {
+      title: 'دیتابیس',
+      source: 'آزمون اتصال PostgreSQL',
+      ok: ops?.dependencies.database.ok,
+      pass: 'متصل',
+      fail: 'آزمون ناموفق',
+    },
+    {
+      title: 'آمادگی سرویس',
+      source: 'بررسی وابستگی پایگاه داده',
+      ok: ops?.serviceHealth.ready.ok,
+      pass: 'آماده',
+      fail: 'آماده نیست',
+    },
+  ];
+  const snapshotTime = ops?.generatedAt ? new Date(ops.generatedAt) : null;
 
-  let memoryColor: string;
-  let memoryTextColor: string;
-  let memoryLabel: string;
-  if (memoryMB < 512) {
-    memoryColor = 'bg-success';
-    memoryTextColor = 'text-success';
-    memoryLabel = 'عادی';
-  } else if (memoryMB < 1024) {
-    memoryColor = 'bg-warning';
-    memoryTextColor = 'text-warning';
-    memoryLabel = 'بالا';
-  } else {
-    memoryColor = 'bg-danger';
-    memoryTextColor = 'text-danger';
-    memoryLabel = 'بحرانی';
-  }
-
+  const firstChartDay = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
   const dailyChartData: BarChartData[] = (analytics?.dailyViews ?? [])
-    .slice(0, 7)
-    .reverse()
+    .filter((d) => d.date >= firstChartDay)
     .map((d) => ({ label: d.date, value: d.views }));
 
   return (
@@ -186,8 +178,10 @@ export default function AdminDashboardPage() {
         <div>
           <h1 className="text-2xl font-black text-(--text-primary)">داشبورد مدیریت</h1>
           <p className="mt-1 text-sm text-(--text-muted)">
-            بروزرسانی خودکار هر ۳۰ ثانیه • آخرین بروزرسانی:{' '}
-            {lastRefresh.toLocaleTimeString('fa-IR')}
+            بروزرسانی خودکار هر ۳۰ ثانیه · زمان ثبت گزارش عملیات:{' '}
+            {snapshotTime && Number.isFinite(snapshotTime.getTime())
+              ? snapshotTime.toLocaleString('fa-IR')
+              : 'ناموجود'}
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={fetchData}>
@@ -198,15 +192,14 @@ export default function AdminDashboardPage() {
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          title="بازدید ۷ روز اخیر"
-          value={analytics?.totalEvents?.toLocaleString('fa-IR') ?? '۰'}
-          description="کل بازدیدها"
+          title="بازدید ثبت‌شدهٔ صفحات"
+          value={analytics?.totalPageViews?.toLocaleString('fa-IR') ?? 'ناموجود'}
+          description="همهٔ زمان‌ها، شمارندهٔ سامانه"
         />
-        <StatCard title="حافظه مصرفی" value={`${memoryMB} MB`} description="مصرف RAM سرور" />
         <StatCard
-          title="زمان فعالیت"
-          value={formatUptimeFa(uptime)}
-          description="از آخرین ری‌استارت"
+          title="نسخهٔ برنامه"
+          value={ops?.runtime.version ?? 'ناموجود'}
+          description="گزارش عملیات"
         />
         <StatCard
           title="ابزارهای فعال"
@@ -221,63 +214,31 @@ export default function AdminDashboardPage() {
         <Card className="p-6">
           <h2 className="mb-4 text-lg font-bold text-(--text-primary)">وضعیت سلامت سیستم</h2>
           <div className="space-y-3">
-            <div className="flex items-center justify-between rounded-md bg-(--surface-2) px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className={`h-3 w-3 rounded-full ${healthOk ? 'bg-success' : 'bg-danger'}`} />
-                <div>
-                  <p className="text-sm font-semibold text-(--text-primary)">سرور اصلی</p>
-                  <p className="text-xs text-(--text-muted)">سلامت کلی سرویس</p>
+            {checks.map(({ title, source, ok, pass, fail }) => {
+              const color =
+                ok === undefined ? 'text-(--text-muted)' : ok ? 'text-success' : 'text-danger';
+              return (
+                <div
+                  key={title}
+                  className="flex items-center justify-between rounded-md bg-(--surface-2) px-4 py-3"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-(--text-primary)">{title}</p>
+                    <p className="text-xs text-(--text-muted)">{source}</p>
+                  </div>
+                  <span className={`text-xs font-semibold ${color}`}>
+                    {ok === undefined ? 'ناموجود' : ok ? pass : fail}
+                  </span>
                 </div>
-              </div>
-              <span
-                className={`text-xs font-semibold ${healthOk ? 'text-success' : 'text-danger'}`}
-              >
-                {healthOk ? 'فعال' : 'مشکل'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between rounded-md bg-(--surface-2) px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className={`h-3 w-3 rounded-full ${dbOk ? 'bg-success' : 'bg-danger'}`} />
-                <div>
-                  <p className="text-sm font-semibold text-(--text-primary)">دیتابیس</p>
-                  <p className="text-xs text-(--text-muted)">PostgreSQL</p>
-                </div>
-              </div>
-              <span className={`text-xs font-semibold ${dbOk ? 'text-success' : 'text-danger'}`}>
-                {dbOk ? 'متصل' : 'قطع'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between rounded-md bg-(--surface-2) px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className={`h-3 w-3 rounded-full ${readyOk ? 'bg-success' : 'bg-warning'}`} />
-                <div>
-                  <p className="text-sm font-semibold text-(--text-primary)">آماده‌سازی</p>
-                  <p className="text-xs text-(--text-muted)">وضعیت Readiness</p>
-                </div>
-              </div>
-              <span
-                className={`text-xs font-semibold ${readyOk ? 'text-success' : 'text-warning'}`}
-              >
-                {readyOk ? 'آماده' : 'در حال بررسی'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between rounded-md bg-(--surface-2) px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className={`h-3 w-3 rounded-full ${memoryColor}`} />
-                <div>
-                  <p className="text-sm font-semibold text-(--text-primary)">حافظه</p>
-                  <p className="text-xs text-(--text-muted)">{memoryMB} MB مصرف شده</p>
-                </div>
-              </div>
-              <span className={`text-xs font-semibold ${memoryTextColor}`}>{memoryLabel}</span>
-            </div>
+              );
+            })}
           </div>
         </Card>
 
         {/* Daily Active Users Chart */}
         <Card className="p-6">
           <h2 className="mb-4 text-lg font-bold text-(--text-primary)">
-            بازدید روزانه — ۷ روز اخیر
+            بازدید روزانهٔ ثبت‌شده در ۷ روز UTC
           </h2>
           {dailyChartData.length > 0 ? (
             <BarChart data={dailyChartData} height={180} color="var(--color-primary)" />

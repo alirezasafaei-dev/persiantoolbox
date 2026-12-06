@@ -24,6 +24,9 @@ describe('admin analytics route', () => {
       if (sql.includes('FROM analytics_summary')) {
         return { rows: [{ total_events: 42, last_updated: 1_720_000_000_000 }] };
       }
+      if (sql.includes("FROM analytics_counters WHERE kind = 'event' AND key = 'page_view'")) {
+        return { rows: [{ count: 15 }] };
+      }
       if (sql.includes("kind = 'path' ORDER BY count DESC LIMIT 10")) {
         return { rows: [{ key: '/writing-tools/persian-writing-studio', count: 12 }] };
       }
@@ -68,6 +71,7 @@ describe('admin analytics route', () => {
     );
     const json = (await response.json()) as {
       totalEvents: number;
+      totalPageViews: number;
       rolePathBreakdown: {
         tracks: Array<{ label: string; count: number }>;
         destinations: Array<{ label: string; count: number }>;
@@ -83,6 +87,7 @@ describe('admin analytics route', () => {
 
     expect(response.status).toBe(200);
     expect(json.totalEvents).toBe(42);
+    expect(json.totalPageViews).toBe(15);
     expect(json.rangeSupported).toBe(true);
     expect(json.toolFunnel).toEqual([
       { toolId: 'address-fa-to-en', starts: 20, completions: 12, completionRate: 0.6 },
@@ -93,5 +98,33 @@ describe('admin analytics route', () => {
       { label: '/business-tools/document-studio?type=invoice', count: 2 },
     ]);
     expect(query.mock.calls.every(([sql]) => !String(sql).includes('recorded_at'))).toBe(true);
+  });
+
+  it('keeps traffic available if the tool-counter query fails', async () => {
+    const read = query.getMockImplementation();
+    query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes("kind = 'tool_event'")) {
+        throw new Error('synthetic tool counter failure');
+      }
+      return read?.(sql, params);
+    });
+    const { GET } = await import('@/app/api/admin/analytics/route');
+    const response = await GET(
+      new Request('https://tools.example.test/api/admin/analytics?range=28d'),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      totalPageViews: 15,
+      toolFunnelAvailable: false,
+      toolFunnel: [],
+    });
+  });
+
+  it('returns an unavailable HTTP status and no freshness when counters are down', async () => {
+    query.mockRejectedValue(new Error('synthetic database failure'));
+    const { GET } = await import('@/app/api/admin/analytics/route');
+    const response = await GET(new Request('https://tools.example.test/api/admin/analytics'));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, lastUpdated: null });
   });
 });

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import UsersPage from '@/app/admin/users/page';
 
@@ -41,34 +41,62 @@ describe('Admin users read-only view', () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
-  it('does not render unverified role or ban mutation controls', async () => {
+  it('shows a changed role only after the server confirms the update', async () => {
+    const user = {
+      id: 'synthetic-user',
+      email: 'synthetic@example.test',
+      createdAt: '۱۴۰۵/۹/۱۵',
+      role: 'user',
+      banned: false,
+      subscription: 'trial',
+      subscriptionStatus: 'active',
+      usageCount: 0,
+      lastActive: '—',
+    };
     const data = {
       ...empty,
-      users: [
-        {
-          id: 'synthetic-user',
-          email: 'synthetic@example.test',
-          createdAt: '۱۴۰۵/۹/۱۵',
-          role: 'user',
-          banned: false,
-          subscription: 'trial',
-          subscriptionStatus: 'active',
-          usageCount: 0,
-          lastActive: '—',
-        },
-      ],
+      users: [user],
       total: 1,
       totalPages: 1,
+      bannedAvailable: true,
       stats: { total: 1, active: 1, banned: 0, premium: 0 },
     };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(data)),
-    );
+    let reply: Response | null = null;
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        return reply ?? Response.json({ ok: false }, { status: 500 });
+      }
+      return Response.json(data);
+    });
+    vi.stubGlobal('fetch', fetch);
     render(<UsersPage />);
     expect(await screen.findByText('synthetic@example.test')).toBeInTheDocument();
-    expect(screen.queryByLabelText('تغییر نقش کاربر')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^مسدود$/ })).not.toBeInTheDocument();
+    const role = screen.getByLabelText('تغییر نقش کاربر');
+    fireEvent.change(role, { target: { value: 'editor' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('تغییر کاربر تأیید نشد');
+    expect(role).toHaveValue('user');
+    reply = Response.json({ ok: false });
+    fireEvent.change(role, { target: { value: 'editor' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('تغییر کاربر تأیید نشد');
+    expect(role).toHaveValue('user');
+    reply = Response.json({ ok: true });
+    user.role = 'editor';
+    fireEvent.change(role, { target: { value: 'editor' } });
+    await waitFor(() => expect(screen.getByLabelText('تغییر نقش کاربر')).toHaveValue('editor'));
+
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    fireEvent.click(screen.getByRole('button', { name: 'مسدود کردن' }));
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(3);
+    confirm.mockReturnValue(true);
+    reply = Response.json({ ok: false }, { status: 409 });
+    fireEvent.click(screen.getByRole('button', { name: 'مسدود کردن' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('تغییر کاربر تأیید نشد');
+    expect(screen.getByRole('button', { name: 'مسدود کردن' })).toBeEnabled();
+    reply = Response.json({ ok: true });
+    user.banned = true;
+    fireEvent.click(screen.getByRole('button', { name: 'مسدود کردن' }));
+    expect(await screen.findByRole('button', { name: 'رفع مسدودی' })).toBeInTheDocument();
   });
 
   it('ignores a stale response after a newer filter has loaded', async () => {
