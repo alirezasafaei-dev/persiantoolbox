@@ -182,7 +182,7 @@ describe('Admin users read-only view', () => {
       await screen.findByText('وضعیت مسدودی در منبع دادهٔ فعلی در دسترس نیست.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'فیلتر وضعیت مسدودی' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /legacy@example\.test/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /legacy@example\.test/ })).toBeEnabled();
     expect(screen.getAllByText('—')).toHaveLength(2);
   });
 

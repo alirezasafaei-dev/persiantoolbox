@@ -25,8 +25,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const { query } = await import('@/lib/server/db');
 
+    // Reading the optional key works with both supported users schemas.
     const userResult = await query(
-      'SELECT id, email, created_at, role, banned FROM users WHERE id = $1 LIMIT 1',
+      "SELECT u.id, u.email, u.created_at, u.role, (to_jsonb(u)->>'banned')::boolean AS banned FROM users u WHERE u.id = $1 LIMIT 1",
       [id],
     );
     if (userResult.rows.length === 0) {
@@ -123,7 +124,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           ? new Date(Number(row['created_at'])).toLocaleDateString('fa-IR')
           : '—',
         role: String(row['role'] ?? 'user'),
-        banned: Boolean(row['banned']),
+        banned: typeof row['banned'] === 'boolean' ? row['banned'] : null,
       },
       subscription: unavailable.has('subscription')
         ? null

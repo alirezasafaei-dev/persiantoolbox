@@ -29,7 +29,7 @@ type UserDetail = {
     email: string;
     createdAt: string;
     role: string;
-    banned: boolean;
+    banned: boolean | null;
   };
   subscription: { plan: string; status: string; expires: string } | null;
   payments: { count: number; totalPaid: number } | null;
@@ -379,12 +379,6 @@ export default function UsersPage() {
                   <button
                     type="button"
                     className="flex flex-1 items-center gap-3 text-start"
-                    disabled={user.banned === null}
-                    title={
-                      user.banned === null
-                        ? 'جزئیات فردی در منبع دادهٔ فعلی در دسترس نیست'
-                        : undefined
-                    }
                     onClick={() => openDetail(user.id)}
                   >
                     <Avatar name={user.email} size="sm" />
@@ -474,7 +468,11 @@ export default function UsersPage() {
                       <Tag variant={ROLE_VARIANTS[selectedUser.user.role] ?? 'default'}>
                         {ROLE_LABELS[selectedUser.user.role] ?? selectedUser.user.role}
                       </Tag>
-                      {selectedUser.user.banned ? <Tag variant="danger">مسدود</Tag> : null}
+                      {selectedUser.user.banned === null ? (
+                        <Tag variant="default">وضعیت مسدودی نامشخص</Tag>
+                      ) : selectedUser.user.banned ? (
+                        <Tag variant="danger">مسدود</Tag>
+                      ) : null}
                     </div>
                   </div>
                 </div>
