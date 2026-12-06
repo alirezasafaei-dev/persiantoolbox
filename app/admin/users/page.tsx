@@ -31,11 +31,11 @@ type UserDetail = {
     role: string;
     banned: boolean;
   };
-  subscription: { plan: string; status: string; expires: string };
-  payments: { count: number; totalPaid: number };
-  usage: { count: number; tools: string[] };
-  sessions: number;
-  recentHistory: Array<{ tool: string; inputSummary: string; createdAt: string }>;
+  subscription: { plan: string; status: string; expires: string } | null;
+  payments: { count: number; totalPaid: number } | null;
+  usage: { count: number; tools: string[] } | null;
+  sessions: number | null;
+  recentHistory: Array<{ tool: string; inputSummary: string; createdAt: string }> | null;
 };
 
 type UserStats = { total: number; active: number | null; banned: number | null; premium: number };
@@ -482,31 +482,33 @@ export default function UsersPage() {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.usage.count}
+                      {selectedUser.usage?.count ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">تعداد استفاده</p>
                   </div>
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.sessions}
+                      {selectedUser.sessions ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">نشست‌ها</p>
                   </div>
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.payments.count}
+                      {selectedUser.payments?.count ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">پرداخت‌ها</p>
                   </div>
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.usage.tools.length}
+                      {selectedUser.usage?.tools.length ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">ابزارهای استفاده شده</p>
                   </div>
                 </div>
 
-                {selectedUser.subscription.plan ? (
+                {selectedUser.subscription === null ? (
+                  <p className="text-sm text-(--text-muted)">اطلاعات اشتراک در دسترس نیست.</p>
+                ) : selectedUser.subscription.plan ? (
                   <div className="rounded-md border border-(--border-light) p-4">
                     <h3 className="mb-2 text-sm font-bold text-(--text-primary)">اشتراک</h3>
                     <div className="flex items-center gap-3 text-sm">
@@ -531,7 +533,7 @@ export default function UsersPage() {
                   </div>
                 ) : null}
 
-                {selectedUser.usage.tools.length > 0 && (
+                {selectedUser.usage && selectedUser.usage.tools.length > 0 ? (
                   <div className="rounded-md border border-(--border-light) p-4">
                     <h3 className="mb-2 text-sm font-bold text-(--text-primary)">
                       ابزارهای استفاده شده
@@ -544,9 +546,11 @@ export default function UsersPage() {
                       ))}
                     </div>
                   </div>
-                )}
+                ) : null}
 
-                {selectedUser.recentHistory.length > 0 && (
+                {selectedUser.recentHistory === null ? (
+                  <p className="text-sm text-(--text-muted)">سابقهٔ فعالیت در دسترس نیست.</p>
+                ) : selectedUser.recentHistory.length > 0 ? (
                   <div className="rounded-md border border-(--border-light) p-4">
                     <h3 className="mb-2 text-sm font-bold text-(--text-primary)">
                       آخرین فعالیت‌ها
@@ -563,7 +567,7 @@ export default function UsersPage() {
                       ))}
                     </div>
                   </div>
-                )}
+                ) : null}
               </div>
             );
           }

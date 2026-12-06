@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PATCH } from '@/app/api/admin/users/[id]/route';
+import { GET, PATCH } from '@/app/api/admin/users/[id]/route';
 
 const { readSessionUser, query } = vi.hoisted(() => ({
   readSessionUser: vi.fn(),
@@ -71,5 +71,48 @@ describe('admin user update request boundaries', () => {
     query.mockResolvedValue({ rows: [{ id: 'target' }] });
     expect((await update(origin)).status).toBe(200);
     expect(query).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('admin user detail availability', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('ADMIN_EMAIL_ALLOWLIST', '');
+    readSessionUser.mockResolvedValue(sessionUser('admin'));
+    query.mockResolvedValue({ rows: [] });
+    query.mockResolvedValueOnce({ rows: [{ id: 'target', email: 'target@example.test' }] });
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  function readDetails() {
+    return GET(new Request(`${origin}/api/admin/users/target`), {
+      params: Promise.resolve({ id: 'target' }),
+    });
+  }
+
+  it('distinguishes unavailable data from an empty successful result', async () => {
+    query.mockRejectedValue(new Error('synthetic read failure'));
+    const response = await readDetails();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      user: { id: 'target' },
+      subscription: null,
+      payments: null,
+      usage: null,
+      sessions: null,
+      recentHistory: null,
+    });
+  });
+
+  it('preserves verified empty results as zero', async () => {
+    const response = await readDetails();
+    expect(await response.json()).toMatchObject({
+      subscription: { plan: '' },
+      payments: { count: 0, totalPaid: 0 },
+      usage: { count: 0, tools: [] },
+      sessions: 0,
+      recentHistory: [],
+    });
   });
 });

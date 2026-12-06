@@ -185,4 +185,41 @@ describe('Admin users read-only view', () => {
     expect(screen.getByRole('button', { name: /legacy@example\.test/ })).toBeDisabled();
     expect(screen.getAllByText('—')).toHaveLength(2);
   });
+
+  it('distinguishes a partial detail read failure from a recorded zero', async () => {
+    const user = {
+      id: 'target',
+      email: 'target@example.test',
+      createdAt: '—',
+      role: 'user',
+      banned: false,
+      subscription: 'free',
+      subscriptionStatus: '',
+      usageCount: 0,
+      lastActive: '—',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        Response.json(
+          url.endsWith('/target')
+            ? {
+                user,
+                subscription: null,
+                payments: null,
+                usage: { count: 0, tools: [] },
+                sessions: 0,
+                recentHistory: null,
+              }
+            : { ...empty, total: 1, totalPages: 1, users: [user] },
+        ),
+      ),
+    );
+    render(<UsersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /target@example\.test/ }));
+    expect(await screen.findByText('اطلاعات اشتراک در دسترس نیست.')).toBeInTheDocument();
+    expect(screen.getByText('سابقهٔ فعالیت در دسترس نیست.')).toBeInTheDocument();
+    expect(screen.getByText('پرداخت‌ها').parentElement).toHaveTextContent('ناموجود');
+    expect(screen.getByText('نشست‌ها').parentElement).toHaveTextContent('0');
+  });
 });

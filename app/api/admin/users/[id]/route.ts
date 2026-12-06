@@ -34,6 +34,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
     const row = userResult.rows[0] as Record<string, unknown>;
 
+    const unavailable = new Set<string>();
     let subscriptionPlan = '';
     let subscriptionStatus = '';
     let subscriptionExpires = '';
@@ -51,7 +52,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           : '';
       }
     } catch {
-      // ignore
+      unavailable.add('subscription');
     }
 
     let totalPayments = 0;
@@ -66,7 +67,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         totalPaidAmount = Number((payResult.rows[0] as Record<string, unknown>)['total'] ?? 0);
       }
     } catch {
-      // ignore
+      unavailable.add('payments');
     }
 
     let usageCount = 0;
@@ -82,7 +83,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       );
       toolsUsed = usageResult.rows.map((r: Record<string, unknown>) => String(r['tool'] ?? ''));
     } catch {
-      // ignore
+      unavailable.add('usage');
     }
 
     let sessionCount = 0;
@@ -94,7 +95,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         sessionCount = Number((sessResult.rows[0] as Record<string, unknown>)['cnt'] ?? 0);
       }
     } catch {
-      // ignore
+      unavailable.add('sessions');
     }
 
     let recentHistory: Array<{ tool: string; inputSummary: string; createdAt: string }> = [];
@@ -111,7 +112,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           : '—',
       }));
     } catch {
-      // ignore
+      unavailable.add('history');
     }
 
     return NextResponse.json({
@@ -124,15 +125,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         role: String(row['role'] ?? 'user'),
         banned: Boolean(row['banned']),
       },
-      subscription: {
-        plan: subscriptionPlan,
-        status: subscriptionStatus,
-        expires: subscriptionExpires,
-      },
-      payments: { count: totalPayments, totalPaid: totalPaidAmount },
-      usage: { count: usageCount, tools: toolsUsed },
-      sessions: sessionCount,
-      recentHistory,
+      subscription: unavailable.has('subscription')
+        ? null
+        : {
+            plan: subscriptionPlan,
+            status: subscriptionStatus,
+            expires: subscriptionExpires,
+          },
+      payments: unavailable.has('payments')
+        ? null
+        : { count: totalPayments, totalPaid: totalPaidAmount },
+      usage: unavailable.has('usage') ? null : { count: usageCount, tools: toolsUsed },
+      sessions: unavailable.has('sessions') ? null : sessionCount,
+      recentHistory: unavailable.has('history') ? null : recentHistory,
     });
   } catch {
     return NextResponse.json({ error: 'server error' }, { status: 500 });
