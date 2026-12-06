@@ -75,7 +75,7 @@ describe('ServiceWorkerRegistration consent coordination', () => {
     expect(screen.getByText('نصب اپلیکیشن')).toBeVisible();
     expect(installEvent.prompt).not.toHaveBeenCalled();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'نصب', exact: true }));
+      fireEvent.click(screen.getByRole('button', { name: /^نصب$/ }));
     });
     expect(installEvent.prompt).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem('pt-consent')).toBeNull();
