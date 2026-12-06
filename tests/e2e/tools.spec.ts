@@ -84,7 +84,11 @@ test.describe('Tool flows', () => {
   test('salary counts worker food allowance once and labels estimates', async ({ page }) => {
     await page.goto('/salary');
     await waitForSalaryPageReady(page);
-    await expect(page.getByText(/این خروجی مبنای قطعی پرداخت نیست/)).toBeVisible();
+    await expect(
+      page.getByText('برآورد ماهانه برای تبدیل حقوق ناخالص به خالص و خالص به ناخالص', {
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.getByRole('textbox', { name: 'حقوق پایه (تومان)', exact: true }).fill('20000000');
     await recalculateSalary(page);
     await expect(page.locator('.salary-card-gross')).toContainText('۲۶٬۷۰۰٬۰۰۰');
