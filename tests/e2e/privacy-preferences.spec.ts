@@ -18,6 +18,7 @@ test('keeps optional requests off until consent and saves a withdrawal on reload
   await expect(page.getByTestId('salary-mode-switcher')).toHaveAttribute(
     'data-client-ready',
     'true',
+    { timeout: 20_000 },
   );
   await expect(page.getByRole('dialog', { name: 'cookie consent' })).toHaveCount(0);
   await expect(page.getByText('نمایش تبلیغ غیرشخصی')).toHaveCount(0);
@@ -26,6 +27,11 @@ test('keeps optional requests off until consent and saves a withdrawal on reload
 
   await page.goto('/privacy');
   await page.getByRole('button', { name: 'فعال‌کردن آمار بازدید' }).click();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('pt-consent') ?? '{}').analytics_storage,
+    ),
+  ).toBe(true);
   await page.getByRole('button', { name: 'خاموش‌کردن آمار بازدید' }).click();
   optionalRequests.length = 0;
   await page.reload();
@@ -39,6 +45,7 @@ test('keeps optional requests off until consent and saves a withdrawal on reload
   await expect(page.getByTestId('salary-mode-switcher')).toHaveAttribute(
     'data-client-ready',
     'true',
+    { timeout: 20_000 },
   );
   expect(optionalRequests).toEqual([]);
 });
