@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import MarketDashboard from '@/components/features/market/MarketDashboard';
 
-const scenario = vi.hoisted(() => ({ unavailable: false }));
+const scenario = vi.hoisted(() => ({ unavailable: false, freshness: 'cached' }));
 
 it('calculates rial equivalents from user-supplied dollar prices during an outage', () => {
   scenario.unavailable = true;
@@ -54,7 +54,7 @@ vi.mock('@/shared/hooks/useMarketData', () => ({
       ? null
       : {
           timestamp: 1,
-          freshness: 'cached',
+          freshness: scenario.freshness,
           currencies: { EUR: { code: 'EUR', name: 'یورو', rate: 0.92, change24h: 0 } },
           gold: { pricePerGram: 4051000, change24h: 0 },
           crypto: {},
@@ -104,5 +104,27 @@ it('applies a preset and reapplies its saved copy without navigating away', () =
     expect(window.location.href).toBe(url);
   } finally {
     localStorage.removeItem(storageKey);
+  }
+});
+
+it.each([
+  ['live', 'دادهٔ تازه دریافت‌شده'],
+  ['cached', 'دادهٔ ذخیره‌شده'],
+  ['stale', 'دادهٔ قدیمی'],
+])('labels %s reference snapshots without presenting domestic prices', (freshness, label) => {
+  scenario.freshness = freshness;
+  try {
+    render(<MarketDashboard />);
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText('طلای ۱۸ عیار و سکه در بازار ایران: در دسترس نیست')).toBeVisible();
+    expect(screen.getByText('نرخ بازار آزاد ارز در ایران: در دسترس نیست')).toBeVisible();
+    expect(
+      screen.getByRole('heading', { name: 'برآورد جهانی طلای خالص بر مبنای تتر گلد' }),
+    ).toBeVisible();
+    expect(screen.getByText('۴٬۰۵۱٬۰۰۰ ریال')).toBeVisible();
+    expect(screen.getByText('۴۰۵٬۱۰۰ تومان')).toBeVisible();
+    expect(screen.getByText(/زمان دریافت داده/)).toBeVisible();
+  } finally {
+    scenario.freshness = 'cached';
   }
 });

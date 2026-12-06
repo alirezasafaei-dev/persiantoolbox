@@ -57,13 +57,13 @@ function MarketQuotes() {
   }
 
   let freshnessDotClass = 'bg-red-500';
-  let freshnessLabel = 'داده قدیمی';
+  let freshnessLabel = 'دادهٔ قدیمی';
   if (data.freshness === 'live') {
     freshnessDotClass = 'bg-green-500';
-    freshnessLabel = 'داده زنده';
+    freshnessLabel = 'دادهٔ تازه دریافت‌شده';
   } else if (data.freshness === 'cached') {
     freshnessDotClass = 'bg-yellow-500';
-    freshnessLabel = 'کش شده';
+    freshnessLabel = 'دادهٔ ذخیره‌شده';
   }
 
   return (
@@ -80,10 +80,10 @@ function MarketQuotes() {
 
       {/* Currency Rates */}
       <section>
-        <h2 className="text-xl font-bold text-(--text-primary) mb-4">نرخ ارزها</h2>
+        <h2 className="text-xl font-bold text-(--text-primary) mb-4">نرخ مرجع ارز</h2>
         <p className="mb-4 text-sm text-(--text-muted)">
-          نرخ‌های مرجع ارز به‌ازای یک دلار آمریکا از ExchangeRate-API دریافت می‌شوند و ممکن است با
-          قیمت معامله در بازار ایران متفاوت باشند.
+          نرخ‌های مرجع ارز به‌ازای یک دلار آمریکا از ExchangeRate-API دریافت می‌شوند و برای مقایسهٔ
+          مرجع‌اند؛ نرخ خرید و فروش بازار ایران جداست.
         </p>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           {Object.values(data.currencies).map((currency) => (
@@ -101,15 +101,24 @@ function MarketQuotes() {
 
       {/* Gold Price */}
       <section>
-        <h2 className="text-xl font-bold text-(--text-primary) mb-4">قیمت طلا</h2>
+        <h2 className="text-xl font-bold text-(--text-primary) mb-4">
+          برآورد جهانی طلای خالص بر مبنای تتر گلد
+        </h2>
         <Card className="p-6">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-(--text-muted)">
-                برآورد هر گرم طلا بر اساس Tether Gold و نرخ مرجع ریال
+                هر گرم طلای خالص، بر اساس XAU₮ از CoinGecko و نرخ مرجع ریال. قیمت معامله در ایران
+                نیست.
               </div>
               <div className="text-2xl font-bold text-(--text-primary)">
                 {formatNumber(data.gold.pricePerGram)} ریال
+              </div>
+              <div className="text-sm text-(--text-muted)">
+                {new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(
+                  data.gold.pricePerGram / 10,
+                )}{' '}
+                تومان
               </div>
             </div>
           </div>
@@ -143,7 +152,7 @@ function MarketQuotes() {
       {/* Data Sources */}
       <section className="text-sm text-(--text-muted)">
         <p>منابع داده: {data.sources.join(', ')}</p>
-        <p>آخرین بروزرسانی: {new Date(data.timestamp).toLocaleString('fa-IR')}</p>
+        <p>زمان دریافت داده: {new Date(data.timestamp).toLocaleString('fa-IR')}</p>
       </section>
     </>
   );
@@ -161,6 +170,13 @@ export default function MarketDashboard() {
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
       <h1 className="text-3xl font-bold text-(--text-primary)">داشبورد بازار</h1>
+      <section
+        aria-label="قیمت‌های بازار ایران"
+        className="space-y-1 text-sm text-(--text-secondary)"
+      >
+        <p>طلای ۱۸ عیار و سکه در بازار ایران: در دسترس نیست</p>
+        <p>نرخ بازار آزاد ارز در ایران: در دسترس نیست</p>
+      </section>
       <MarketQuotes />
       <DollarConversion />
 

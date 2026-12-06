@@ -4,9 +4,8 @@ import Link from 'next/link';
 import Card from '@/shared/ui/Card';
 
 export const metadata = buildMetadata({
-  title: 'نرخ ارز امروز - دلار، یورو، پوند، درهم',
-  description:
-    'مشاهده آخرین نرخ ارزها به صورت لحظه‌ای. نرخ دلار، یورو، پوند انگلیس، درهم امارات و لیر ترکیه.',
+  title: 'نرخ مرجع ارز - دلار، یورو، پوند و درهم',
+  description: 'نرخ‌های مرجع به‌ازای یک دلار آمریکا و ابزار تبدیل ارز با نرخ واردشده توسط کاربر.',
   path: '/market/currency-rates',
   keywords: ['نرخ ارز', 'نرخ دلار', 'نرخ یورو', 'قیمت ارز', 'نرخ ارز امروز'],
 });
@@ -22,18 +21,15 @@ export default function CurrencyRatesPage() {
         ]}
       />
       <section className="text-center space-y-4">
-        <h1 className="text-3xl font-bold text-(--text-primary)">نرخ ارز امروز</h1>
+        <h1 className="text-3xl font-bold text-(--text-primary)">نرخ مرجع ارز</h1>
         <p className="text-(--text-secondary) max-w-2xl mx-auto">
-          آخرین نرخ ارزها را به صورت لحظه‌ای مشاهده کنید. اطلاعات از منابع معتبر بین‌المللی دریافت
-          می‌شود.
+          نرخ‌های مرجع از ExchangeRate-API می‌آیند. نرخ بازار آزاد ارز در ایران: در دسترس نیست.
         </p>
       </section>
 
       <Card className="p-6">
         <div className="text-center space-y-4">
-          <p className="text-(--text-secondary)">
-            برای مشاهده نرخ ارزهای لحظه‌ای به صفحه زیر مراجعه کنید:
-          </p>
+          <p className="text-(--text-secondary)">نرخ‌های مرجع را در داشبورد بازار ببینید.</p>
           <Link
             href="/market"
             className="inline-block px-6 py-3 bg-primary text-(--text-inverted) rounded-lg hover:opacity-90 transition-opacity"
@@ -85,7 +81,7 @@ export default function CurrencyRatesPage() {
           <Link href="/tools/currency-converter" className="block">
             <Card className="p-4 hover:shadow-medium transition-shadow">
               <div className="font-bold text-(--text-primary)">مبدل ارز</div>
-              <div className="text-sm text-(--text-muted)">تبدیل ارز با نرخ لحظه‌ای</div>
+              <div className="text-sm text-(--text-muted)">تبدیل ارز با نرخ واردشده توسط شما</div>
             </Card>
           </Link>
           <Link href="/market" className="block">
