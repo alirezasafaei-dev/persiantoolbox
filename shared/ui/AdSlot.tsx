@@ -3,8 +3,8 @@
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { recordAdClick, recordAdConsentAction, recordAdView } from '@/shared/analytics/ads';
-import { getAdsConsent, updateAdsConsent, type AdsConsentState } from '@/shared/consent/adsConsent';
+import { recordAdClick, recordAdView } from '@/shared/analytics/ads';
+import { getAdsConsent } from '@/shared/consent/adsConsent';
 import { getOrAssignExperimentVariant } from '@/shared/monetization/adExperiment';
 
 interface StaticAdSlotProps {
@@ -39,7 +39,18 @@ interface StaticAdSlotProps {
   };
 }
 
-export function StaticAdSlot({
+export function StaticAdSlot(props: StaticAdSlotProps) {
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    const sync = () => setAllowed(getAdsConsent().contextualAds === true);
+    sync();
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+  return allowed ? <ConsentedAdSlot {...props} /> : null;
+}
+
+function ConsentedAdSlot({
   slotId,
   campaignId,
   imageUrl,
@@ -54,7 +65,6 @@ export function StaticAdSlot({
 }: StaticAdSlotProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [hasTracked, setHasTracked] = useState(false);
-  const [consent, setConsent] = useState<AdsConsentState>(() => getAdsConsent());
   const ref = useRef<HTMLDivElement>(null);
   const [variantId, setVariantId] = useState<'control' | 'challenger'>(() => {
     if (!experiment || typeof window === 'undefined') {
@@ -91,7 +101,7 @@ export function StaticAdSlot({
   }, []);
 
   useEffect(() => {
-    if (isVisible && consent.contextualAds && !hasTracked) {
+    if (isVisible && getAdsConsent().contextualAds && !hasTracked) {
       const activeCampaignId =
         variantId === 'challenger'
           ? (experiment?.challenger.campaignId ?? campaignId)
@@ -99,19 +109,7 @@ export function StaticAdSlot({
       recordAdView(slotId, activeCampaignId, variantId);
       setHasTracked(true);
     }
-  }, [isVisible, consent.contextualAds, hasTracked, slotId, campaignId, variantId, experiment]);
-
-  const handleAccept = () => {
-    const next = updateAdsConsent({ contextualAds: true, targetedAds: false });
-    setConsent(next);
-    recordAdConsentAction('accept', 'slot', slotId, variantId);
-  };
-
-  const handleDecline = () => {
-    const next = updateAdsConsent({ contextualAds: false, targetedAds: false });
-    setConsent(next);
-    recordAdConsentAction('decline', 'slot', slotId, variantId);
-  };
+  }, [isVisible, hasTracked, slotId, campaignId, variantId, experiment]);
 
   const handleClick = () => {
     const activeCampaignId =
@@ -133,53 +131,6 @@ export function StaticAdSlot({
     normal: 'border-(--border-default)',
     low: 'border-(--border-default)/50',
   };
-
-  if (!consent.contextualAds) {
-    if (consent.updatedAt !== null) {
-      return null;
-    }
-
-    if (!isVisible) {
-      return (
-        <div
-          ref={ref}
-          className={`h-[72px] w-full rounded-md border border-dashed border-(--border-light) bg-(--surface-1)/55 ${className}`}
-          style={{ maxWidth: width }}
-          aria-hidden="true"
-        />
-      );
-    }
-
-    return (
-      <div
-        ref={ref}
-        className={`rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) ${className}`}
-        style={{ maxWidth: width }}
-      >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-6 text-(--text-muted)">
-            تبلیغ غیرشخصی برای حمایت از ابزارهای رایگان؛ فایل و متن شما ارسال نمی‌شود.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-(--text-inverted) shadow-subtle"
-              onClick={handleAccept}
-            >
-              نمایش تبلیغ غیرشخصی
-            </button>
-            <button
-              type="button"
-              className="rounded-md border border-(--border-light) bg-(--surface-1) px-3 py-1.5 text-xs font-semibold text-(--text-primary)"
-              onClick={handleDecline}
-            >
-              نمایش نده
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div

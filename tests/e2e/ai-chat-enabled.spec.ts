@@ -36,7 +36,6 @@ test.describe('Persian AI chat with rollout flag enabled (mock provider)', () =>
     });
 
     await page.goto('/ai/chat', { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
     const input = page.getByLabel('پیام شما');
     await expect(input).toBeEnabled();
     await expect(page.getByRole('button', { name: 'ارسال پیام' })).toBeDisabled();
@@ -80,7 +79,6 @@ test.describe('Persian AI chat with rollout flag enabled (mock provider)', () =>
       route.fulfill({ json: { reply: 'پاسخ آزمون محلی' } }),
     );
     await page.goto('/ai/chat');
-    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
     const input = page.getByLabel('پیام شما');
     await expect(input).toBeEnabled();
     await input.fill('گفت‌وگوی اول');
@@ -134,7 +132,6 @@ test.describe('Persian AI chat with rollout flag enabled (mock provider)', () =>
           .catch(() => {});
     });
     await page.goto('/ai/chat');
-    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
     const input = page.getByLabel('پیام شما');
     await expect(input).toBeEnabled();
     await input.fill('فارسی English');
@@ -186,7 +183,6 @@ test.describe('Persian AI chat with rollout flag enabled (mock provider)', () =>
         route.fulfill({ json: { reply: markdownReply } }),
       );
       await page.goto('/ai/chat');
-      await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
       const input = page.getByLabel('پیام شما');
       await expect(input).toBeEnabled();
       await input.fill('نمونه فارسی و کد');

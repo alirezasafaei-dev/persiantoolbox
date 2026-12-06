@@ -43,10 +43,7 @@ test.describe('homepage schema identity and privacy copy', () => {
   test('keeps visible and schema privacy answers scoped', async ({ page }) => {
     await page.goto('/');
 
-    await expect(page.getByRole('dialog', { name: 'cookie consent' })).toContainText(
-      'بسیاری از ابزارها در مرورگر شما اجرا می‌شوند',
-    );
-    await page.getByRole('button', { name: 'رد همه کوکی‌ها' }).click();
+    await expect(page.getByRole('dialog', { name: 'cookie consent' })).toHaveCount(0);
 
     const question = page.getByText('آیا داده‌ها به سرور ارسال می‌شوند؟', { exact: true });
     await question.scrollIntoViewIfNeeded();

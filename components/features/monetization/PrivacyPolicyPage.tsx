@@ -1,3 +1,4 @@
+import AnalyticsPreferences from '@/components/ui/AnalyticsPreferences';
 import { Card } from '@/components/ui';
 import { IconShield, IconHeart, IconZap } from '@/shared/ui/icons';
 import { isGa4Enabled } from '@/lib/analytics/ga4Config';
@@ -85,6 +86,9 @@ const sections = [
 export default function PrivacyPolicyPage() {
   return (
     <div className="space-y-10">
+      <Card className="p-6">
+        <AnalyticsPreferences />
+      </Card>
       {isGa4Enabled() && (
         <Card className="p-6 space-y-3">
           <h2 className="text-lg font-black text-(--text-primary)">آمار اختیاری بازدید</h2>

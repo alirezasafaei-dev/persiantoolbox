@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { POPUP_TIMING } from '@/lib/client/popupEngagement';
-import { ANALYTICS_CONSENT_EVENT, readAnalyticsConsent } from '@/shared/consent/analyticsConsent';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -33,7 +32,6 @@ export default function ServiceWorkerRegistration() {
   const [isInstalled, setIsInstalled] = useState(false);
   const installDelayPassedRef = useRef(false);
   const pendingPromptRef = useRef(false);
-  const consentResolvedRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
@@ -51,15 +49,8 @@ export default function ServiceWorkerRegistration() {
         console.error('SW registration failed:', error);
       });
 
-    consentResolvedRef.current = readAnalyticsConsent() !== null;
-
     const maybeShowInstall = () => {
-      if (
-        pendingPromptRef.current &&
-        installDelayPassedRef.current &&
-        consentResolvedRef.current &&
-        !isInstallDismissed()
-      ) {
+      if (pendingPromptRef.current && installDelayPassedRef.current && !isInstallDismissed()) {
         setShowInstall(true);
       }
     };
@@ -76,11 +67,6 @@ export default function ServiceWorkerRegistration() {
       maybeShowInstall();
     }, POPUP_TIMING.PWA_INSTALL_DELAY_MS);
 
-    const handleConsentResolved = () => {
-      consentResolvedRef.current = true;
-      maybeShowInstall();
-    };
-
     const handleAppInstalled = () => {
       pendingPromptRef.current = false;
       setIsInstalled(true);
@@ -91,7 +77,6 @@ export default function ServiceWorkerRegistration() {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
-    window.addEventListener(ANALYTICS_CONSENT_EVENT, handleConsentResolved);
 
     if (window.matchMedia?.('(display-mode: standalone)').matches) {
       setIsInstalled(true);
@@ -101,7 +86,6 @@ export default function ServiceWorkerRegistration() {
       clearTimeout(installDelayTimer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
-      window.removeEventListener(ANALYTICS_CONSENT_EVENT, handleConsentResolved);
     };
   }, []);
 

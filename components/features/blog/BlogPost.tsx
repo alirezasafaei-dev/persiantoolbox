@@ -12,7 +12,6 @@ import BlogToolCTA from './BlogToolCTA';
 import BlogBookmarks from './BlogBookmarks';
 import BlogReactions from './BlogReactions';
 import BlogSeries from './BlogSeries';
-import SiteAdBanner from '@/components/ui/SiteAdBanner';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 
 type SeriesInfo = {
@@ -28,7 +27,6 @@ type Props = {
   post: BlogPostType;
   relatedPosts: BlogPostMeta[];
   seriesInfo: SeriesInfo;
-  adsEnabled?: boolean;
 };
 
 type TocItem = {
@@ -304,7 +302,7 @@ function estimateReadingTime(contentHtml: string): number {
   return Math.max(1, Math.ceil(words / 200));
 }
 
-export default function BlogPostComponent({ post, relatedPosts, seriesInfo, adsEnabled }: Props) {
+export default function BlogPostComponent({ post, relatedPosts, seriesInfo }: Props) {
   const contentRef = useRef<HTMLDivElement>(null);
   const [tocItems, setTocItems] = useState<TocItem[]>([]);
   const [activeHeading, setActiveHeading] = useState('');
@@ -459,8 +457,6 @@ export default function BlogPostComponent({ post, relatedPosts, seriesInfo, adsE
             className="prose prose-sm prose-headings:text-[var(--text-primary)] prose-p:text-[var(--text-secondary)] prose-a:text-[var(--color-primary)] prose-strong:text-[var(--text-primary)] prose-code:text-[var(--color-primary)] prose-pre:bg-[var(--surface-2)] prose-pre:border prose-pre:border-[var(--border-light)] max-w-none overflow-x-hidden text-(--text-secondary) leading-8 [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-bold [&_li]:text-(--text-secondary) [&_ol]:space-y-2 [&_img]:mx-auto [&_img]:my-6 [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-md [&_img]:border [&_img]:border-(--border-light) [&_img]:bg-(--surface-2) [&_img]:shadow-subtle [&_img+em]:mt-[-0.75rem] [&_img+em]:mb-6 [&_img+em]:block [&_img+em]:text-center [&_img+em]:text-xs [&_img+em]:text-(--text-muted) [&_table]:w-full [&_table]:overflow-x-auto [&_th]:border [&_th]:border-(--border-light) [&_th]:bg-(--surface-2) [&_th]:px-3 [&_th]:py-2 [&_th]:text-sm [&_th]:font-semibold [&_th]:text-(--text-primary) [&_td]:border [&_td]:border-(--border-light) [&_td]:px-3 [&_td]:py-2 [&_td]:text-sm [&_td]:text-(--text-secondary) [&_ul]:space-y-2"
             dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
           />
-
-          {adsEnabled ? <SiteAdBanner placement="blog-after-content" /> : null}
 
           <div className="border-t border-(--border-light) pt-6 space-y-4">
             <ShareButtons title={post.title} slug={post.slug} />

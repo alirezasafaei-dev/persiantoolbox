@@ -17,7 +17,6 @@ import BlogPostSchema from '@/components/seo/BlogPostSchema';
 import FaqSchema from '@/components/seo/FaqSchema';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { siteUrl } from '@/lib/seo';
-import { isFeatureEnabled } from '@/lib/features/availability';
 
 export const dynamic = 'force-dynamic';
 
@@ -152,12 +151,7 @@ export default async function BlogPostPage({ params }: PageProps) {
           {post.title}
         </span>
       </nav>
-      <BlogPost
-        post={normalizedPost}
-        relatedPosts={relatedPosts}
-        seriesInfo={seriesInfo}
-        adsEnabled={isFeatureEnabled('ads')}
-      />
+      <BlogPost post={normalizedPost} relatedPosts={relatedPosts} seriesInfo={seriesInfo} />
     </SiteShell>
   );
 }

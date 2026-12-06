@@ -14,7 +14,7 @@ afterEach(() => {
     delete process.env['NEXT_PUBLIC_ANALYTICS_ID'];
   }
   vi.unstubAllGlobals();
-  vi.doUnmock('@/shared/consent/adsConsent');
+  vi.doUnmock('@/shared/consent/analyticsConsent');
 });
 
 describe('analytics consent gating', () => {
@@ -27,12 +27,10 @@ describe('analytics consent gating', () => {
       configurable: true,
     });
 
-    vi.doMock('@/shared/consent/adsConsent', () => ({
-      getAdsConsent: () => ({
-        contextualAds: false,
-        targetedAds: false,
-        updatedAt: null,
-        version: 1,
+    vi.doMock('@/shared/consent/analyticsConsent', () => ({
+      readAnalyticsConsent: () => ({
+        analytics_storage: false,
+        version: 'v2',
       }),
     }));
 
@@ -53,12 +51,10 @@ describe('analytics consent gating', () => {
       configurable: true,
     });
 
-    vi.doMock('@/shared/consent/adsConsent', () => ({
-      getAdsConsent: () => ({
-        contextualAds: true,
-        targetedAds: false,
-        updatedAt: Date.now(),
-        version: 1,
+    vi.doMock('@/shared/consent/analyticsConsent', () => ({
+      readAnalyticsConsent: () => ({
+        analytics_storage: true,
+        version: 'v2',
       }),
     }));
 

@@ -322,34 +322,36 @@ export default function AdsTransparencyPage() {
             این بنر از مسیر محلی `public/ads` بارگذاری می‌شود و فقط پس از رضایت تبلیغات نمایش داده
             خواهد شد.
           </p>
-          <AdContainer className="my-0 justify-start">
-            <StaticAdSlot
-              slotId="ads-transparency-demo-slot"
-              campaignId="local-sponsor-2026-q1"
-              imageUrl="/ads/local-sponsor-banner-a.svg"
-              alt="بنر نمونه اسپانسر محلی"
-              href={supportHref}
-              width={728}
-              height={90}
-              experiment={{
-                key: 'ads-transparency-demo-slot-layout-2026-q1',
-                control: {
-                  campaignId: 'local-sponsor-2026-q1-a',
-                  imageUrl: '/ads/local-sponsor-banner-a.svg',
-                  alt: 'بنر نمونه اسپانسر محلی - نسخه A',
-                  href: supportHref,
-                  label: 'A',
-                },
-                challenger: {
-                  campaignId: 'local-sponsor-2026-q1-b',
-                  imageUrl: '/ads/local-sponsor-banner-b.svg',
-                  alt: 'بنر نمونه اسپانسر محلی - نسخه B',
-                  href: `${supportHref}?ref=ad-variant-b`,
-                  label: 'B',
-                },
-              }}
-            />
-          </AdContainer>
+          {contextualEnabled ? (
+            <AdContainer className="my-0 justify-start">
+              <StaticAdSlot
+                slotId="ads-transparency-demo-slot"
+                campaignId="local-sponsor-2026-q1"
+                imageUrl="/ads/local-sponsor-banner-a.svg"
+                alt="بنر نمونه اسپانسر محلی"
+                href={supportHref}
+                width={728}
+                height={90}
+                experiment={{
+                  key: 'ads-transparency-demo-slot-layout-2026-q1',
+                  control: {
+                    campaignId: 'local-sponsor-2026-q1-a',
+                    imageUrl: '/ads/local-sponsor-banner-a.svg',
+                    alt: 'بنر نمونه اسپانسر محلی - نسخه A',
+                    href: supportHref,
+                    label: 'A',
+                  },
+                  challenger: {
+                    campaignId: 'local-sponsor-2026-q1-b',
+                    imageUrl: '/ads/local-sponsor-banner-b.svg',
+                    alt: 'بنر نمونه اسپانسر محلی - نسخه B',
+                    href: `${supportHref}?ref=ad-variant-b`,
+                    label: 'B',
+                  },
+                }}
+              />
+            </AdContainer>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3 text-sm text-(--text-secondary)">
               نمایش در ۳۰ روز اخیر:{' '}

@@ -4,7 +4,6 @@ import type { ToolEntry } from '@/lib/tools-registry';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import ToolTrustBlock from '@/components/ui/ToolTrustBlock';
 import RelatedTools from '@/components/ui/RelatedTools';
-import SiteAdBanner from '@/components/ui/SiteAdBanner';
 import { PortfolioCTA } from '@/shared/cross-site/PortfolioCTA';
 import ToolBlogCTA from '@/components/features/tools/ToolBlogCTA';
 import ToolSeoContent from '@/components/seo/ToolSeoContent';
@@ -13,7 +12,6 @@ import ToolUsageIndicator from '@/components/ui/ToolUsageIndicator';
 import UsageWarning from '@/components/ui/UsageWarning';
 import ToolEmbedCode from '@/components/ui/ToolEmbedCode';
 import ShareResult from '@/components/ui/ShareResult';
-import { isFeatureEnabled } from '@/lib/features/availability';
 
 const tierLabels: Record<string, string> = {
   'Offline-Guaranteed': 'پردازش محلی در مرورگر',
@@ -82,8 +80,6 @@ export default function ToolPageShell({ tool, children, showBreadcrumbs = true }
         <ToolUsageIndicator toolId={tool.id} />
         {children}
         <UsageWarning />
-
-        {isFeatureEnabled('ads') && <SiteAdBanner placement="tool-after-content" />}
 
         <div className="flex items-center gap-3">
           <span className="text-sm text-(--text-muted)">اشتراک‌گذاری:</span>
