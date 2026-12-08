@@ -16,7 +16,7 @@ type AnalyticsData = {
   range: DateRange;
   dailyViewsAvailable: boolean;
   toolFunnelAvailable: boolean;
-  toolFunnel: Array<{ toolId: string; starts: number; completions: number }>;
+  toolFunnel: Array<{ toolId: string; starts: number | null; completions: number | null }>;
   topPaths: Array<{ path: string; views: number }>;
   topEvents: Array<{ event: string; count: number }>;
   dailyViews: Array<{ date: string; views: number }>;
@@ -25,6 +25,15 @@ type AnalyticsData = {
 };
 
 type DateRange = 'all' | '28d' | '7d' | '30d';
+
+function sumRecordedCounts(counts: Array<number | null> = []): number | null {
+  const recorded = counts.filter((count) => count !== null);
+  return recorded.length ? recorded.reduce((total, count) => total + count, 0) : null;
+}
+
+function renderToolCount(value: unknown): string {
+  return typeof value === 'number' ? value.toLocaleString('fa-IR') : 'ثبت نشده';
+}
 
 const DATE_RANGES: { value: DateRange; label: string }[] = [
   { value: 'all', label: 'همه زمان‌ها' },
@@ -177,8 +186,8 @@ export default function AnalyticsPage() {
   }));
 
   const toolFunnel = data?.range === range && data.toolFunnelAvailable ? data.toolFunnel : null;
-  const toolStarts = toolFunnel?.reduce((sum, item) => sum + item.starts, 0);
-  const toolCompletions = toolFunnel?.reduce((sum, item) => sum + item.completions, 0);
+  const toolStarts = sumRecordedCounts(toolFunnel?.map((item) => item.starts));
+  const toolCompletions = sumRecordedCounts(toolFunnel?.map((item) => item.completions));
 
   return (
     <div className="space-y-6">
@@ -276,13 +285,13 @@ export default function AnalyticsPage() {
         <Card className="p-5">
           <p className="text-xs text-(--text-muted)">شروع ثبت‌شدهٔ ابزارها در بازه</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
-            {toolStarts?.toLocaleString('fa-IR') ?? 'ناموجود'}
+            {toolFunnel === null ? 'ناموجود' : renderToolCount(toolStarts)}
           </p>
         </Card>
         <Card className="p-5">
           <p className="text-xs text-(--text-muted)">تکمیل ثبت‌شدهٔ ابزارها در بازه</p>
           <p className="mt-1 text-2xl font-black text-(--text-primary)">
-            {toolCompletions?.toLocaleString('fa-IR') ?? 'ناموجود'}
+            {toolFunnel === null ? 'ناموجود' : renderToolCount(toolCompletions)}
           </p>
         </Card>
       </div>
@@ -367,8 +376,18 @@ export default function AnalyticsPage() {
                     <DataTable
                       columns={[
                         { key: 'toolId', header: 'ابزار', sortable: true },
-                        { key: 'starts', header: 'شروع', sortable: true },
-                        { key: 'completions', header: 'تکمیل', sortable: true },
+                        {
+                          key: 'starts',
+                          header: 'شروع',
+                          sortable: true,
+                          render: (row) => renderToolCount(row['starts']),
+                        },
+                        {
+                          key: 'completions',
+                          header: 'تکمیل',
+                          sortable: true,
+                          render: (row) => renderToolCount(row['completions']),
+                        },
                       ]}
                       data={toolFunnel}
                       pageSize={10}

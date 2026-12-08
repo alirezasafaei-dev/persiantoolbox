@@ -105,18 +105,18 @@ async function getAnalyticsSummary(range: string) {
             "SELECT key, count FROM analytics_counters WHERE kind = 'tool_event' ORDER BY count DESC",
           )
     ).catch(() => null);
-    const toolCounts = new Map<string, { starts: number; completions: number }>();
+    const toolCounts = new Map<string, { starts: number | null; completions: number | null }>();
     for (const row of toolEventResult?.rows ?? []) {
       const match = row.key.match(/^([a-z0-9-]+):(tool_start|tool_complete)$/);
       if (!match) {
         continue;
       }
       const toolId = match[1] as string;
-      const counts = toolCounts.get(toolId) ?? { starts: 0, completions: 0 };
+      const counts = toolCounts.get(toolId) ?? { starts: null, completions: null };
       if (match[2] === 'tool_start') {
-        counts.starts += Number(row.count);
+        counts.starts = Number(row.count);
       } else {
-        counts.completions += Number(row.count);
+        counts.completions = Number(row.count);
       }
       toolCounts.set(toolId, counts);
     }
@@ -124,7 +124,7 @@ async function getAnalyticsSummary(range: string) {
       toolId,
       ...counts,
       completionRate:
-        counts.starts > 0
+        counts.starts !== null && counts.starts > 0 && counts.completions !== null
           ? Math.round((counts.completions / counts.starts) * 10_000) / 10_000
           : null,
     }));

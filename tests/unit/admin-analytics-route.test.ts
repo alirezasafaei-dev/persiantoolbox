@@ -120,6 +120,30 @@ describe('admin analytics route', () => {
     });
   });
 
+  it('distinguishes a missing funnel stage from a recorded zero', async () => {
+    const read = query.getMockImplementation();
+    query.mockImplementation(async (sql: string, params?: unknown[]) =>
+      sql.includes("kind = 'tool_event'")
+        ? {
+            rows: [
+              { key: 'date-difference:tool_start', count: 7 },
+              { key: 'address-fa-to-en:tool_complete', count: 0 },
+            ],
+          }
+        : read?.(sql, params),
+    );
+    const { GET } = await import('@/app/api/admin/analytics/route');
+    const response = await GET(new Request('https://tools.example.test/api/admin/analytics'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      toolFunnelAvailable: true,
+      toolFunnel: [
+        { toolId: 'date-difference', starts: 7, completions: null, completionRate: null },
+        { toolId: 'address-fa-to-en', starts: null, completions: 0, completionRate: null },
+      ],
+    });
+  });
+
   it('returns an unavailable HTTP status and no freshness when counters are down', async () => {
     query.mockRejectedValue(new Error('synthetic database failure'));
     const { GET } = await import('@/app/api/admin/analytics/route');
