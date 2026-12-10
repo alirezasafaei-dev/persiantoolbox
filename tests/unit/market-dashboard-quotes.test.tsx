@@ -1,8 +1,22 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import MarketDashboard from '@/components/features/market/MarketDashboard';
 
-const scenario = vi.hoisted(() => ({ unavailable: false }));
+const scenario = vi.hoisted(() => ({ unavailable: false, freshness: 'cached' }));
+
+it('provides a reference-rate link in the initial markup during an outage', () => {
+  scenario.unavailable = true;
+  try {
+    const markup = document.createElement('template');
+    markup.innerHTML = renderToStaticMarkup(<MarketDashboard />);
+    const links = markup.content.querySelectorAll('a[href="/market/currency-rates"]');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.textContent).toBe('راهنمای نرخ مرجع ارز');
+  } finally {
+    scenario.unavailable = false;
+  }
+});
 
 it('calculates rial equivalents from user-supplied dollar prices during an outage', () => {
   scenario.unavailable = true;
@@ -48,13 +62,13 @@ it('calculates rial equivalents from user-supplied dollar prices during an outag
 vi.mock('@/shared/hooks/useMarketData', () => ({
   useMarketData: () => ({
     loading: false,
-    error: scenario.unavailable ? 'Failed to fetch market data' : null,
+    error: scenario.unavailable ? 'دریافت نرخ مرجع ممکن نشد. دوباره تلاش کنید.' : null,
     refresh: vi.fn(),
     data: scenario.unavailable
       ? null
       : {
           timestamp: 1,
-          freshness: 'cached',
+          freshness: scenario.freshness,
           currencies: { EUR: { code: 'EUR', name: 'یورو', rate: 0.92, change24h: 0 } },
           gold: { pricePerGram: 4051000, change24h: 0 },
           crypto: {},
@@ -69,6 +83,10 @@ it('keeps the heading and local simulator usable when quote sources are unavaila
     render(<MarketDashboard />);
     expect(screen.getByRole('heading', { level: 1, name: 'داشبورد بازار' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'تلاش مجدد' })).toBeVisible();
+    const dollarConversion = screen.getByRole('region', { name: 'تبدیل قیمت دلاری به ریال' });
+    expect(
+      within(dollarConversion).getByRole('link', { name: 'مبدل ارز با نرخ مرجع یا دستی' }),
+    ).toHaveAttribute('href', '/tools/currency-converter');
     fireEvent.click(screen.getByRole('button', { name: /سرمایه‌گذاری میان‌مدت طلا/ }));
     fireEvent.click(screen.getByRole('button', { name: 'اعمال در شبیه‌ساز' }));
     expect(screen.getByLabelText('نوع سرمایه‌گذاری')).toHaveValue('gold');
@@ -104,5 +122,22 @@ it('applies a preset and reapplies its saved copy without navigating away', () =
     expect(window.location.href).toBe(url);
   } finally {
     localStorage.removeItem(storageKey);
+  }
+});
+
+it.each([
+  ['live', 'دادهٔ تازه دریافت‌شده'],
+  ['cached', 'دادهٔ ذخیره‌شده'],
+  ['stale', 'دادهٔ قدیمی'],
+])('labels %s reference snapshots without presenting domestic prices', (freshness, label) => {
+  scenario.freshness = freshness;
+  try {
+    render(<MarketDashboard />);
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText('نرخ بازار آزاد ارز در ایران: در دسترس نیست')).toBeVisible();
+    expect(screen.getByText('۴٬۰۵۱٬۰۰۰ ریال')).toBeVisible();
+    expect(screen.getByText(/زمان دریافت داده/)).toBeVisible();
+  } finally {
+    scenario.freshness = 'cached';
   }
 });

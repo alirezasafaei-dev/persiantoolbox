@@ -1,8 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
 async function waitForSalaryPageReady(page: Page) {
-  const salaryStatus = page.getByTestId('salary-laws-status');
-  await expect(salaryStatus).toBeVisible();
   const modeSwitcher = page.getByTestId('salary-mode-switcher');
   await expect(modeSwitcher).toBeVisible();
   await expect(modeSwitcher).toHaveAttribute('data-client-ready', 'true');
@@ -35,19 +33,14 @@ test.describe('Tool flows', () => {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto('/salary');
       await waitForSalaryPageReady(page);
-      await page.locator('#salary-base').fill('120000000');
+      await page.locator('#salary-base').fill('۱۲۰۰۰۰۰۰۰');
       await page.getByRole('button', { name: 'تنظیمات بیشتر (اختیاری)', exact: true }).click();
       await page.getByRole('checkbox', { name: 'بن کارگری', exact: true }).uncheck();
       await page.getByRole('checkbox', { name: 'کمک هزینه حمل و نقل', exact: true }).uncheck();
       await recalculateSalary(page);
       await expect(page.locator('.salary-card-gross')).toContainText('۱۲۳٬۰۰۰٬۰۰۰');
       await expect(page.locator('.salary-card-net')).toContainText('۱۰۵٬۴۸۲٬۷۸۴');
-      await expect(page.getByTestId('salary-partial-review')).toContainText(
-        'محاسبهٔ تجمعی حین سال',
-      );
-      await expect(page.getByTestId('salary-partial-review')).toContainText(
-        'معافیت‌های شخصی و جغرافیایی',
-      );
+      await expect(page.getByTestId('salary-partial-review')).toHaveCount(0);
 
       await page.locator('#salary-mission-days').fill('2');
       await recalculateSalary(page);
@@ -94,7 +87,11 @@ test.describe('Tool flows', () => {
   test('salary counts worker food allowance once and labels estimates', async ({ page }) => {
     await page.goto('/salary');
     await waitForSalaryPageReady(page);
-    await expect(page.getByText(/این خروجی مبنای قطعی پرداخت نیست/)).toBeVisible();
+    await expect(
+      page.getByText('برآورد ماهانه برای تبدیل حقوق ناخالص به خالص و خالص به ناخالص', {
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.getByRole('textbox', { name: 'حقوق پایه (تومان)', exact: true }).fill('20000000');
     await recalculateSalary(page);
     await expect(page.locator('.salary-card-gross')).toContainText('۲۶٬۷۰۰٬۰۰۰');
@@ -107,7 +104,7 @@ test.describe('Tool flows', () => {
     await page.goto('/salary');
 
     await expect(
-      page.getByRole('heading', { name: 'محاسبه‌گر حقوق و دستمزد پیشرفته' }),
+      page.getByRole('heading', { name: 'محاسبه حقوق خالص و ناخالص ۱۴۰۵' }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'محاسبه مجدد' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'حقوق پایه (تومان)' })).toBeVisible();
@@ -116,11 +113,11 @@ test.describe('Tool flows', () => {
   test('salary minimum wage flow should reflect 1405 baseline values', async ({ page }) => {
     await page.goto('/salary?mode=minimum-wage');
     await waitForSalaryPageReady(page);
-    await expect(page.getByTestId('salary-partial-review')).toContainText(
-      'تأیید کامل همهٔ حالت‌های حقوق و دستمزد انجام نشده است',
-    );
+    await expect(page.getByTestId('salary-partial-review')).toHaveCount(0);
 
-    await expect(page.getByText(/داده‌های نسخه محلی سال/)).toContainText('۱٬۴۰۵');
+    await expect(
+      page.getByRole('heading', { name: 'محاسبه حقوق خالص و ناخالص ۱۴۰۵' }),
+    ).toBeVisible();
     await expect(page.locator('[data-mode="minimum-wage"]')).toHaveAttribute(
       'aria-pressed',
       'true',
