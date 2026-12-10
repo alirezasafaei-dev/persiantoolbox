@@ -186,6 +186,53 @@ describe('Admin users read-only view', () => {
     expect(screen.getAllByText('—')).toHaveLength(2);
   });
 
+  it('ignores a late response from a closed user detail panel', async () => {
+    const user = (id: string) => ({
+      id,
+      email: `${id}@example.test`,
+      createdAt: '—',
+      role: 'user',
+      banned: false,
+      subscription: 'free',
+      subscriptionStatus: '',
+      usageCount: 0,
+      lastActive: '—',
+    });
+    const earlier = user('earlier');
+    const selected = user('selected');
+    const detail = (row: typeof earlier, sessions: number) => ({
+      user: row,
+      subscription: null,
+      payments: null,
+      usage: null,
+      sessions,
+      recentHistory: null,
+    });
+    let resolveEarlier!: (response: Response) => void;
+    const earlierRequest = new Promise<Response>((resolve) => {
+      resolveEarlier = resolve;
+    });
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/earlier')) return earlierRequest;
+      if (url.endsWith('/selected')) return Response.json(detail(selected, 42));
+      return Response.json({ ...empty, total: 2, totalPages: 1, users: [earlier, selected] });
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    render(<UsersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /earlier@example\.test/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^بستن$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /selected@example\.test/ }));
+    expect(await screen.findByText('42')).toBeVisible();
+
+    await act(async () => {
+      resolveEarlier(Response.json(detail(earlier, 19)));
+      await earlierRequest;
+    });
+    expect(screen.getByText('42')).toBeVisible();
+    expect(screen.queryByText('19')).not.toBeInTheDocument();
+  });
+
   it('distinguishes a partial detail read failure from a recorded zero', async () => {
     const user = {
       id: 'target',

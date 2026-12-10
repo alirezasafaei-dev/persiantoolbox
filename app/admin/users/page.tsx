@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Card from '@/shared/ui/Card';
 import SearchInput from '@/shared/ui/SearchInput';
 import Tag from '@/shared/ui/Tag';
@@ -111,10 +111,13 @@ export default function UsersPage() {
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [detailOpen, setDetailOpen] = useState(false);
+  const detailRequest = useRef<AbortController | null>(null);
   const [updatingUser, setUpdatingUser] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState(false);
 
   const [globalStats, setGlobalStats] = useState<UserStats | null>(null);
+
+  useEffect(() => () => detailRequest.current?.abort(), []);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 300);
@@ -202,20 +205,32 @@ export default function UsersPage() {
   }, [retry]);
 
   const openDetail = async (userId: string) => {
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
     setDetailOpen(true);
     setDetailLoading(true);
     setSelectedUser(null);
     try {
-      const res = await fetch(`/api/admin/users/${userId}`);
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+        signal: controller.signal,
+      });
       if (!res.ok) {
         throw new Error('User details unavailable');
       }
       const data: UserDetail = await res.json();
-      setSelectedUser(data);
+      if (!controller.signal.aborted) {
+        setSelectedUser(data);
+      }
     } catch {
-      setSelectedUser(null);
+      if (!controller.signal.aborted) {
+        setSelectedUser(null);
+      }
     } finally {
-      setDetailLoading(false);
+      if (!controller.signal.aborted) {
+        detailRequest.current = null;
+        setDetailLoading(false);
+      }
     }
   };
 
@@ -438,6 +453,8 @@ export default function UsersPage() {
       <Modal
         isOpen={detailOpen}
         onClose={() => {
+          detailRequest.current?.abort();
+          detailRequest.current = null;
           setDetailOpen(false);
           setSelectedUser(null);
         }}
