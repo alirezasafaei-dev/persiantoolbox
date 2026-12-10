@@ -17,6 +17,32 @@ const empty = {
 };
 
 describe('Admin users view', () => {
+  it.each([
+    ['role', 'فیلتر نقش کاربر', 'editor'],
+    ['subscription', 'فیلتر نوع اشتراک', 'pro'],
+    ['banned', 'فیلتر وضعیت مسدودی', 'true'],
+    ['search', 'جستجوی ایمیل...', 'synthetic'],
+  ])('starts at the first page when %s changes', async (filter, label, value) => {
+    const fetch = vi.fn(async (_url: string) =>
+      Response.json({ ...empty, total: 75, totalPages: 2, bannedAvailable: true }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    render(<UsersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '2' }));
+    await screen.findByText('صفحه 2 از 2');
+
+    const control =
+      filter === 'search' ? screen.getByPlaceholderText(label) : screen.getByLabelText(label);
+    fireEvent.change(control, { target: { value } });
+    await waitFor(() => {
+      const pages = fetch.mock.calls
+        .map(([url]) => new URL(url, 'http://localhost').searchParams)
+        .filter((params) => params.get(filter) === value)
+        .map((params) => params.get('page'));
+      expect(pages).toEqual(['0']);
+    });
+  });
+
   it('distinguishes an outage from an empty list and retries both reads', async () => {
     let outage = true;
     const fetch = vi.fn(async () =>

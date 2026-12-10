@@ -120,9 +120,15 @@ export default function UsersPage() {
   useEffect(() => () => detailRequest.current?.abort(), []);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 300);
-    return () => clearTimeout(t);
-  }, [search]);
+    if (search === debouncedSearch) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
 
   const fetchUsers = useCallback(
     async (signal: AbortSignal) => {
@@ -176,10 +182,6 @@ export default function UsersPage() {
     void fetchUsers(controller.signal);
     return () => controller.abort();
   }, [fetchUsers, retry]);
-
-  useEffect(() => {
-    setPage(0);
-  }, [debouncedSearch, roleFilter, subFilter, bannedFilter]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -313,7 +315,10 @@ export default function UsersPage() {
         />
         <select
           value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value)}
+          onChange={(e) => {
+            setRoleFilter(e.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
           aria-label="فیلتر نقش کاربر"
         >
@@ -324,7 +329,10 @@ export default function UsersPage() {
         </select>
         <select
           value={subFilter}
-          onChange={(e) => setSubFilter(e.target.value)}
+          onChange={(e) => {
+            setSubFilter(e.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
           aria-label="فیلتر نوع اشتراک"
         >
@@ -336,7 +344,10 @@ export default function UsersPage() {
         </select>
         <select
           value={bannedFilter}
-          onChange={(e) => setBannedFilter(e.target.value)}
+          onChange={(e) => {
+            setBannedFilter(e.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
           disabled={bannedAvailable !== true}
           aria-label="فیلتر وضعیت مسدودی"
