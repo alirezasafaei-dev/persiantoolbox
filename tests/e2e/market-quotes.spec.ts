@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// Keep the service worker from routing this mocked API request to the server.
+test.use({ serviceWorkers: 'block' });
+
 test('keeps reference quotes separate from unavailable Iranian market prices', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let calls = 0;
