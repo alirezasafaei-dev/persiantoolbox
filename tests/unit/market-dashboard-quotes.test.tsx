@@ -1,8 +1,22 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import MarketDashboard from '@/components/features/market/MarketDashboard';
 
 const scenario = vi.hoisted(() => ({ unavailable: false, freshness: 'cached' }));
+
+it('provides a reference-rate link in the initial markup during an outage', () => {
+  scenario.unavailable = true;
+  try {
+    const markup = document.createElement('template');
+    markup.innerHTML = renderToStaticMarkup(<MarketDashboard />);
+    const links = markup.content.querySelectorAll('a[href="/market/currency-rates"]');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.textContent).toBe('راهنمای نرخ مرجع ارز');
+  } finally {
+    scenario.unavailable = false;
+  }
+});
 
 it('calculates rial equivalents from user-supplied dollar prices during an outage', () => {
   scenario.unavailable = true;

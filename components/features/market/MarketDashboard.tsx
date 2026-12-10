@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useMarketData } from '@/shared/hooks/useMarketData';
 import Card from '@/shared/ui/Card';
@@ -184,6 +185,9 @@ export default function MarketDashboard() {
         <p>طلای ۱۸ عیار و سکه در بازار ایران: در دسترس نیست</p>
         <p>نرخ بازار آزاد ارز در ایران: در دسترس نیست</p>
       </section>
+      <Link href="/market/currency-rates" className="inline-block text-sm text-primary underline">
+        راهنمای نرخ مرجع ارز
+      </Link>
       <MarketQuotes />
       <DollarConversion />
 
