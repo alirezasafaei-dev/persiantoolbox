@@ -51,10 +51,10 @@ vi.mock('@/features/pdf-tools/workerClient', async (importOriginal) => {
   };
 });
 
-async function pdf(name: string, width: number) {
+async function pdf(name: string, width: number, useObjectStreams = true) {
   const doc = await PDFDocument.create();
   doc.addPage([width, 180]);
-  return file(name, Uint8Array.from(await doc.save()).buffer);
+  return file(name, Uint8Array.from(await doc.save({ useObjectStreams })).buffer);
 }
 
 function file(name: string, data: ArrayBuffer) {
@@ -85,7 +85,7 @@ it('continues after a corrupt file and reports only the two successful PDFs', as
     await import('@/features/pdf-tools/workers/pdf-worker');
     expect(scope.onmessage).toBeTypeOf('function');
     const invalid = file('broken.pdf', Uint8Array.from([1, 2, 3, 4]).buffer);
-    const files = [await pdf('first.pdf', 155), invalid, await pdf('last.pdf', 320)];
+    const files = [await pdf('first.pdf', 155), invalid, await pdf('last.pdf', 320, false)];
     render(<CompressPdfPage />);
     fireEvent.change(screen.getByLabelText('انتخاب فایل PDF'), { target: { files } });
     const firstAttempt = screen.getByRole('button', { name: 'فشرده سازی 3 فایل' });
@@ -94,6 +94,12 @@ it('continues after a corrupt file and reports only the two successful PDFs', as
     expect(workerResults).toEqual(['result', 'error', 'result']);
     await waitFor(() => expect(widths).toEqual([155, 320]));
     expect(screen.getAllByRole('link', { name: /^دانلود$/ })).toHaveLength(2);
+    const unchanged = screen.getByText('first.pdf', { exact: false }).closest('div');
+    expect(unchanged).toHaveTextContent('حجم کاهش نیافت');
+    expect(unchanged).not.toHaveTextContent('↓');
+    const smaller = screen.getByText('last.pdf', { exact: false }).closest('div');
+    expect(smaller).toHaveTextContent(/\([1-9]\d*\.\d% ↓\)/);
+    expect(smaller).not.toHaveTextContent('حجم کاهش نیافت');
     expect(
       screen
         .getByText('broken.pdf', { exact: false })

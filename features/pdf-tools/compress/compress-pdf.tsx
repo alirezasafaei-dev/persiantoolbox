@@ -302,11 +302,16 @@ export default function CompressPdfPage() {
                     {index + 1}. {item.file.name}{' '}
                     <span className="text-xs text-(--text-muted)">
                       ({formatBytesFa(item.file.size)}
-                      {item.result
-                        ? ` → ${formatBytesFa(item.result.size)} (${Math.max(0, ((item.file.size - item.result.size) / item.file.size) * 100).toFixed(1)}% ↓)`
+                      {item.result && item.result.size < item.file.size
+                        ? ` → ${formatBytesFa(item.result.size)} (${(((item.file.size - item.result.size) / item.file.size) * 100).toFixed(1)}% ↓)`
                         : ''}
                       )
                     </span>
+                    {item.result?.size === item.file.size ? (
+                      <p className="mt-1 text-xs text-(--text-muted)">
+                        حجم کاهش نیافت. فایل اصلی برای دانلود آماده است.
+                      </p>
+                    ) : null}
                     {item.error ? (
                       <p role="alert" className="mt-1 break-words text-xs text-danger">
                         {item.error}
