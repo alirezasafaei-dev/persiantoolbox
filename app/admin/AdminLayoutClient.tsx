@@ -14,7 +14,6 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
     fetch('/api/auth/me')
       .then((res) => {
         if (!res.ok) {
-          router.push('/account');
           return null;
         }
         return res.json();
@@ -58,12 +57,16 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
     );
   }
 
+  if (!user) {
+    return null;
+  }
+
   return (
     <div className="flex min-h-screen bg-(--bg-primary)">
       <AdminSidebar
-        userName={user?.name}
-        userEmail={user?.email}
-        userRole={user?.role}
+        userName={user.name}
+        userEmail={user.email}
+        userRole={user.role}
         onLogout={handleLogout}
       />
       <main className="flex-1 overflow-auto p-6">{children}</main>

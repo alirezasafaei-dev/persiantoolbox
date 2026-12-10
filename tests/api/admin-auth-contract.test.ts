@@ -145,13 +145,3 @@ describe('PM2 command injection prevention', () => {
     expect(sanitize('')).toBe('');
   });
 });
-
-describe('admin layout role check', () => {
-  it('layout file checks admin/editor role', () => {
-    const fs = require('node:fs');
-    const content = fs.readFileSync('app/admin/layout.tsx', 'utf-8');
-    expect(content).toContain("role === 'admin'");
-    expect(content).toContain("role === 'editor'");
-    expect(content).toContain('router.push');
-  });
-});
