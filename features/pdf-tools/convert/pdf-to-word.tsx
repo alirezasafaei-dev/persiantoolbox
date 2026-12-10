@@ -24,7 +24,11 @@ export default function PdfToWordPage() {
   const [error, setError] = useState('');
   const [pageCount, setPageCount] = useState(0);
   const [processedPages, setProcessedPages] = useState(0);
-  const [download, setDownload] = useState<{ url: string; name: string } | null>(null);
+  const [download, setDownload] = useState<{
+    url: string;
+    name: string;
+    pagesWithoutText: number;
+  } | null>(null);
   const fileRef = useRef<File | null>(null);
   const operationRef = useRef<AbortController | null>(null);
   const outputUrlRef = useRef<string | null>(null);
@@ -116,12 +120,14 @@ export default function PdfToWordPage() {
       const paragraphs: InstanceType<typeof Paragraph>[] = [];
       let textLength = 0;
       let textRuns = 0;
+      let pagesWithoutText = 0;
       for (let number = 1; number <= totalPages; number++) {
         const page = await pdf.getPage(number);
         const content = await page.getTextContent();
         page.cleanup();
         signal.throwIfAborted();
 
+        const pageStartLength = textLength;
         let lastY: number | null = null;
         const line: { text: string; rtl: boolean }[] = [];
         const addLine = () => {
@@ -167,6 +173,9 @@ export default function PdfToWordPage() {
           }
         }
         addLine();
+        if (textLength === pageStartLength) {
+          pagesWithoutText += 1;
+        }
         setProcessedPages(number);
       }
 
@@ -183,7 +192,7 @@ export default function PdfToWordPage() {
       const url = URL.createObjectURL(blob);
       outputUrlRef.current = url;
       const name = `${source.name.replace(/\.pdf$/i, '')}.docx`;
-      setDownload({ url, name });
+      setDownload({ url, name, pagesWithoutText });
 
       const link = document.createElement('a');
       link.href = url;
@@ -287,7 +296,19 @@ export default function PdfToWordPage() {
 
         {state === 'done' && download ? (
           <div className="space-y-2 rounded-md bg-[rgba(34,197,94,0.12)] p-4 text-sm text-success">
-            <p role="status">فایل Word آماده شد.</p>
+            <div role="status">
+              <p>فایل Word آماده شد.</p>
+              {download.pagesWithoutText > 0 ? (
+                <p className="mt-1 text-warning">
+                  {download.pagesWithoutText.toLocaleString('fa-IR')} صفحه متن قابل انتخاب نداشت و
+                  محتوای آن به Word منتقل نشد. برای استخراج متن از صفحه‌های اسکن‌شده، از{' '}
+                  <Link className="font-medium underline" href="/tools/persian-ocr">
+                    OCR فارسی
+                  </Link>{' '}
+                  استفاده کنید.
+                </p>
+              ) : null}
+            </div>
             <p className="text-(--text-muted)">
               صفحه‌های بررسی‌شده: {pageCount.toLocaleString('fa-IR')}
             </p>

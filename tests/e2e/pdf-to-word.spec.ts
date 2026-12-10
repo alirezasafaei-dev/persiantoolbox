@@ -52,6 +52,31 @@ test('PDF to Word writes editable Persian and Latin lines in source order', asyn
   );
 });
 
+test('PDF to Word tells users when a page without selectable text was omitted', async ({
+  page,
+}) => {
+  const source = await PDFDocument.create();
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGP4z8DwHwwZGP6DAQBJyAn3FGMynQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const image = await source.embedPng(png);
+  source.addPage().drawText('Text on first page');
+  source.addPage().drawImage(image, { x: 30, y: 30, width: 120, height: 120 });
+  source.addPage().drawText('Text on third page');
+  const convert = await selectPdf(page, source);
+  const [file] = await Promise.all([page.waitForEvent('download'), convert.click()]);
+  const archive = await JSZip.loadAsync(await readFile(await file.path()), { checkCRC32: true });
+  const xml = await archive.file('word/document.xml')?.async('string');
+  expect(xml).toMatch(/Text on first page[\s\S]*Text on third page/);
+  const status = page.getByRole('status').filter({ hasText: 'متن قابل انتخاب نداشت' });
+  await expect(status).toContainText('۱ صفحه');
+  await expect(status.getByRole('link', { name: 'OCR فارسی' })).toHaveAttribute(
+    'href',
+    '/tools/persian-ocr',
+  );
+});
+
 test('PDF to Word reports no selectable text for a multi-page document without a text layer', async ({
   page,
 }) => {
