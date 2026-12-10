@@ -36,6 +36,7 @@ function dayStart(day: string): number {
 const LEDGER_QUERY = `
 WITH in_window AS (
   SELECT p.id, p.user_id, p.status, p.completed_at, p.gateway_amount_irr,
+         p.metadata->>'planId' AS plan_id,
          NULLIF(btrim(p.gateway_ref_id), '') IS NOT NULL AS has_provider_ref
   FROM payments p
   WHERE p.gateway_name = 'zarinpal'
@@ -48,14 +49,18 @@ WITH in_window AS (
       SELECT 1 FROM payment_fulfillments f
       JOIN subscriptions s ON s.id = f.subscription_id AND s.user_id = p.user_id
       WHERE f.payment_id = p.id AND f.fulfillment_type = 'subscription'
+        AND s.plan_id = p.plan_id
         AND f.fulfilled_at >= p.completed_at AND f.fulfilled_at <= $3::bigint
-    ) AS has_valid_subscription_delivery
+    ) AS has_matching_delivery
   FROM in_window p
 ), totals AS (
   SELECT
     COUNT(*) FILTER (WHERE is_reportable) AS recorded_completed_with_ref,
     COUNT(*) FILTER (WHERE is_reportable AND gateway_amount_irr IS NULL) AS completed_missing_irr,
-    COUNT(*) FILTER (WHERE is_reportable AND has_valid_subscription_delivery) AS recorded_subscription_fulfilled,
+    COUNT(*) FILTER (WHERE is_reportable AND has_matching_delivery AND plan_id <> 'pack-3')
+      AS recorded_subscription_fulfilled,
+    COUNT(*) FILTER (WHERE is_reportable AND has_matching_delivery AND plan_id = 'pack-3')
+      AS recorded_export_pack_fulfilled,
     COUNT(*) FILTER (WHERE status = 'completed' AND NOT has_provider_ref) AS completed_missing_ref,
     COUNT(*) FILTER (WHERE status = 'reconciliation_required') AS in_window_reconciliation,
     COALESCE(SUM(gateway_amount_irr) FILTER (WHERE is_reportable), 0) AS known_completed_subtotal_irr
@@ -74,6 +79,7 @@ WITH in_window AS (
 SELECT recorded_completed_with_ref::text,
        completed_missing_irr::text,
        recorded_subscription_fulfilled::text,
+       recorded_export_pack_fulfilled::text,
        completed_missing_ref::text,
        in_window_reconciliation::text,
        known_completed_subtotal_irr::text,
@@ -89,6 +95,7 @@ const DECIMAL_FIELDS = [
   'recorded_completed_with_ref',
   'completed_missing_irr',
   'recorded_subscription_fulfilled',
+  'recorded_export_pack_fulfilled',
   'completed_missing_ref',
   'in_window_reconciliation',
   'known_completed_subtotal_irr',
@@ -115,7 +122,9 @@ function readTotals(rows: Array<Record<string, unknown>>) {
   >;
   const count = BigInt(decimal('recorded_completed_with_ref'));
   const missing = BigInt(decimal('completed_missing_irr'));
-  const delivered = BigInt(decimal('recorded_subscription_fulfilled'));
+  const delivered =
+    BigInt(decimal('recorded_subscription_fulfilled')) +
+    BigInt(decimal('recorded_export_pack_fulfilled'));
   const subtotal = decimal('known_completed_subtotal_irr');
   const gross = missing === 0n ? subtotal : null;
   if (

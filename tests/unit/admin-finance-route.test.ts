@@ -15,6 +15,7 @@ const emptyResult = {
   recorded_completed_with_ref: '0',
   completed_missing_irr: '0',
   recorded_subscription_fulfilled: '0',
+  recorded_export_pack_fulfilled: '0',
   completed_missing_ref: '0',
   in_window_reconciliation: '0',
   known_completed_subtotal_irr: '0',
@@ -82,6 +83,7 @@ describe('admin finance report', () => {
           recorded_completed_with_ref: '2',
           completed_missing_irr: '1',
           recorded_subscription_fulfilled: '1',
+          recorded_export_pack_fulfilled: '1',
           known_completed_subtotal_irr: knownSubtotal,
           completed_with_ref_gross_irr: null,
           internal_ref: 'synthetic-do-not-serialize',
@@ -94,6 +96,7 @@ describe('admin finance report', () => {
     expect(body.data.result).toMatchObject({
       recorded_completed_with_ref: '2',
       recorded_subscription_fulfilled: '1',
+      recorded_export_pack_fulfilled: '1',
       known_completed_subtotal_irr: knownSubtotal,
       completed_with_ref_gross_irr: null,
     });
@@ -101,10 +104,22 @@ describe('admin finance report', () => {
   });
 
   it('marks SQL failures and inconsistent aggregates unavailable', async () => {
-    query.mockRejectedValueOnce(new Error('synthetic database failure')).mockResolvedValueOnce({
-      rows: [{ ...emptyResult, recorded_subscription_fulfilled: '1' }],
-    });
-    for (let attempt = 0; attempt < 2; attempt++) {
+    query
+      .mockRejectedValueOnce(new Error('synthetic database failure'))
+      .mockResolvedValueOnce({ rows: [{ ...emptyResult, recorded_subscription_fulfilled: '1' }] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            ...emptyResult,
+            recorded_completed_with_ref: '1',
+            recorded_subscription_fulfilled: '1',
+            recorded_export_pack_fulfilled: '1',
+            known_completed_subtotal_irr: '1000',
+            completed_with_ref_gross_irr: '1000',
+          },
+        ],
+      });
+    for (let attempt = 0; attempt < 3; attempt++) {
       const response = await GET(request);
       expect(response.status).toBe(503);
       expect(await response.json()).toEqual({ ok: false, reason: 'FINANCE_UNAVAILABLE' });

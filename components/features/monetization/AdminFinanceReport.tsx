@@ -98,7 +98,7 @@ export default function AdminFinanceReport() {
       {report.status === 'ready' && (
         <>
           <p className="text-sm text-(--text-secondary)">
-            منبع: ثبت پرداخت‌های زرین‌پال با شناسهٔ مرجع و ثبت تحویل اشتراک در سامانه.
+            منبع: ثبت پرداخت‌های زرین‌پال با شناسهٔ مرجع و تحویل ثبت‌شدهٔ اشتراک یا بستهٔ خروجی.
           </p>
           <p className="text-sm text-(--text-secondary)">
             بازهٔ تکمیل پرداخت: {dateFormat.format(report.data.window.startMs)} تا{' '}
@@ -116,6 +116,12 @@ export default function AdminFinanceReport() {
               <dt>تحویل اشتراک ثبت‌شده</dt>
               <dd className="font-bold">
                 {formatAmount(report.data.result['recorded_subscription_fulfilled'])}
+              </dd>
+            </div>
+            <div>
+              <dt>تحویل بستهٔ خروجی ثبت‌شده</dt>
+              <dd className="font-bold">
+                {formatAmount(report.data.result['recorded_export_pack_fulfilled'])}
               </dd>
             </div>
             <div>

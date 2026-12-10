@@ -12,6 +12,7 @@ const report = {
   result: {
     recorded_completed_with_ref: '0',
     recorded_subscription_fulfilled: '0',
+    recorded_export_pack_fulfilled: '0',
     completed_with_ref_gross_irr: '0',
     completed_missing_irr: '0',
     in_window_reconciliation: '0',
@@ -92,6 +93,8 @@ describe('admin monetization route', () => {
               ...report.result,
               completed_with_ref_gross_irr: null,
               known_completed_subtotal_irr: '9007199254740993',
+              recorded_completed_with_ref: '2',
+              recorded_export_pack_fulfilled: '1',
             },
           },
         }),
@@ -111,6 +114,8 @@ describe('admin monetization route', () => {
     expect(screen.queryByText('۰ ریال')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره' }));
     expect(await screen.findByText('۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال')).toBeVisible();
+    expect(screen.getByText('تحویل بستهٔ خروجی ثبت‌شده').nextElementSibling).toHaveTextContent('۱');
+    expect(screen.getByText('تحویل اشتراک ثبت‌شده').nextElementSibling).toHaveTextContent('۰');
     expect(screen.getByText('ناموجود')).toBeVisible();
     expect(screen.getByText('تأیید نشده')).toBeVisible();
   });
