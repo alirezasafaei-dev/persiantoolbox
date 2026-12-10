@@ -1,12 +1,16 @@
 'use client';
 
 import { Card, Button } from '@/components/ui';
+import Link from 'next/link';
 import { SUBSCRIPTION_PLANS, type PlanId } from '@/lib/subscriptionPlans';
 import type { SubscriptionInfo } from './account-utils';
 import { formatDate } from './account-utils';
 
 interface SubscriptionSectionProps {
   subscription: SubscriptionInfo | null;
+  subscriptionVerified: boolean;
+  awaitingFulfillment: boolean;
+  onRetrySubscription: () => void;
   planId: PlanId;
   setPlanId: (id: PlanId) => void;
   handleCheckout: () => Promise<void>;
@@ -15,6 +19,9 @@ interface SubscriptionSectionProps {
 
 export default function SubscriptionSection({
   subscription,
+  subscriptionVerified,
+  awaitingFulfillment,
+  onRetrySubscription,
   planId,
   setPlanId,
   handleCheckout,
@@ -24,7 +31,28 @@ export default function SubscriptionSection({
     <section className="grid gap-4 md:grid-cols-2">
       <Card className="p-6 space-y-3">
         <div className="text-lg font-bold text-(--text-primary)">وضعیت اشتراک</div>
-        {subscription ? (
+        {!subscriptionVerified ? (
+          <div className="space-y-2 text-sm text-(--text-muted)">
+            <p role="status">
+              وضعیت اشتراک قابل تأیید نیست. اگر پرداخت کرده‌اید، دوباره پرداخت نکنید.
+            </p>
+            <Button type="button" variant="secondary" onClick={onRetrySubscription}>
+              بررسی دوبارهٔ اشتراک
+            </Button>
+          </div>
+        ) : awaitingFulfillment ? (
+          <div className="space-y-2 text-sm text-(--text-muted)">
+            <p role="status">
+              پرداخت قبلی نیاز به بررسی دارد. تا روشن‌شدن وضعیت، دوباره پرداخت نکنید.
+            </p>
+            <Button type="button" variant="secondary" onClick={onRetrySubscription}>
+              بررسی دوبارهٔ وضعیت
+            </Button>
+            <Link href="/support" className="block text-primary underline">
+              پیگیری از پشتیبانی
+            </Link>
+          </div>
+        ) : subscription ? (
           <div className="text-sm text-(--text-muted) space-y-1">
             <div>پلن: {subscription.planId}</div>
             <div>وضعیت: {subscription.status}</div>
@@ -52,7 +80,11 @@ export default function SubscriptionSection({
             ))}
           </select>
         </label>
-        <Button type="button" onClick={handleCheckout} disabled={checkoutLoading}>
+        <Button
+          type="button"
+          onClick={handleCheckout}
+          disabled={checkoutLoading || !subscriptionVerified || awaitingFulfillment}
+        >
           {checkoutLoading ? 'در حال پردازش...' : 'پرداخت و فعال‌سازی'}
         </Button>
       </Card>

@@ -12,6 +12,8 @@ vi.mock('next/navigation', () => ({
 function activeSubscriptionPayload() {
   return {
     user: { id: 'u-1', email: 'user@example.com', createdAt: Date.now() - 1000 },
+    subscriptionState: 'verified',
+    awaitingFulfillment: false,
     subscription: {
       id: 'sub-1',
       planId: 'basic-monthly',
@@ -127,4 +129,53 @@ describe('AccountPage retry/state contract', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('دریافت تاریخچه با خطا مواجه شد.');
   });
+});
+
+it('offers a pricing continuation after the account session is confirmed', async () => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === '/api/auth/me?include=subscription'
+      ? { ok: true, json: async () => activeSubscriptionPayload() }
+      : { ok: true, json: async () => ({ payments: [], entries: [] }) },
+  );
+  vi.stubGlobal('fetch', fetchMock);
+
+  try {
+    render(<AccountPage fromPricing />);
+    expect(await screen.findByRole('link', { name: 'ادامهٔ انتخاب پلن' })).toHaveAttribute(
+      'href',
+      '/pricing',
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/subscription/checkout');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  ['verified', true, /پرداخت قبلی نیاز به بررسی دارد/],
+  ['unavailable', false, /وضعیت اشتراک قابل تأیید نیست/],
+])('blocks pricing continuation and checkout in %s state (%s)', async (state, awaiting, notice) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+    String(input).includes('/api/auth/me')
+      ? {
+          ok: true,
+          json: async () => ({
+            ...activeSubscriptionPayload(),
+            subscription: null,
+            subscriptionState: state,
+            awaitingFulfillment: awaiting,
+          }),
+        }
+      : { ok: true, json: async () => ({ payments: [], entries: [] }) },
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<AccountPage fromPricing />);
+    expect(await screen.findByText(notice)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'ادامهٔ انتخاب پلن' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'پرداخت و فعال‌سازی' })).toBeDisabled();
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/subscription/checkout');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

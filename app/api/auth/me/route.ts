@@ -3,6 +3,8 @@ import { isFeatureEnabled } from '@/lib/features/availability';
 import { disabledApiResponse } from '@/lib/server/feature-flags';
 import { logApiEvent } from '@/lib/server/request-observability';
 import { getUserFromRequest } from '@/lib/server/auth';
+import { getActiveSubscription } from '@/lib/subscriptions/subscription-manager';
+import { hasPaymentAwaitingFulfillment } from '@/lib/payments/payment-followup';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +28,47 @@ export async function GET(request: Request) {
     });
     const { passwordHash: _pw, ...safeUser } = user;
     void _pw;
-    return NextResponse.json({ ok: true, user: safeUser });
+    if (new URL(request.url).searchParams.get('include') !== 'subscription') {
+      return NextResponse.json({ ok: true, user: safeUser });
+    }
+
+    // Authentication and subscription reads are independent: a lookup error is not an inactive plan.
+    try {
+      const [current, awaitingFulfillment] = await Promise.all([
+        getActiveSubscription(user.id),
+        hasPaymentAwaitingFulfillment(user.id),
+      ]);
+      const subscription = current
+        ? {
+            id: current.id,
+            planId: current.planId,
+            status: current.status,
+            startedAt: Date.parse(current.startDate),
+            expiresAt: Date.parse(current.endDate),
+          }
+        : null;
+      if (
+        subscription &&
+        (!Number.isFinite(subscription.startedAt) || !Number.isFinite(subscription.expiresAt))
+      ) {
+        throw new Error('INVALID_SUBSCRIPTION_DATES');
+      }
+      return NextResponse.json(
+        {
+          ok: true,
+          user: safeUser,
+          subscription,
+          subscriptionState: 'verified',
+          awaitingFulfillment,
+        },
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    } catch {
+      return NextResponse.json(
+        { ok: true, user: safeUser, subscription: null, subscriptionState: 'unavailable' },
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
   } catch (error) {
     logApiEvent(request, {
       route: '/api/auth/me',

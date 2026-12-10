@@ -1,13 +1,23 @@
 /** @type {import('next').NextConfig} */
 
 import withBundleAnalyzer from '@next/bundle-analyzer';
-import { withSentryConfig } from '@sentry/nextjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isEnabled = (value) => ['1', 'true', 'yes', 'on'].includes(String(value ?? '').toLowerCase());
 const v3RedirectsEnabled = isEnabled(process.env['FEATURE_V3_REDIRECTS']);
+
+// Pull-request CI must never load Sentry build plugins or runtime transports.
+const isGitHubPullRequest =
+  process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_EVENT_NAME === 'pull_request';
+
+if (
+  isGitHubPullRequest &&
+  ['SENTRY_AUTH_TOKEN', 'SENTRY_DSN', 'NEXT_PUBLIC_SENTRY_DSN'].some((key) => process.env[key])
+) {
+  throw new Error('Sentry credentials must be absent in pull-request CI');
+}
 
 const nextConfig = {
   output: 'standalone',
@@ -16,6 +26,7 @@ const nextConfig = {
   turbopack: {
     resolveAlias: {
       '@shared/payments': './shared/packages/payments/src/index.ts',
+      ...(isGitHubPullRequest ? { '@sentry/nextjs': './scripts/ci/sentry-noop.cjs' } : {}),
     },
   },
   outputFileTracingRoot: path.resolve(__dirname, '.'),
@@ -290,6 +301,12 @@ const nextConfig = {
   // برای پشتیبانی از فایل‌های بزرگ و پردازش آفلاین
   webpack: (config, { isServer }) => {
     config.resolve = config.resolve || {};
+    if (isGitHubPullRequest) {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        '@sentry/nextjs$': path.resolve(__dirname, 'scripts/ci/sentry-noop.cjs'),
+      };
+    }
     config.resolve.fallback = {
       ...(config.resolve.fallback || {}),
       fs: false,
@@ -415,13 +432,20 @@ const withAnalyzer = withBundleAnalyzer({
   enabled: process.env.ANALYZE === 'true',
 });
 
-export default withSentryConfig(withAnalyzer(nextConfig), {
-  org: 'persiantoolbox',
-  project: 'persiantoolbox',
+const analyzedConfig = withAnalyzer(nextConfig);
 
-  authToken: process.env.SENTRY_AUTH_TOKEN,
+async function configureSentry() {
+  const { withSentryConfig } = await import('@sentry/nextjs');
+  return withSentryConfig(analyzedConfig, {
+    org: 'persiantoolbox',
+    project: 'persiantoolbox',
 
-  widenClientFileUpload: true,
-  tunnelRoute: '/monitoring',
-  silent: !process.env.CI,
-});
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+
+    widenClientFileUpload: true,
+    tunnelRoute: '/monitoring',
+    silent: !process.env.CI,
+  });
+}
+
+export default isGitHubPullRequest ? analyzedConfig : await configureSentry();
