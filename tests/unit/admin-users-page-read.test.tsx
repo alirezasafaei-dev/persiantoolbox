@@ -16,7 +16,7 @@ const empty = {
   stats: { total: 0, active: 0, banned: 0, premium: 0 },
 };
 
-describe('Admin users read-only view', () => {
+describe('Admin users view', () => {
   it('distinguishes an outage from an empty list and retries both reads', async () => {
     let outage = true;
     const fetch = vi.fn(async () =>
@@ -71,6 +71,10 @@ describe('Admin users read-only view', () => {
     vi.stubGlobal('fetch', fetch);
     render(<UsersPage />);
     expect(await screen.findByText('synthetic@example.test')).toBeInTheDocument();
+    expect(screen.queryByText('این بخش فقط برای مشاهده است.')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('علامت مسدودی فقط در پنل ثبت می‌شود و دسترسی حساب را تغییر نمی‌دهد.'),
+    ).toBeVisible();
     const role = screen.getByLabelText('تغییر نقش کاربر');
     fireEvent.change(role, { target: { value: 'editor' } });
     expect(await screen.findByRole('alert')).toHaveTextContent('تغییر کاربر تأیید نشد');
@@ -86,17 +90,17 @@ describe('Admin users read-only view', () => {
 
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
-    fireEvent.click(screen.getByRole('button', { name: 'مسدود کردن' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت علامت مسدودی' }));
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(3);
     confirm.mockReturnValue(true);
     reply = Response.json({ ok: false }, { status: 409 });
-    fireEvent.click(screen.getByRole('button', { name: 'مسدود کردن' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت علامت مسدودی' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('تغییر کاربر تأیید نشد');
-    expect(screen.getByRole('button', { name: 'مسدود کردن' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'ثبت علامت مسدودی' })).toBeEnabled();
     reply = Response.json({ ok: true });
     user.banned = true;
-    fireEvent.click(screen.getByRole('button', { name: 'مسدود کردن' }));
-    expect(await screen.findByRole('button', { name: 'رفع مسدودی' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت علامت مسدودی' }));
+    expect(await screen.findByRole('button', { name: 'حذف علامت مسدودی' })).toBeInTheDocument();
   });
 
   it('ignores a stale response after a newer filter has loaded', async () => {

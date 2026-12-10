@@ -74,11 +74,11 @@ function banLabel(banned: boolean | null): string {
   if (banned === null) {
     return 'نامشخص';
   }
-  return banned ? 'مسدود' : 'مسدود نشده';
+  return banned ? 'دارای علامت مسدودی' : 'بدون علامت مسدودی';
 }
 
 function downloadCSV(users: User[]) {
-  const header = 'ایمیل,تاریخ عضویت,نقش,وضعیت,اشتراک,تعداد استفاده';
+  const header = 'ایمیل,تاریخ عضویت,نقش,علامت مسدودی,اشتراک,تعداد استفاده';
   const rows = users.map(
     (u) =>
       `${u.email},${u.createdAt},${ROLE_LABELS[u.role] ?? u.role},${banLabel(u.banned)},${SUB_LABELS[u.subscription] ?? u.subscription},${u.usageCount}`,
@@ -261,7 +261,7 @@ export default function UsersPage() {
 
   const toggleBan = (user: User) => {
     const banned = user.banned === false;
-    const action = banned ? 'مسدود کردن' : 'رفع مسدودی';
+    const action = banned ? 'ثبت علامت مسدودی' : 'حذف علامت مسدودی';
     // eslint-disable-next-line no-alert
     if (window.confirm(`آیا از ${action} این کاربر اطمینان دارید؟`)) {
       void updateUser(user.id, { banned });
@@ -280,7 +280,11 @@ export default function UsersPage() {
         {!loading && !loadError ? (
           <p className="mt-1 text-sm text-(--text-muted)">{total} نتیجه</p>
         ) : null}
-        <p className="mt-1 text-sm text-(--text-muted)">این بخش فقط برای مشاهده است.</p>
+        {bannedAvailable === true ? (
+          <p className="mt-1 text-sm text-(--text-muted)">
+            علامت مسدودی فقط در پنل ثبت می‌شود و دسترسی حساب را تغییر نمی‌دهد.
+          </p>
+        ) : null}
         {bannedAvailable === false ? (
           <p className="mt-1 text-sm text-(--text-muted)">
             وضعیت مسدودی در منبع دادهٔ فعلی در دسترس نیست.
@@ -290,8 +294,8 @@ export default function UsersPage() {
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard title="کل کاربران" value={globalStats?.total ?? '—'} icon="👥" />
-        <StatCard title="مسدود نشده" value={globalStats?.active ?? '—'} icon="✅" />
-        <StatCard title="مسدود شده" value={globalStats?.banned ?? '—'} icon="🚫" />
+        <StatCard title="بدون علامت مسدودی" value={globalStats?.active ?? '—'} icon="✅" />
+        <StatCard title="دارای علامت مسدودی" value={globalStats?.banned ?? '—'} icon="🚫" />
         <StatCard title="اشتراک پولی فعال" value={globalStats?.premium ?? '—'} icon="⭐" />
       </div>
       {!loading && !loadError && total > 0 ? (
@@ -338,8 +342,8 @@ export default function UsersPage() {
           aria-label="فیلتر وضعیت مسدودی"
         >
           <option value="">همه وضعیت‌ها</option>
-          <option value="false">مسدود نشده</option>
-          <option value="true">مسدود</option>
+          <option value="false">بدون علامت مسدودی</option>
+          <option value="true">دارای علامت مسدودی</option>
         </select>
         <Button
           variant="secondary"
@@ -434,10 +438,10 @@ export default function UsersPage() {
                         disabled={updatingUser !== null}
                         onClick={() => toggleBan(user)}
                       >
-                        {user.banned ? 'رفع مسدودی' : 'مسدود کردن'}
+                        {user.banned ? 'حذف علامت مسدودی' : 'ثبت علامت مسدودی'}
                       </Button>
                     ) : null}
-                    {user.banned ? <Tag variant="danger">مسدود</Tag> : null}
+                    {user.banned ? <Tag variant="danger">دارای علامت مسدودی</Tag> : null}
                   </div>
                 </div>
               ))}
@@ -488,7 +492,7 @@ export default function UsersPage() {
                       {selectedUser.user.banned === null ? (
                         <Tag variant="default">وضعیت مسدودی نامشخص</Tag>
                       ) : selectedUser.user.banned ? (
-                        <Tag variant="danger">مسدود</Tag>
+                        <Tag variant="danger">دارای علامت مسدودی</Tag>
                       ) : null}
                     </div>
                   </div>
