@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { formatPrice } from '@/lib/pricing/exportCredits';
 import type { ExportProduct } from '@/lib/export-products';
@@ -19,6 +20,7 @@ export default function UpgradeModal({ product, onClose, onUpgradeSuccess }: Upg
   const { pricing } = usePricingConfig();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsPaymentFollowup, setNeedsPaymentFollowup] = useState(false);
 
   const productConfig = getExportProductConfig(product);
   const productLabel = productConfig.label;
@@ -54,7 +56,16 @@ export default function UpgradeModal({ product, onClose, onUpgradeSuccess }: Upg
       if (data.ok && redirectUrl) {
         window.location.href = redirectUrl;
       } else {
-        setError(data.error || 'خطا در ایجاد درخواست پرداخت.');
+        const needsFollowup =
+          data.code === 'PAYMENT_FOLLOWUP_REQUIRED' || data.code === 'PAYMENT_STATUS_UNAVAILABLE';
+        setNeedsPaymentFollowup(needsFollowup);
+        setError(
+          data.errors?.[0] ||
+            data.error ||
+            (needsFollowup
+              ? 'وضعیت پرداخت را در حساب پیگیری کنید.'
+              : 'خطا در ایجاد درخواست پرداخت.'),
+        );
         setLoading(false);
       }
     } catch {
@@ -94,7 +105,7 @@ export default function UpgradeModal({ product, onClose, onUpgradeSuccess }: Upg
           <button
             type="button"
             onClick={() => handleCheckout('pack-3')}
-            disabled={loading}
+            disabled={loading || needsPaymentFollowup}
             className="w-full rounded-md border-2 border-primary bg-primary px-4 py-3 text-sm font-bold text-(--text-inverted) transition-all hover:opacity-90 disabled:opacity-50"
           >
             {loading ? 'در حال اتصال...' : 'بسته ۳ خروجی'}
@@ -106,7 +117,7 @@ export default function UpgradeModal({ product, onClose, onUpgradeSuccess }: Upg
           <button
             type="button"
             onClick={() => handleCheckout('basic')}
-            disabled={loading}
+            disabled={loading || needsPaymentFollowup}
             className="w-full rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3 text-sm font-bold text-(--text-primary) transition-all hover:border-primary disabled:opacity-50"
           >
             اشتراک پایه
@@ -116,7 +127,16 @@ export default function UpgradeModal({ product, onClose, onUpgradeSuccess }: Upg
           </button>
         </div>
 
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+        {needsPaymentFollowup ? (
+          <Link href="/account" className="block text-sm text-primary underline">
+            پیگیری پرداخت در حساب کاربری
+          </Link>
+        ) : null}
 
         <button
           type="button"

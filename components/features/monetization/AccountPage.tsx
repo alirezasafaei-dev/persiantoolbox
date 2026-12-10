@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { AsyncState } from '@/components/ui';
 import { type PlanId } from '@/lib/subscriptionPlans';
 import UserBadges from '@/components/ui/UserBadges';
@@ -38,10 +39,12 @@ import {
 
 type AuthTab = 'login' | 'register';
 
-export default function AccountPage() {
+export default function AccountPage({ fromPricing = false }: { fromPricing?: boolean }) {
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
+  const [subscriptionVerified, setSubscriptionVerified] = useState(false);
+  const [awaitingFulfillment, setAwaitingFulfillment] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [accountLoadError, setAccountLoadError] = useState(false);
@@ -118,6 +121,7 @@ export default function AccountPage() {
 
   const loadAccount = useCallback(async () => {
     setLoading(true);
+    setSubscriptionVerified(false);
     setAccountLoadError(false);
     const controller = new AbortController();
     let timedOut = false;
@@ -126,27 +130,37 @@ export default function AccountPage() {
       controller.abort();
     }, 8000);
     try {
-      const response = await fetch('/api/auth/me', {
+      const response = await fetch('/api/auth/me?include=subscription', {
         cache: 'no-store',
         signal: controller.signal,
       });
       if (!response.ok) {
-        if (response.status >= 500) {
+        if (response.status !== 401) {
           setAccountLoadError(true);
           setAccountRecoveryNotice(null);
           return;
         }
         setUser(null);
         setSubscription(null);
+        setSubscriptionVerified(false);
         setHistory([]);
         setHistoryStatus('idle');
         setAccountRecoveryNotice(null);
         accountRecoveryPendingRef.current = false;
         return;
       }
-      const data = (await response.json()) as { user: UserInfo; subscription?: SubscriptionInfo };
+      const data = (await response.json()) as {
+        user: UserInfo;
+        subscription?: SubscriptionInfo | null;
+        subscriptionState?: 'verified' | 'unavailable';
+        awaitingFulfillment?: boolean;
+      };
       setUser(data.user);
       setSubscription(data.subscription ?? null);
+      setSubscriptionVerified(
+        data.subscriptionState === 'verified' && typeof data.awaitingFulfillment === 'boolean',
+      );
+      setAwaitingFulfillment(data.awaitingFulfillment === true);
       if (accountRecoveryPendingRef.current) {
         setAccountRecoveryNotice('ارتباط مجدد برقرار شد و اطلاعات حساب بازیابی شد.');
         accountRecoveryPendingRef.current = false;
@@ -355,12 +369,17 @@ export default function AccountPage() {
     }
     setUser(null);
     setSubscription(null);
+    setSubscriptionVerified(false);
+    setPaymentHistory([]);
     setHistory([]);
   };
 
   const [checkoutLoading, setCheckoutLoading] = useState(false);
 
   const handleCheckout = async () => {
+    if (!subscriptionVerified || awaitingFulfillment) {
+      return;
+    }
     setCheckoutLoading(true);
     try {
       const response = await fetch('/api/subscription/checkout', {
@@ -566,6 +585,15 @@ export default function AccountPage() {
         handleLogout={handleLogout}
       />
 
+      {fromPricing && subscriptionVerified && !awaitingFulfillment ? (
+        <Link
+          href="/pricing"
+          className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-(--text-inverted)"
+        >
+          ادامهٔ انتخاب پلن
+        </Link>
+      ) : null}
+
       <QuickAccessGrid userRole={user.role} />
 
       <StatsCards
@@ -581,6 +609,9 @@ export default function AccountPage() {
 
       <SubscriptionSection
         subscription={subscription}
+        subscriptionVerified={subscriptionVerified}
+        awaitingFulfillment={awaitingFulfillment}
+        onRetrySubscription={() => void loadAccount()}
         planId={planId}
         setPlanId={setPlanId}
         handleCheckout={handleCheckout}

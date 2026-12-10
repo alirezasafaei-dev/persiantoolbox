@@ -8,6 +8,7 @@ import { logger } from '@/lib/server/logger';
 import { getPlanByIdAsync } from '@/lib/server/subscriptionPlans';
 import type { PlanId } from '@/lib/subscriptionPlans';
 import { createPaymentCheckout } from '@/lib/payments/payment-integration';
+import { hasPaymentAwaitingFulfillment } from '@/lib/payments/payment-followup';
 import { resolveSubscriptionConfirmUrl } from '@/lib/payments/payment-urls';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 
@@ -65,6 +66,32 @@ export async function POST(request: Request) {
   }
 
   const { planId } = validation.data as { planId: string };
+  try {
+    if (await hasPaymentAwaitingFulfillment(user.id)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'PAYMENT_FOLLOWUP_REQUIRED',
+          errors: [
+            'پرداخت قبلی نیاز به بررسی دارد. دوباره پرداخت نکنید و وضعیت را در حساب پیگیری کنید.',
+          ],
+        },
+        { status: 409 },
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: 'PAYMENT_STATUS_UNAVAILABLE',
+        errors: [
+          'وضعیت پرداخت قابل بررسی نیست. خرید را ادامه ندهید و وضعیت را در حساب بررسی کنید.',
+        ],
+      },
+      { status: 503 },
+    );
+  }
+
   const plan = await getPlanByIdAsync(planId as PlanId);
   if (!plan || !Number.isSafeInteger(plan.price) || plan.price <= 0) {
     return NextResponse.json({ ok: false, errors: ['طرح اشتراک نامعتبر است.'] }, { status: 400 });
