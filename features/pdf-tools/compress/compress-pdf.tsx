@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Button, Card, ProgressBar } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
-import { createPdfWorkerClient, type PdfWorkerClient } from '@/features/pdf-tools/workerClient';
+import {
+  createPdfWorkerClient,
+  PdfWorkerTaskError,
+  type PdfWorkerClient,
+} from '@/features/pdf-tools/workerClient';
 import { recordHistory } from '@/shared/history/recordHistory';
 import RecentHistoryCard from '@/components/features/history/RecentHistoryCard';
 import { formatBytesFa } from '@/shared/utils/format';
@@ -20,6 +24,7 @@ type SelectedFile = {
   id: string;
   downloadName: string;
   result?: { url: string; size: number };
+  error: string | null;
 };
 
 export default function CompressPdfPage() {
@@ -97,7 +102,7 @@ export default function CompressPdfPage() {
         suffix += 1;
       }
       usedNames.add(downloadName.toLowerCase());
-      next.push({ file, id: String(nextFileId.current++), downloadName });
+      next.push({ file, id: String(nextFileId.current++), downloadName, error: null });
       batchSize += file.size;
     });
 
@@ -130,6 +135,8 @@ export default function CompressPdfPage() {
 
     try {
       const total = files.length;
+      let succeeded = 0;
+      setFiles((prev) => prev.map((file) => ({ ...file, error: null })));
 
       for (let i = 0; i < total; i++) {
         const item = files[i];
@@ -140,10 +147,25 @@ export default function CompressPdfPage() {
         if (workerRef.current !== worker) {
           return;
         }
-        const result = await worker.request({ type: 'compress', file: buffer }, (value) => {
-          const fileProgress = (i + value) / total;
-          setProgress(Math.round(fileProgress * 100));
-        });
+        let result;
+        try {
+          result = await worker.request({ type: 'compress', file: buffer }, (value) => {
+            const fileProgress = (i + value) / total;
+            setProgress(Math.round(fileProgress * 100));
+          });
+        } catch (failure) {
+          if (workerRef.current !== worker) {
+            return;
+          }
+          if (!(failure instanceof PdfWorkerTaskError)) {
+            throw failure;
+          }
+          setFiles((prev) =>
+            prev.map((file) => (file.id === item.id ? { ...file, error: failure.message } : file)),
+          );
+          setProgress(Math.round(((i + 1) / total) * 100));
+          continue;
+        }
 
         if (workerRef.current !== worker) {
           return;
@@ -152,6 +174,7 @@ export default function CompressPdfPage() {
         const url = URL.createObjectURL(blob);
         releaseDownload(item.id);
         downloadUrls.current.set(item.id, url);
+        succeeded += 1;
         setFiles((prev) =>
           prev.map((file) =>
             file.id === item.id ? { ...file, result: { url, size: blob.size } } : file,
@@ -159,15 +182,18 @@ export default function CompressPdfPage() {
         );
       }
 
+      if (succeeded === 0) {
+        return;
+      }
       trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_COMPLETE, {
         tool_id: 'compress-pdf',
         category: 'pdf',
-        file_count: total,
+        file_count: succeeded,
       });
       void recordHistory({
         tool: 'pdf-compress',
         inputSummary: `تعداد فایل: ${total}`,
-        outputSummary: `فشرده‌سازی ${total} فایل`,
+        outputSummary: `فشرده‌سازی ${succeeded} فایل`,
       });
     } catch (e) {
       const message = e instanceof Error ? e.message : 'خطای نامشخص رخ داد.';
@@ -281,6 +307,11 @@ export default function CompressPdfPage() {
                         : ''}
                       )
                     </span>
+                    {item.error ? (
+                      <p role="alert" className="mt-1 break-words text-xs text-danger">
+                        {item.error}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-3">
                     <button

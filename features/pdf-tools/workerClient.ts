@@ -1,3 +1,5 @@
+export class PdfWorkerTaskError extends Error {}
+
 export type PdfWorkerResult = {
   buffer: ArrayBuffer;
 };
@@ -137,7 +139,7 @@ export const createPdfWorkerClient = ({
               return;
             }
             if (message.type === 'error') {
-              reject(new Error(message.message ?? WORKER_FAILED));
+              reject(new PdfWorkerTaskError(message.message ?? WORKER_FAILED));
               return;
             }
             const result = readResult(message);
