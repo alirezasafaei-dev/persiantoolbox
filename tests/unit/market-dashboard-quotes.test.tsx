@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import MarketDashboard from '@/components/features/market/MarketDashboard';
 
@@ -69,6 +69,10 @@ it('keeps the heading and local simulator usable when quote sources are unavaila
     render(<MarketDashboard />);
     expect(screen.getByRole('heading', { level: 1, name: 'داشبورد بازار' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'تلاش مجدد' })).toBeVisible();
+    const dollarConversion = screen.getByRole('region', { name: 'تبدیل قیمت دلاری به ریال' });
+    expect(
+      within(dollarConversion).getByRole('link', { name: 'مبدل ارز با نرخ مرجع یا دستی' }),
+    ).toHaveAttribute('href', '/tools/currency-converter');
     fireEvent.click(screen.getByRole('button', { name: /سرمایه‌گذاری میان‌مدت طلا/ }));
     fireEvent.click(screen.getByRole('button', { name: 'اعمال در شبیه‌ساز' }));
     expect(screen.getByLabelText('نوع سرمایه‌گذاری')).toHaveValue('gold');

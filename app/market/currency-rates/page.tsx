@@ -5,7 +5,7 @@ import Card from '@/shared/ui/Card';
 
 export const metadata = buildMetadata({
   title: 'نرخ مرجع ارز - دلار، یورو، پوند و درهم',
-  description: 'نرخ‌های مرجع به‌ازای یک دلار آمریکا و ابزار تبدیل ارز با نرخ واردشده توسط کاربر.',
+  description: 'نرخ‌های مرجع به‌ازای یک دلار آمریکا و ابزار تبدیل ارز با نرخ مرجع یا نرخ دستی.',
   path: '/market/currency-rates',
   keywords: ['نرخ ارز', 'نرخ دلار', 'نرخ یورو', 'قیمت ارز', 'نرخ ارز امروز'],
 });
@@ -69,7 +69,7 @@ export default function CurrencyRatesPage() {
           </Card>
           <Card className="p-4 text-center">
             <div className="text-2xl mb-2">🇮🇷</div>
-            <div className="font-bold text-(--text-primary)">تومان ایران</div>
+            <div className="font-bold text-(--text-primary)">ریال ایران</div>
             <div className="text-sm text-(--text-muted)">IRR</div>
           </Card>
         </div>
@@ -81,13 +81,13 @@ export default function CurrencyRatesPage() {
           <Link href="/tools/currency-converter" className="block">
             <Card className="p-4 hover:shadow-medium transition-shadow">
               <div className="font-bold text-(--text-primary)">مبدل ارز</div>
-              <div className="text-sm text-(--text-muted)">تبدیل ارز با نرخ واردشده توسط شما</div>
+              <div className="text-sm text-(--text-muted)">تبدیل مبلغ با نرخ مرجع یا نرخ دستی</div>
             </Card>
           </Link>
           <Link href="/market" className="block">
             <Card className="p-4 hover:shadow-medium transition-shadow">
               <div className="font-bold text-(--text-primary)">داشبورد بازار</div>
-              <div className="text-sm text-(--text-muted)">نمای زنده از بازار</div>
+              <div className="text-sm text-(--text-muted)">نرخ‌های مرجع و برآورد جهانی</div>
             </Card>
           </Link>
         </div>
