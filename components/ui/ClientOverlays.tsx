@@ -11,6 +11,7 @@ const ExitIntentPopup = dynamic(
   () => import('@/components/ui/SmartCTA').then((m) => m.ExitIntentPopup),
   { ssr: false },
 );
+const ConsentBanner = dynamic(() => import('@/components/ui/ConsentBanner'), { ssr: false });
 const QuickToolsFAB = dynamic(() => import('@/components/ui/QuickToolsFAB'), { ssr: false });
 
 export default function ClientOverlays() {
@@ -25,6 +26,7 @@ export default function ClientOverlays() {
           <QuickToolsFAB />
         </>
       )}
+      <ConsentBanner />
     </>
   );
 }

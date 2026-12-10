@@ -4,7 +4,10 @@ async function waitForSalaryPageReady(page: Page) {
   const modeSwitcher = page.getByTestId('salary-mode-switcher');
   await expect(modeSwitcher).toBeVisible();
   await expect(modeSwitcher).toHaveAttribute('data-client-ready', 'true');
-  await expect(page.getByRole('dialog', { name: 'cookie consent' })).toHaveCount(0);
+  const consent = page.getByRole('dialog', { name: 'cookie consent' });
+  await expect(consent).toBeVisible();
+  await consent.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+  await expect(consent).toBeHidden();
 }
 
 async function recalculateSalary(page: Page) {

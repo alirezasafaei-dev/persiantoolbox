@@ -134,13 +134,8 @@ it.each([
   try {
     render(<MarketDashboard />);
     expect(screen.getByText(label)).toBeVisible();
-    expect(screen.getByText('طلای ۱۸ عیار و سکه در بازار ایران: در دسترس نیست')).toBeVisible();
     expect(screen.getByText('نرخ بازار آزاد ارز در ایران: در دسترس نیست')).toBeVisible();
-    expect(
-      screen.getByRole('heading', { name: 'برآورد جهانی طلای خالص بر مبنای تتر گلد' }),
-    ).toBeVisible();
     expect(screen.getByText('۴٬۰۵۱٬۰۰۰ ریال')).toBeVisible();
-    expect(screen.getByText('۴۰۵٬۱۰۰ تومان')).toBeVisible();
     expect(screen.getByText(/زمان دریافت داده/)).toBeVisible();
   } finally {
     scenario.freshness = 'cached';

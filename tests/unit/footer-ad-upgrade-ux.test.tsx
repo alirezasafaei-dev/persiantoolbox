@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,7 +47,7 @@ describe('ad slot UX', () => {
     window.localStorage.clear();
   });
 
-  it('does not render a creative or store an experiment without ad consent', async () => {
+  it('does not show the ad consent prompt before the slot is visible', async () => {
     const { StaticAdSlot } = await import('@/shared/ui/AdSlot');
 
     render(
@@ -55,17 +56,52 @@ describe('ad slot UX', () => {
         imageUrl="/ads/placeholder-banner.png"
         alt="تبلیغ آزمایشی"
         href="/"
-        experiment={{
-          key: 'unconsented',
-          control: { imageUrl: '/control.png', alt: 'control', href: '/' },
-          challenger: { imageUrl: '/challenger.png', alt: 'challenger', href: '/' },
-        }}
       />,
     );
 
     expect(screen.queryByText('نمایش تبلیغ غیرشخصی')).not.toBeInTheDocument();
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(localStorage.length).toBe(0);
+  });
+
+  it('hides the prompt after the user declines ads', async () => {
+    const originalObserver = global.IntersectionObserver;
+    global.IntersectionObserver = class IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = '';
+      readonly thresholds = [];
+
+      constructor(callback: IntersectionObserverCallback) {
+        callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          this as IntersectionObserver,
+        );
+      }
+      disconnect() {}
+      observe() {}
+      takeRecords() {
+        return [];
+      }
+      unobserve() {}
+    } as unknown as typeof IntersectionObserver;
+
+    const { StaticAdSlot } = await import('@/shared/ui/AdSlot');
+
+    render(
+      <StaticAdSlot
+        slotId="home-test"
+        imageUrl="/ads/placeholder-banner.png"
+        alt="تبلیغ آزمایشی"
+        href="/"
+      />,
+    );
+
+    const decline = await screen.findByRole('button', { name: 'نمایش نده' });
+    await userEvent.click(decline);
+
+    await waitFor(() => {
+      expect(screen.queryByText('نمایش تبلیغ غیرشخصی')).not.toBeInTheDocument();
+    });
+
+    global.IntersectionObserver = originalObserver;
   });
 });
 

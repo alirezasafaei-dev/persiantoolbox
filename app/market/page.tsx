@@ -5,8 +5,7 @@ import SiteShell from '@/components/ui/SiteShell';
 
 export const metadata = buildMetadata({
   title: 'داشبورد بازار - جعبه ابزار فارسی',
-  description:
-    'نرخ مرجع ارز، برآورد جهانی طلای خالص و دادهٔ ارزهای دیجیتال، همراه با ابزارهای شبیه‌سازی.',
+  description: 'نرخ مرجع ارز و ابزارهای شبیه‌سازی و تبدیل ارز.',
   path: '/market',
   keywords: ['نرخ ارز', 'قیمت طلا', 'بازار مالی', 'ارز دیجیتال', 'نرخ دلار'],
 });
@@ -23,7 +22,7 @@ export default function MarketPage() {
             '@context': 'https://schema.org',
             '@type': 'ItemList',
             name: 'داشبورد نرخ‌های مرجع و ابزارهای بازار',
-            description: 'نرخ مرجع ارز و وضعیت دسترسی به قیمت طلای بازار ایران',
+            description: 'نرخ مرجع ارز و ابزارهای تبدیل ارز',
             itemListElement: [
               {
                 '@type': 'ListItem',

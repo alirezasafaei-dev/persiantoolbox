@@ -8,7 +8,10 @@ for (const width of [1440, 390]) {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await page.goto('/tools/tax-calculator');
-    await expect(page.getByRole('dialog', { name: 'cookie consent' })).toHaveCount(0);
+    const consent = page.getByRole('dialog', { name: 'cookie consent' });
+    await expect(consent).toBeVisible();
+    await consent.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    await expect(consent).toBeHidden();
     const card = page.getByTestId('cumulative-tax-balance');
     const result = card.getByRole('region', { name: 'نتیجهٔ مالیات تجمعی' });
     await expect(result).toContainText('جمع مالیات تا این فهرست: ۰ تومان');

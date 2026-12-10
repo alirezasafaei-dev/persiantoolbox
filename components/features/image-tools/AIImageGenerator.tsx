@@ -40,21 +40,36 @@ export default function AIImageGenerator() {
   const [prompt, setPrompt] = useState(''),
     [consent, setConsent] = useState(false),
     [job, setJob] = useState<ImageJob | null>(null);
-  const [notice, setNotice] = useState('آمادهٔ دریافت درخواست'),
-    [busy, setBusy] = useState(false),
+  const [notice, setNotice] = useState('در حال بررسی درخواست‌های قبلی…'),
+    [busy, setBusy] = useState(true),
     [image, setImage] = useState('');
   const [now, setNow] = useState(Date.now());
   const [imageFilename, setImageFilename] = useState('persiantoolbox-image.jpg');
-  const objectUrl = useRef('');
-  const sessionReady = useRef(false);
-  useEffect(
-    () => () => {
+  const objectUrl = useRef(''),
+    alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    void request(endpoint)
+      .then((data) => {
+        if (alive.current) {
+          setJob(data.job);
+          setBusy(false);
+          setNotice('آمادهٔ دریافت درخواست');
+        }
+      })
+      .catch((error) => {
+        if (alive.current) {
+          setBusy(false);
+          setNotice(messages[error.code] ?? messages['unavailable'] ?? 'ارتباط برقرار نشد.');
+        }
+      });
+    return () => {
+      alive.current = false;
       if (objectUrl.current) {
         URL.revokeObjectURL(objectUrl.current);
       }
-    },
-    [],
-  );
+    };
+  }, []);
   useEffect(() => {
     if (!job || !['queued', 'running'].includes(job.status)) {
       return;
@@ -122,9 +137,7 @@ export default function AIImageGenerator() {
       })
       .catch((error) => {
         if (!stopped) {
-          setNotice(
-            messages[error.code] ?? 'دریافت تصویر ممکن نشد؛ وضعیت درخواست قبلی را بررسی کنید.',
-          );
+          setNotice(messages[error.code] ?? 'دریافت تصویر ممکن نشد؛ صفحه را دوباره بارگذاری کنید.');
         }
       });
     return () => {
@@ -132,44 +145,11 @@ export default function AIImageGenerator() {
     };
   }, [job]);
   const running = job !== null && ['queued', 'running'].includes(job.status);
-  const recover = async () => {
-    if (navigator.onLine === false) {
-      setNotice('بررسی درخواست به اینترنت نیاز دارد.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const data = await request(endpoint);
-      sessionReady.current = true;
-      setJob(data.job);
-      setNotice(data.job ? 'درخواست قبلی بازیابی شد.' : 'درخواست قبلی پیدا نشد.');
-    } catch {
-      setNotice('بررسی درخواست ممکن نشد. دوباره تلاش کنید.');
-    } finally {
-      setBusy(false);
-    }
-  };
   const submit = async () => {
-    if (!consent || busy || running) {
-      return;
-    }
-    if (navigator.onLine === false) {
-      setNotice('ساخت تصویر نیازمند اینترنت است. توضیح شما حفظ شد.');
-      return;
-    }
     setBusy(true);
     setImage('');
     setNotice('در حال ثبت درخواست…');
     try {
-      if (!sessionReady.current) {
-        const existing = await request(endpoint);
-        sessionReady.current = true;
-        if (existing.job && ['queued', 'running'].includes(existing.job.status)) {
-          setJob(existing.job);
-          setNotice('درخواست در حال انجام بازیابی شد.');
-          return;
-        }
-      }
       const data = await request(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -278,18 +258,10 @@ export default function AIImageGenerator() {
           {status}
         </p>
         <p className="text-sm">
-          تولید ممکن است چند دقیقه طول بکشد. تصویر را تا ۳۰ دقیقه دانلود کنید. برای بازیابی، گزینهٔ
-          بررسی درخواست قبلی را بزنید.
+          تولید ممکن است چند دقیقه طول بکشد. تصویر را تا ۳۰ دقیقه دانلود کنید؛ درخواست پس از
+          بارگذاری دوبارهٔ صفحه بازیابی می‌شود.
         </p>
-        <p className="text-sm">ساخت تصویر و بازیابی درخواست نیازمند اینترنت است.</p>
-        <button
-          type="button"
-          onClick={() => void recover()}
-          disabled={busy || running}
-          className="text-sm text-primary underline"
-        >
-          بررسی درخواست قبلی
-        </button>
+        {!running && notice !== 'آمادهٔ دریافت درخواست' && <p className="text-sm">{notice}</p>}
       </form>
       {image ? (
         <section className="space-y-4 rounded-2xl border p-6">

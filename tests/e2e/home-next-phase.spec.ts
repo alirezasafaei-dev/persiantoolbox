@@ -287,7 +287,7 @@ test('homepage hrefs and horizontal bounds match in both themes at DPR 2', async
   await context.close();
 });
 
-test('install invitation works without analytics consent and preserves cleanup', async ({
+test('install invitation waits for either consent decision and preserves cleanup', async ({
   browser,
 }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -307,18 +307,24 @@ test('install invitation works without analytics consent and preserves cleanup',
     });
 
   await page.goto('/');
-  await expect(page.getByRole('dialog', { name: 'cookie consent' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'cookie consent' })).toBeVisible();
   await expect.poll(dispatchInstallPrompt).toBe(true);
   await page.clock.fastForward(46_000);
+  await expect(page.getByText('نصب اپلیکیشن')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'رد همه کوکی‌ها' }).click();
   await expect(page.getByText('نصب اپلیکیشن')).toBeVisible();
   await page.getByRole('button', { name: 'نه متشکرم' }).click();
   await expect(page.getByText('نصب اپلیکیشن')).toHaveCount(0);
 
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
-  await expect(page.getByRole('dialog', { name: 'cookie consent' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'cookie consent' })).toBeVisible();
   await expect.poll(dispatchInstallPrompt).toBe(true);
   await page.clock.fastForward(46_000);
+  await expect(page.getByText('نصب اپلیکیشن')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'پذیرش همه کوکی‌ها' }).click();
   await expect(page.getByText('نصب اپلیکیشن')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   await expect(page.getByText('نصب اپلیکیشن')).toHaveCount(0);

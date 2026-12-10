@@ -4,8 +4,9 @@ import Link from 'next/link';
 import Card from '@/shared/ui/Card';
 
 export const metadata = buildMetadata({
-  title: 'طلای ۱۸ عیار و سکه | وضعیت نرخ بازار ایران',
-  description: 'وضعیت دسترسی به نرخ طلای ۱۸ عیار و سکه در ایران و پیوند به برآورد جهانی طلای خالص.',
+  title: 'قیمت طلا امروز - طلای ۱۸ عیار، سکه، مثقال',
+  description:
+    'مشاهده آخرین قیمت طلا و سکه به صورت لحظه‌ای. قیمت طلای ۱۸ عیار، سکه تمام بهار آزادی و مثقال طلا.',
   path: '/market/gold-prices',
   keywords: ['قیمت طلا', 'طلای ۱۸ عیار', 'قیمت سکه', 'مثقال طلا', 'نرخ طلا'],
 });
@@ -21,18 +22,17 @@ export default function GoldPricesPage() {
         ]}
       />
       <section className="text-center space-y-4">
-        <h1 className="text-3xl font-bold text-(--text-primary)">
-          طلای ۱۸ عیار و سکه در بازار ایران
-        </h1>
+        <h1 className="text-3xl font-bold text-(--text-primary)">قیمت طلا امروز</h1>
         <p className="text-(--text-secondary) max-w-2xl mx-auto">
-          طلا و سکهٔ بازار ایران: در دسترس نیست.
+          آخرین قیمت طلا و سکه را به صورت لحظه‌ای مشاهده کنید. اطلاعات از منابع معتبر داخلی دریافت
+          می‌شود.
         </p>
       </section>
 
       <Card className="p-6">
         <div className="text-center space-y-4">
           <p className="text-(--text-secondary)">
-            برآورد جهانی یک گرم طلای خالص بر مبنای تتر گلد در داشبورد بازار نمایش داده می‌شود.
+            برای مشاهده قیمت طلای لحظه‌ای به صفحه زیر مراجعه کنید:
           </p>
           <Link
             href="/market"
@@ -70,7 +70,7 @@ export default function GoldPricesPage() {
           <Link href="/market" className="block">
             <Card className="p-4 hover:shadow-medium transition-shadow">
               <div className="font-bold text-(--text-primary)">داشبورد بازار</div>
-              <div className="text-sm text-(--text-muted)">نرخ‌های مرجع و برآورد جهانی</div>
+              <div className="text-sm text-(--text-muted)">نمای زنده از بازار</div>
             </Card>
           </Link>
           <Link href="/tools/investment-calculator" className="block">

@@ -2,12 +2,7 @@
  * Self-hosted analytics for privacy-first monitoring
  * No user data is sent to external services
  */
-import {
-  ANALYTICS_CONSENT_EVENT,
-  ANALYTICS_CONSENT_KEY,
-  readAnalyticsConsent,
-  type AnalyticsConsentState,
-} from '@/shared/consent/analyticsConsent';
+import { getAdsConsent } from '@/shared/consent/adsConsent';
 
 type EventData = {
   event: string;
@@ -40,15 +35,15 @@ class AnalyticsClient {
     if (typeof window === 'undefined') {
       return false;
     }
-    return readAnalyticsConsent()?.analytics_storage === true;
+    return getAdsConsent().contextualAds;
   }
 
   trackEvent(eventName: string, metadata?: Record<string, unknown>): void {
     if (!this.enabled) {
       return;
     }
-    const consent = readAnalyticsConsent();
-    if (!consent?.analytics_storage) {
+    const consent = getAdsConsent();
+    if (!consent.contextualAds) {
       return;
     }
 
@@ -57,9 +52,9 @@ class AnalyticsClient {
       timestamp: Date.now(),
       path: typeof window !== 'undefined' ? window.location.pathname : '',
       metadata: {
-        ...(metadata ?? {}),
         consentGranted: true,
         consentVersion: consent.version,
+        ...(metadata ?? {}),
       },
     };
 
@@ -105,16 +100,6 @@ class AnalyticsClient {
         this.flushEvents();
       };
       window.addEventListener('pagehide', flush);
-      window.addEventListener(ANALYTICS_CONSENT_EVENT, (event) => {
-        if (!(event as CustomEvent<AnalyticsConsentState>).detail?.analytics_storage) {
-          this.events = [];
-        }
-      });
-      window.addEventListener('storage', (event) => {
-        if (event.key === ANALYTICS_CONSENT_KEY || event.key === null) {
-          this.events = [];
-        }
-      });
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
           flush();

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ServiceWorkerRegistration from '@/components/ui/ServiceWorkerRegistration';
 import { POPUP_TIMING } from '@/lib/client/popupEngagement';
@@ -65,20 +65,13 @@ describe('ServiceWorkerRegistration consent coordination', () => {
     }
   });
 
-  it('offers installation after the delay without assuming consent', async () => {
+  it('keeps install hidden while consent is unknown after the delay', async () => {
     render(<ServiceWorkerRegistration />);
-    const installEvent = dispatchInstallPrompt();
-    expect(screen.queryByText('نصب اپلیکیشن')).not.toBeInTheDocument();
+    dispatchInstallPrompt();
 
     await passInstallDelay();
 
-    expect(screen.getByText('نصب اپلیکیشن')).toBeVisible();
-    expect(installEvent.prompt).not.toHaveBeenCalled();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /^نصب$/ }));
-    });
-    expect(installEvent.prompt).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem('pt-consent')).toBeNull();
+    expect(screen.queryByText('نصب اپلیکیشن')).not.toBeInTheDocument();
   });
 
   it('keeps a single root worker even when push is supported', () => {
@@ -100,11 +93,11 @@ describe('ServiceWorkerRegistration consent coordination', () => {
   it.each([
     ['accepted', acceptedConsent],
     ['rejected', rejectedConsent],
-  ] as const)('keeps installation available when analytics consent is %s', async (_, consent) => {
+  ] as const)('shows install after consent is %s and the delay has passed', async (_, consent) => {
     render(<ServiceWorkerRegistration />);
     dispatchInstallPrompt();
     await passInstallDelay();
-    expect(screen.getByText('نصب اپلیکیشن')).toBeVisible();
+    expect(screen.queryByText('نصب اپلیکیشن')).not.toBeInTheDocument();
 
     act(() => writeAnalyticsConsent(consent));
 
@@ -135,40 +128,31 @@ describe('ServiceWorkerRegistration consent coordination', () => {
     expect(window.localStorage.getItem('pwa-install-dismissed')).toBe('1');
   });
 
-  it('waits for the browser install event and delay when storage reads fail', async () => {
+  it('does not crash or show install when storage reads fail', async () => {
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('storage unavailable');
     });
-    try {
-      render(<ServiceWorkerRegistration />);
-      await passInstallDelay();
-      expect(screen.queryByText('نصب اپلیکیشن')).not.toBeInTheDocument();
+    render(<ServiceWorkerRegistration />);
+    dispatchInstallPrompt();
 
-      const installEvent = dispatchInstallPrompt();
-      expect(screen.getByText('نصب اپلیکیشن')).toBeVisible();
-      expect(installEvent.prompt).not.toHaveBeenCalled();
-    } finally {
-      getItem.mockRestore();
-    }
+    await passInstallDelay();
+
+    expect(screen.queryByText('نصب اپلیکیشن')).not.toBeInTheDocument();
+    getItem.mockRestore();
   });
 
-  it('cleans up browser install listeners and uses no analytics consent listener', () => {
+  it('removes the consent event listener on unmount', () => {
     const addEventListener = vi.spyOn(window, 'addEventListener');
     const removeEventListener = vi.spyOn(window, 'removeEventListener');
     const { unmount } = render(<ServiceWorkerRegistration />);
-    try {
-      expect(addEventListener.mock.calls.map(([eventName]) => eventName)).not.toContain(
-        ANALYTICS_CONSENT_EVENT,
-      );
-      unmount();
-      for (const name of ['beforeinstallprompt', 'appinstalled']) {
-        const listener = addEventListener.mock.calls.find(([eventName]) => eventName === name)?.[1];
-        expect(listener).toBeDefined();
-        expect(removeEventListener).toHaveBeenCalledWith(name, listener);
-      }
-    } finally {
-      addEventListener.mockRestore();
-      removeEventListener.mockRestore();
-    }
+    const consentListener = addEventListener.mock.calls.find(
+      ([eventName]) => String(eventName) === ANALYTICS_CONSENT_EVENT,
+    )?.[1];
+
+    expect(consentListener).toBeDefined();
+    unmount();
+    expect(removeEventListener).toHaveBeenCalledWith(ANALYTICS_CONSENT_EVENT, consentListener);
+    addEventListener.mockRestore();
+    removeEventListener.mockRestore();
   });
 });

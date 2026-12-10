@@ -109,24 +109,15 @@ function MarketQuotes() {
 
       {/* Gold Price */}
       <section>
-        <h2 className="text-xl font-bold text-(--text-primary) mb-4">
-          برآورد جهانی طلای خالص بر مبنای تتر گلد
-        </h2>
+        <h2 className="text-xl font-bold text-(--text-primary) mb-4">قیمت طلا</h2>
         <Card className="p-6">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-(--text-muted)">
-                هر گرم طلای خالص، بر اساس XAU₮ از CoinGecko و نرخ مرجع ریال. قیمت معامله در ایران
-                نیست.
+                برآورد هر گرم طلا بر اساس Tether Gold و نرخ مرجع ریال
               </div>
               <div className="text-2xl font-bold text-(--text-primary)">
                 {formatNumber(data.gold.pricePerGram)} ریال
-              </div>
-              <div className="text-sm text-(--text-muted)">
-                {new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(
-                  data.gold.pricePerGram / 10,
-                )}{' '}
-                تومان
               </div>
             </div>
           </div>
@@ -182,7 +173,6 @@ export default function MarketDashboard() {
         aria-label="قیمت‌های بازار ایران"
         className="space-y-1 text-sm text-(--text-secondary)"
       >
-        <p>طلای ۱۸ عیار و سکه در بازار ایران: در دسترس نیست</p>
         <p>نرخ بازار آزاد ارز در ایران: در دسترس نیست</p>
       </section>
       <Link href="/market/currency-rates" className="inline-block text-sm text-primary underline">

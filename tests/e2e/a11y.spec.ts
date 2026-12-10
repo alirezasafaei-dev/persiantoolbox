@@ -31,10 +31,10 @@ async function waitForDevOverlayToSettle(page: Page) {
 }
 
 async function waitForSalaryPageReady(page: Page) {
-  await expect(page.getByTestId('salary-mode-switcher')).toHaveAttribute(
-    'data-client-ready',
-    'true',
-  );
+  const salaryStatus = page.getByTestId('salary-laws-status');
+  await expect(salaryStatus).toBeVisible();
+  await expect(salaryStatus).not.toHaveAttribute('data-status', 'loading', { timeout: 10000 });
+  await expect(page.getByTestId('salary-mode-switcher')).toHaveAttribute('aria-busy', 'false');
 }
 
 async function analyzeA11yWithRetry(page: Page, route: string, attempts = 3) {
