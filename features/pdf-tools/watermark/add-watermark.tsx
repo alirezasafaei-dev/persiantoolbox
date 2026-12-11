@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, ProgressBar } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
+import { usePdfPickerReady } from '@/features/pdf-tools/usePdfPickerReady';
 import { getPdfEditFileSizeError } from '@/features/pdf-tools/utils/editFileSize';
 import { createPdfWorkerClient, type PdfWorkerClient } from '@/features/pdf-tools/workerClient';
 import { recordHistory } from '@/shared/history/recordHistory';
@@ -73,6 +74,7 @@ async function renderWatermark(text: string, fontSize: number) {
 }
 
 export default function AddWatermarkPage() {
+  const pickerReady = usePdfPickerReady();
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState('محرمانه');
   const [fontSize, setFontSize] = useState(48);
@@ -208,6 +210,7 @@ export default function AddWatermarkPage() {
             </label>
             <div
               className="pdf-file-dropzone relative rounded-md border-2 border-dashed border-(--border-medium) bg-(--surface-2) p-8 text-center transition-colors hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)]"
+              inert={!pickerReady}
               onDragOver={(e) => {
                 e.preventDefault();
                 e.currentTarget.classList.add(
@@ -235,7 +238,7 @@ export default function AddWatermarkPage() {
                 type="file"
                 aria-label="انتخاب فایل PDF"
                 accept="application/pdf"
-                disabled={busy}
+                disabled={!pickerReady || busy}
                 onChange={(e) => onSelectFile(e.target.files)}
                 className="absolute inset-0 cursor-pointer opacity-0"
               />

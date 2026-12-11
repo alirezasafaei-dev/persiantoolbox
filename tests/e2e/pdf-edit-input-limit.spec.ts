@@ -29,9 +29,27 @@ for (const route of [
     source.addPage();
     source.addPage();
     const bytes = Buffer.from(await source.save());
-    await page.goto(`/pdf-tools/${route}`, { waitUntil: 'domcontentloaded' });
     const main = page.getByRole('main');
     const input = main.locator('input[type="file"]');
+    const url = `/pdf-tools/${route}`;
+    if (route === 'edit/rotate-pages' || route === 'watermark/add-watermark') {
+      let releaseScripts: () => void = () => {};
+      const scriptsReady = new Promise<void>((resolve) => {
+        releaseScripts = resolve;
+      });
+      await page.route('**/_next/static/chunks/*.js', async (request) => {
+        await scriptsReady;
+        await request.continue();
+      });
+      try {
+        await page.goto(url, { waitUntil: 'commit' });
+        await expect(input).toBeDisabled();
+      } finally {
+        releaseScripts();
+      }
+    } else {
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+    }
     const alert = main.getByRole('alert').filter({ hasText: /خالی است|۵۰/ });
     const select = (name: string, buffer = bytes) =>
       input.setInputFiles({ name, mimeType: 'application/pdf', buffer });

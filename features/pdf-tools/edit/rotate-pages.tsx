@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, ProgressBar } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
+import { usePdfPickerReady } from '@/features/pdf-tools/usePdfPickerReady';
 import { createPdfWorkerClient, type PdfWorkerClient } from '@/features/pdf-tools/workerClient';
 import { parsePageRanges } from '@/features/pdf-tools/utils/pageRanges';
 import { getPdfEditFileSizeError } from '@/features/pdf-tools/utils/editFileSize';
@@ -13,6 +14,7 @@ const rotations = [90, 180, 270] as const;
 type RotationValue = (typeof rotations)[number];
 
 export default function RotatePagesPage() {
+  const pickerReady = usePdfPickerReady();
   const [file, setFile] = useState<File | null>(null);
   const [pagesInput, setPagesInput] = useState('1');
   const [rotation, setRotation] = useState<RotationValue>(90);
@@ -163,7 +165,7 @@ export default function RotatePagesPage() {
               type="file"
               aria-label="انتخاب فایل PDF"
               accept="application/pdf"
-              disabled={busy}
+              disabled={!pickerReady || busy}
               onChange={(event) => {
                 void onSelectFile(event.currentTarget.files);
                 event.currentTarget.value = '';
