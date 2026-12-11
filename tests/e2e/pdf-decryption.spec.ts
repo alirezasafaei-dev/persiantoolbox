@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { pdfWorkerResult, selectPdfWhenReady } from './helpers/pdf-worker';
 import { encrypt as encryptWithQpdf } from '@arshad-shah/qpdf-wasm';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
@@ -39,11 +40,8 @@ test('decryption can retry while a canceled file read is still pending', async (
     mimeType: 'application/pdf',
     buffer: Buffer.from(encrypted.bytes),
   };
-  await expect(async () => {
-    await input.setInputFiles([]);
-    await input.setInputFiles(fixture);
-    await expect(page.getByText(fixture.name, { exact: false })).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 10_000 });
+  await selectPdfWhenReady(input, fixture);
+  await expect(page.getByText(fixture.name, { exact: false })).toBeVisible();
   const submit = page.getByRole('button', { name: 'حذف رمز', exact: true });
   await page.locator('#decrypt-pdf-password').fill(password);
   await submit.click();
@@ -84,15 +82,14 @@ test('decryption refuses a protected PDF with a digital signature marker', async
     mimeType: 'application/pdf',
     buffer: Buffer.from(encrypted.bytes),
   };
-  await expect(async () => {
-    await input.setInputFiles([]);
-    await input.setInputFiles(fixture);
-    await expect(page.getByText(fixture.name, { exact: false })).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 10_000 });
+  await selectPdfWhenReady(input, fixture);
+  await expect(page.getByText(fixture.name, { exact: false })).toBeVisible();
   await page.locator('#decrypt-pdf-password').fill(password);
   const submit = page.getByRole('button', { name: 'حذف رمز', exact: true });
   await submit.click();
-  await expect(page.getByRole('alert').filter({ hasText: 'امضای دیجیتال' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'امضای دیجیتال' })).toBeVisible(
+    pdfWorkerResult,
+  );
   await expect(submit).toBeEnabled();
   await expect(page.locator('a[download]')).toHaveCount(0);
 });
@@ -140,13 +137,8 @@ for (const algorithm of ['RC4', 'AES-256'] as const) {
       }
     });
     const fileInput = page.getByLabel('انتخاب فایل PDF');
-    await expect(async () => {
-      await fileInput.setInputFiles([]);
-      await fileInput.setInputFiles(fixture);
-      await expect(page.getByText(fixture.name, { exact: false })).toBeVisible({
-        timeout: 1_000,
-      });
-    }).toPass({ timeout: 10_000 });
+    await selectPdfWhenReady(fileInput, fixture);
+    await expect(page.getByText(fixture.name, { exact: false })).toBeVisible();
     const passwordInput = page.locator('#decrypt-pdf-password');
     const submit = page.getByRole('button', { name: 'حذف رمز', exact: true });
     await passwordInput.fill('wrong-synthetic-password');

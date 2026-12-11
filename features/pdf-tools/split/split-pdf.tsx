@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { Button, Card } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
+import { usePdfPickerReady } from '@/features/pdf-tools/usePdfPickerReady';
 import { createPdfWorkerClient, type PdfWorkerClient } from '@/features/pdf-tools/workerClient';
 import { loadJsZip } from '@/features/pdf-tools/lazy-deps';
 import { toEnglishDigits } from '@/shared/utils/numbers';
@@ -12,6 +13,7 @@ import RecentHistoryCard from '@/components/features/history/RecentHistoryCard';
 import { trackSplitPdfOutcome } from '@/lib/analytics/trackSplitPdfOutcome';
 
 export default function SplitPdfPage() {
+  const pickerReady = usePdfPickerReady();
   const [file, setFile] = useState<File | null>(null);
   const [pagesInput, setPagesInput] = useState('1');
   const [error, setError] = useState<string | null>(null);
@@ -196,6 +198,7 @@ export default function SplitPdfPage() {
             </label>
             <div
               className="pdf-file-dropzone relative rounded-md border-2 border-dashed border-(--border-medium) bg-(--surface-2) p-8 text-center transition-colors hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)]"
+              inert={!pickerReady}
               onDragOver={(e) => {
                 e.preventDefault();
                 e.currentTarget.classList.add(
@@ -223,7 +226,7 @@ export default function SplitPdfPage() {
                 type="file"
                 aria-label="انتخاب فایل PDF"
                 accept="application/pdf"
-                disabled={busy}
+                disabled={!pickerReady || busy}
                 onChange={(event) => {
                   void onSelectFile(event.currentTarget.files);
                   event.currentTarget.value = '';

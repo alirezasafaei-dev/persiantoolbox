@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pdfWorkerResult, selectPdfWhenReady } from './helpers/pdf-worker';
 import { PDFDocument } from 'pdf-lib';
 
 for (const route of [
@@ -35,11 +36,10 @@ for (const route of [
     const select = (name: string, buffer = bytes) =>
       input.setInputFiles({ name, mimeType: 'application/pdf', buffer });
 
-    await expect(async () => {
-      await input.setInputFiles([]);
-      await select('first.pdf');
-      await expect(main.getByText('first.pdf', { exact: false })).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 10_000 });
+    await expect(input).toBeEnabled(pdfWorkerResult);
+    await select('first.pdf');
+    // The filename is committed after the Worker counts the pages.
+    await expect(main.getByText('first.pdf', { exact: false })).toBeVisible(pdfWorkerResult);
     await select('empty.pdf', Buffer.alloc(0));
     await expect(alert).toContainText('خالی است');
     await expect(main.getByText('first.pdf', { exact: false })).toHaveCount(0);
@@ -47,7 +47,36 @@ for (const route of [
     await expect(alert).toContainText('۵۰');
     await expect(main.getByText('over-limit.pdf', { exact: false })).toHaveCount(0);
     await select('at-limit.pdf');
-    await expect(main.getByText('at-limit.pdf', { exact: false })).toBeVisible();
+    await expect(main.getByText('at-limit.pdf', { exact: false })).toBeVisible(pdfWorkerResult);
     await expect(alert).toHaveCount(0);
   });
 }
+
+test('PDF picker becomes usable only after hydration', async ({ page }) => {
+  let releaseScripts: () => void = () => {};
+  const scriptsReady = new Promise<void>((resolve) => {
+    releaseScripts = resolve;
+  });
+  await page.route('**/_next/static/chunks/*.js', async (route) => {
+    await scriptsReady;
+    await route.continue();
+  });
+  const input = page.locator('main input[type="file"]');
+  try {
+    await page.goto('/pdf-tools/edit/delete-pages', { waitUntil: 'commit' });
+    await expect(input).toBeDisabled();
+  } finally {
+    releaseScripts();
+  }
+
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  pdf.addPage();
+  const name = 'ready-picker.pdf';
+  await selectPdfWhenReady(input, {
+    name,
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await pdf.save()),
+  });
+  await expect(page.getByText(name, { exact: false })).toBeVisible(pdfWorkerResult);
+});

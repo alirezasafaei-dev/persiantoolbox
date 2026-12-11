@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { pdfWorkerResult, selectPdfWhenReady } from './helpers/pdf-worker';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 
@@ -76,12 +77,12 @@ test('split can cancel a pending file read and retry with a different part size'
   await consent.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
   await expect(consent).toBeHidden();
   const main = page.getByRole('main');
-  await main.getByLabel('انتخاب فایل PDF').setInputFiles({
+  await selectPdfWhenReady(main.getByLabel('انتخاب فایل PDF'), {
     name: 'split-retry.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.from(await source.save()),
   });
-  await expect(main.getByText('split-retry.pdf', { exact: false })).toBeVisible();
+  await expect(main.getByText('split-retry.pdf', { exact: false })).toBeVisible(pdfWorkerResult);
   const process = main.getByRole('button', { name: 'تقسیم صفحات', exact: true });
   await process.click();
   await expect(page.locator('html')).toHaveAttribute('data-split-read-pending', 'true');
@@ -146,10 +147,10 @@ test('split skips counting a replaced file whose read completes late', async ({ 
   const main = page.getByRole('main');
   const picker = main.locator('input[type=file]');
   const root = page.locator('html');
-  await picker.setInputFiles({ name: 'old-split.pdf', mimeType: 'application/pdf', buffer });
+  await selectPdfWhenReady(picker, { name: 'old-split.pdf', mimeType: 'application/pdf', buffer });
   await expect(root).toHaveAttribute('data-old-split-pending', 'true');
   await picker.setInputFiles({ name: 'new-split.pdf', mimeType: 'application/pdf', buffer });
-  await expect(main.getByText('new-split.pdf', { exact: false })).toBeVisible();
+  await expect(main.getByText('new-split.pdf', { exact: false })).toBeVisible(pdfWorkerResult);
   await page.evaluate(() => window.dispatchEvent(new Event('release-old-split')));
   await expect(root).toHaveAttribute('data-old-split-read', 'true');
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
@@ -177,17 +178,17 @@ for (const fixture of cases) {
     await expect(consent).toBeHidden();
     const main = page.getByRole('main');
     const input = main.getByLabel('انتخاب فایل PDF');
-    await input.setInputFiles({
+    await selectPdfWhenReady(input, {
       name: 'stale-output.pdf',
       mimeType: 'application/pdf',
       buffer: Buffer.from(await pdf.save()),
     });
-    await expect(main.getByText('stale-output.pdf', { exact: false })).toBeVisible();
+    await expect(main.getByText('stale-output.pdf', { exact: false })).toBeVisible(pdfWorkerResult);
     const settings = main.locator(`#${fixture.input}`);
     const process = main.getByRole('button', { name: fixture.action, exact: true });
     const link = main.locator(`a[download="${fixture.filename}"]`);
     const readResultUrl = async () => {
-      await expect(link).toHaveAttribute('href', /^blob:/);
+      await expect(link).toHaveAttribute('href', /^blob:/, pdfWorkerResult);
       return (await link.getAttribute('href')) ?? '';
     };
     const wasRevoked = (url: string) =>

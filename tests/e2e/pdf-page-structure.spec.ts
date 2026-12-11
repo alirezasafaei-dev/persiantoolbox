@@ -2,6 +2,7 @@ import { getDocument, OPS, Util } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { pdfWorkerResult, selectPdfWhenReady } from './helpers/pdf-worker';
 import {
   degrees,
   PDFArray,
@@ -136,7 +137,7 @@ test('an earlier file read cannot overwrite the latest reorder selection', async
   const fast = Buffer.from(await second.save());
   await expect(async () => {
     await input.setInputFiles([]);
-    await input.setInputFiles({
+    await selectPdfWhenReady(input, {
       name: 'reorder-slow.pdf',
       mimeType: 'application/pdf',
       buffer: slow,
@@ -151,7 +152,7 @@ test('an earlier file read cannot overwrite the latest reorder selection', async
     mimeType: 'application/pdf',
     buffer: fast,
   });
-  await expect(page.getByText('reorder-fast.pdf', { exact: false })).toBeVisible();
+  await expect(page.getByText('reorder-fast.pdf', { exact: false })).toBeVisible(pdfWorkerResult);
   const order = page.getByLabel('ترتیب جدید صفحات');
   await order.fill('2,1');
   await page.evaluate(() => document.dispatchEvent(new Event('release-pdf-read')));
@@ -440,11 +441,8 @@ for (const mode of ['delete', 'extract'] as const) {
       mode === 'delete' ? '/pdf-tools/edit/delete-pages' : '/pdf-tools/extract/extract-pages',
     );
     const input = page.getByLabel('انتخاب فایل PDF');
-    await expect(async () => {
-      await input.setInputFiles([]);
-      await input.setInputFiles(fixture);
-      await expect(page.getByText(fixture.name, { exact: false })).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 10_000 });
+    await selectPdfWhenReady(input, fixture);
+    await expect(page.getByText(fixture.name, { exact: false })).toBeVisible(pdfWorkerResult);
     await page
       .locator(mode === 'delete' ? '#delete-pages-input' : '#extract-pages-input')
       .fill(mode === 'delete' ? '2' : '1');
@@ -755,11 +753,8 @@ for (const tool of [
       }
       await page.goto(`/pdf-tools/${tool.path}`);
       const input = page.getByLabel('انتخاب فایل PDF');
-      await expect(async () => {
-        await input.setInputFiles([]);
-        await input.setInputFiles(fixtures);
-        await expect(page.getByText(filename, { exact: false })).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 10_000 });
+      await selectPdfWhenReady(input, fixtures);
+      await expect(page.getByText(filename, { exact: false })).toBeVisible(pdfWorkerResult);
       if (tool.field && tool.value) {
         await page.locator(tool.field).fill(tool.value);
       }
@@ -774,7 +769,7 @@ for (const tool of [
         page.getByRole('main').getByRole('alert').filter({
           hasText: messages[protection],
         }),
-      ).toBeVisible();
+      ).toBeVisible(pdfWorkerResult);
       await expect(page.locator(`a[download="${tool.output}"]`)).toHaveCount(0);
     });
   }
