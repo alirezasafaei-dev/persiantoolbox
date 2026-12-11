@@ -38,7 +38,7 @@ function readPositiveNumber(value: string) {
 }
 
 export default function CurrencyConverterPage({ showTitle = true }: { showTitle?: boolean } = {}) {
-  const { data, loading, error, refresh } = useMarketData();
+  const { data, loading, error, refresh } = useMarketData('fx');
   const [amount, setAmount] = useState('1');
   const [from, setFrom] = useState('USD');
   const [to, setTo] = useState('IRR');

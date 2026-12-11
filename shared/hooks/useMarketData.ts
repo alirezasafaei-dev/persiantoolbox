@@ -35,7 +35,7 @@ interface UseMarketDataResult {
   refresh: () => Promise<void>;
 }
 
-export function useMarketData(): UseMarketDataResult {
+export function useMarketData(scope: 'full' | 'fx' = 'full'): UseMarketDataResult {
   const [data, setData] = useState<MarketData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function useMarketData(): UseMarketDataResult {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/market');
+      const response = await fetch(scope === 'fx' ? '/api/market?scope=fx' : '/api/market');
       if (!response.ok) {
         throw new Error('Failed to fetch market data');
       }
@@ -73,7 +73,7 @@ export function useMarketData(): UseMarketDataResult {
       pending.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [scope]);
 
   return { data, loading, error, refresh: fetchData };
 }

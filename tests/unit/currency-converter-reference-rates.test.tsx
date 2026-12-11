@@ -57,7 +57,7 @@ it.each([
 
   fireEvent.click(screen.getByRole('button', { name: /دریافت.*نرخ/ }));
   expect(await screen.findByText(`۱ USD = ${rial} IRR`)).toBeVisible();
-  expect(fetch).toHaveBeenCalledWith('/api/market');
+  expect(fetch).toHaveBeenCalledWith('/api/market?scope=fx');
   expect(screen.getByText(`معادل ${toman} تومان`)).toBeVisible();
 
   fireEvent.click(screen.getByRole('button', { name: 'جابجایی ارزها' }));
