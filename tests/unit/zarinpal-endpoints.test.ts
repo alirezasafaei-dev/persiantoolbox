@@ -108,3 +108,47 @@ describe.each([
     });
   });
 });
+
+describe('Zarinpal callback with an unresolved payment', () => {
+  const adapter = createPaymentGatewayAdapter(
+    { merchantId: 'test-merchant-id', callbackUrl },
+    'zarinpal',
+  );
+  const request = {
+    gatewayRef: `zarinpal_${authority}`,
+    payload: { Authority: authority, Status: 'OK', Amount: '490000' },
+  };
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    { status: 200, body: { data: { code: -12 } } },
+    { status: 429, body: { errors: { code: -12 } } },
+    { status: 200, body: { data: { code: -51 } } },
+  ])(
+    'keeps the payment pending on an inconclusive verify response ($status, $body)',
+    async ({ status, body }) => {
+      fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status }));
+      await expect(adapter.verifyCallback(request)).resolves.toMatchObject({ result: 'pending' });
+    },
+  );
+
+  it('keeps the payment pending when verification cannot reach the gateway', async () => {
+    fetchMock.mockRejectedValue(new Error('synthetic network failure'));
+    await expect(adapter.verifyCallback(request)).resolves.toMatchObject({ result: 'pending' });
+  });
+
+  it('does not verify or assign a terminal state from a non-OK return parameter', async () => {
+    const result = await adapter.verifyCallback({
+      ...request,
+      payload: { ...request.payload, Status: 'NOK' },
+    });
+    expect(result.result).toBe('pending');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

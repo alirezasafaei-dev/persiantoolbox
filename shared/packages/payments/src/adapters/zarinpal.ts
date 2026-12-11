@@ -115,37 +115,30 @@ export function createZarinpalAdapter(config: PaymentConfig): PaymentGatewayAdap
     async verifyCallback(request: CallbackRequest): Promise<CallbackResult> {
       const authority = request.payload['Authority'];
       const status = request.payload['Status'];
-      if (!authority) {
-        return { result: 'failed', raw: { error: 'Missing Authority in callback' } };
-      }
-      if (status !== 'OK') {
-        return { result: 'failed', raw: { error: `Payment status: ${status ?? 'missing'}` } };
+      if (!authority || status !== 'OK') {
+        return { result: 'pending' };
       }
 
       const amount = Number(request.payload['Amount']);
       if (!Number.isSafeInteger(amount) || amount <= 0) {
-        return { result: 'failed', raw: { error: 'Invalid server-resolved amount' } };
+        return { result: 'pending', raw: { error: 'Invalid server-resolved amount' } };
       }
 
       const response = await postJson(baseUrl, '/pg/v4/payment/verify.json', {
         merchant_id: config.merchantId,
         amount,
         authority,
-      });
-      if (response.data?.code === 100 || response.data?.code === 101) {
+      }).catch(() => undefined);
+      if (response?.data?.code === 100 || response?.data?.code === 101) {
         return {
           result: 'succeeded',
           paidAt: new Date().toISOString(),
           raw: response.data,
         };
       }
-      return {
-        result: 'failed',
-        raw: {
-          error: response.errors?.message ?? 'Zarinpal verification failed',
-          ...(response.data ?? {}),
-        },
-      };
+      // Rejected or unavailable verification leaves the authority unresolved.
+      // Even -51 does not establish that the same authority cannot be paid later.
+      return { result: 'pending' };
     },
   };
 }

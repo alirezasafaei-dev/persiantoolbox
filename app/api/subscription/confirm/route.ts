@@ -11,6 +11,7 @@ import { resolveSiteUrl } from '@/lib/payments/payment-urls';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+const pendingMessage = 'پرداخت هنوز در انتظار تأیید است.';
 
 function validReference(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 8 && value.length <= 128;
@@ -20,7 +21,7 @@ function confirmationStatus(error: string | undefined): number {
   if (error === 'Payment not found') {
     return 404;
   }
-  if (error?.startsWith('Payment is')) {
+  if (error === 'Payment pending' || error?.startsWith('Payment is')) {
     return 409;
   }
   return 402;
@@ -109,7 +110,10 @@ export async function POST(request: Request) {
       error: result.error,
     });
     return NextResponse.json(
-      { ok: false, errors: ['تأیید پرداخت ناموفق بود.'] },
+      {
+        ok: false,
+        errors: [result.error === 'Payment pending' ? pendingMessage : 'تأیید پرداخت ناموفق بود.'],
+      },
       { status: confirmationStatus(result.error) },
     );
   }
@@ -132,7 +136,7 @@ export async function GET(request: Request) {
 
   if (status && status !== 'OK') {
     return NextResponse.redirect(
-      new URL('/payments/failure?error=پرداخت لغو شد', resolveSiteUrl()),
+      new URL(`/payments/failure?error=${encodeURIComponent(pendingMessage)}`, resolveSiteUrl()),
     );
   }
 
@@ -169,8 +173,9 @@ export async function GET(request: Request) {
       authority,
       error: result.error,
     });
+    const message = result.error === 'Payment pending' ? pendingMessage : 'تأیید پرداخت ناموفق';
     return NextResponse.redirect(
-      new URL('/payments/failure?error=تأیید پرداخت ناموفق', resolveSiteUrl()),
+      new URL(`/payments/failure?error=${encodeURIComponent(message)}`, resolveSiteUrl()),
     );
   }
 
