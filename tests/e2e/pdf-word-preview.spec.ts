@@ -155,15 +155,14 @@ test('Word preview reports the page limit and converts a smaller document on ret
     await held;
     await route.continue();
   });
+  const loadingEngine = page.getByRole('status').filter({ hasText: 'در حال بارگیری موتور تبدیل…' });
   try {
     await convert.click();
-    await expect(page.getByRole('status')).toContainText('در حال بارگیری موتور تبدیل…');
+    await expect(loadingEngine).toBeVisible();
   } finally {
     releaseAsset();
   }
-  await expect(
-    page.getByRole('status').filter({ hasText: 'در حال بارگیری موتور تبدیل…' }),
-  ).toHaveCount(0, { timeout: 65_000 });
+  await expect(loadingEngine).toHaveCount(0, { timeout: 65_000 });
   await expect(page.getByRole('alert').filter({ hasText: 'سند بیش از ۱۰۰ صفحه دارد' })).toBeVisible(
     {
       timeout: 35_000,
@@ -172,9 +171,7 @@ test('Word preview reports the page limit and converts a smaller document on ret
   await expect(download).toHaveCount(0);
   await selectDocument(2);
   await convert.click();
-  await expect(
-    page.getByRole('status').filter({ hasText: 'در حال بارگیری موتور تبدیل…' }),
-  ).toHaveCount(0, { timeout: 65_000 });
+  await expect(loadingEngine).toHaveCount(0, { timeout: 65_000 });
   await expect(download).toBeVisible({ timeout: 35_000 });
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
   const task = getDocument({
