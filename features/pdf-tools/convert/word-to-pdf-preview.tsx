@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Card } from '@/components/ui';
 
 const MAX_INPUT_BYTES = 8 * 1024 * 1024;
-const TIMEOUT_MS = 30_000;
+const STARTUP_TIMEOUT_MS = 60_000;
+const PROCESS_TIMEOUT_MS = 30_000;
 const CONVERSION_ERROR = 'تبدیل این سند انجام نشد. یک فایل DOCX دیگر را امتحان کنید.';
 const workerErrors: Record<string, string> = {
   limit: 'سند یا خروجی از محدودیت تبدیل بیشتر است.',
@@ -21,7 +22,8 @@ function dispose(operation: Operation) {
 
 export default function WordToPdfPreview() {
   const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'loading' | 'processing'>('idle');
+  const busy = phase !== 'idle';
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
   const operationRef = useRef<Operation | null>(null);
@@ -63,7 +65,7 @@ export default function WordToPdfPreview() {
     if (operation) {
       dispose(operation);
     }
-    setBusy(false);
+    setPhase('idle');
   }
 
   async function convert() {
@@ -94,16 +96,28 @@ export default function WordToPdfPreview() {
     const operation = {
       worker,
       timer: setTimeout(
-        () => finish('زمان تبدیل به پایان رسید. سند کوچک‌تری را امتحان کنید.'),
-        TIMEOUT_MS,
+        () => finish('زمان بارگیری موتور تبدیل به پایان رسید. دوباره تلاش کنید.'),
+        STARTUP_TIMEOUT_MS,
       ),
     };
     operationRef.current = operation;
-    setBusy(true);
+    setPhase('loading');
 
     worker.onerror = () => finish(CONVERSION_ERROR);
     worker.onmessageerror = () => finish(CONVERSION_ERROR);
     worker.onmessage = ({ data }) => {
+      if (operationRef.current !== operation) {
+        return;
+      }
+      if (data?.type === 'ready') {
+        clearTimeout(operation.timer);
+        operation.timer = setTimeout(
+          () => finish('زمان تبدیل به پایان رسید. سند کوچک‌تری را امتحان کنید.'),
+          PROCESS_TIMEOUT_MS,
+        );
+        setPhase('processing');
+        return;
+      }
       if (!(data?.output instanceof ArrayBuffer)) {
         const message =
           data?.error === 'page-limit' && Number.isSafeInteger(data.maxPages)
@@ -183,7 +197,8 @@ export default function WordToPdfPreview() {
         ) : null}
       </div>
       <p role="status">
-        {busy ? 'در حال تبدیل…' : null}
+        {phase === 'loading' ? 'در حال بارگیری موتور تبدیل…' : null}
+        {phase === 'processing' ? 'در حال تبدیل…' : null}
         {result ? 'فایل PDF آماده است.' : null}
       </p>
       {error ? <p role="alert">{error}</p> : null}

@@ -17,6 +17,8 @@ import {
 } from 'docx';
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
+test.setTimeout(150_000);
+
 test('Word preview recovers from invalid input and cancellation and downloads a local PDF', async ({
   page,
 }) => {
@@ -89,7 +91,10 @@ test('Word preview recovers from invalid input and cancellation and downloads a 
   await page.evaluate(() => document.dispatchEvent(new Event('release-preview-read')));
 
   await page.keyboard.press('Enter');
-  await expect(download).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'در حال بارگیری موتور تبدیل…' }),
+  ).toHaveCount(0, { timeout: 65_000 });
+  await expect(download).toBeVisible({ timeout: 35_000 });
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
   expect(file.suggestedFilename()).toBe('preview.pdf');
   const task = getDocument({
@@ -142,15 +147,35 @@ test('Word preview reports the page limit and converts a smaller document on ret
     });
   };
   await selectDocument(101);
-  await convert.click();
+  let releaseAsset: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    releaseAsset = resolve;
+  });
+  await page.context().route('**/opendoc_viewer_bg.wasm', async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await convert.click();
+    await expect(page.getByRole('status')).toContainText('در حال بارگیری موتور تبدیل…');
+  } finally {
+    releaseAsset();
+  }
+  await expect(
+    page.getByRole('status').filter({ hasText: 'در حال بارگیری موتور تبدیل…' }),
+  ).toHaveCount(0, { timeout: 65_000 });
   await expect(page.getByRole('alert').filter({ hasText: 'سند بیش از ۱۰۰ صفحه دارد' })).toBeVisible(
     {
-      timeout: 15_000,
+      timeout: 35_000,
     },
   );
   await expect(download).toHaveCount(0);
   await selectDocument(2);
   await convert.click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'در حال بارگیری موتور تبدیل…' }),
+  ).toHaveCount(0, { timeout: 65_000 });
+  await expect(download).toBeVisible({ timeout: 35_000 });
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
   const task = getDocument({
     data: Uint8Array.from(await readFile(await file.path())),
@@ -235,6 +260,10 @@ async function checkWordLayout(page: Page, rowCount: number) {
   });
   await page.getByRole('button', { name: 'تبدیل به PDF', exact: true }).click();
   const link = page.getByRole('link', { name: 'دانلود PDF', exact: true });
+  await expect(
+    page.getByRole('status').filter({ hasText: 'در حال بارگیری موتور تبدیل…' }),
+  ).toHaveCount(0, { timeout: 65_000 });
+  await expect(link).toBeVisible({ timeout: 35_000 });
   const [file] = await Promise.all([page.waitForEvent('download'), link.click()]);
   const task = getDocument({
     data: Uint8Array.from(await readFile(await file.path())),

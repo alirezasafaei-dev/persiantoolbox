@@ -62,11 +62,30 @@ for (const tool of [
     page,
   }) => {
     const source = await PDFDocument.create();
+    test.setTimeout(150_000);
     source.addPage().drawRectangle({ x: 20, y: 20, width: 120, height: 70 });
     source.addPage();
 
     await chooseFixture(page, tool.path, source);
-    await page.getByRole('button', { name: tool.action, exact: true }).click();
+    let releaseAsset: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      releaseAsset = resolve;
+    });
+    await page.context().route('**/pdf.worker.min.mjs', async (route) => {
+      await held;
+      await route.continue();
+    });
+    try {
+      await page.getByRole('button', { name: tool.action, exact: true }).click();
+      await expect(page.getByRole('main').getByRole('status')).toContainText(
+        'در حال بارگیری موتور PDF…',
+      );
+    } finally {
+      releaseAsset();
+    }
+    await expect(
+      page.getByRole('main').getByRole('status').filter({ hasText: 'در حال بارگیری موتور PDF…' }),
+    ).toHaveCount(0, { timeout: 65_000 });
     const error = page.getByRole('main').getByRole('alert');
     await expect(error).toContainText('متن قابل انتخاب');
     await expect(page.getByText('دانلود TXT', { exact: true })).toHaveCount(0);
@@ -76,9 +95,13 @@ for (const tool of [
 
   test(`${tool.action} preserves text that uses a predefined Japanese CMap`, async ({ page }) => {
     // Synthetic ReportLab sample with Helvetica and HeiseiMin-W3 (UniJIS-UCS2-H).
+    test.setTimeout(150_000);
     const source = await readFile('tests/e2e/fixtures/predefined-japanese-cmap.pdf');
     await chooseFixture(page, tool.path, source);
     await page.getByRole('button', { name: tool.action, exact: true }).click();
+    await expect(
+      page.getByRole('main').getByRole('status').filter({ hasText: 'در حال بارگیری موتور PDF…' }),
+    ).toHaveCount(0, { timeout: 65_000 });
     const link = page.locator(`a[download="${tool.output}"]`);
     await expect(link).toBeVisible();
     await link.evaluate((element) =>

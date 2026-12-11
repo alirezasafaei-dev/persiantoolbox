@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFWorker } from 'pdfjs-dist';
 import { Button, Card } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
 import { useToast } from '@/shared/ui/toast-context';
@@ -12,6 +12,7 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_PAGES = 500;
 // Bound the text retained for display, clipboard and TXT generation.
 const MAX_TEXT_LENGTH = 1_000_000;
+const STARTUP_TIMEOUT_MS = 60_000;
 const PROCESS_TIMEOUT_MS = 90_000;
 
 class PdfTextError extends Error {}
@@ -27,7 +28,8 @@ export default function PdfTextTool({ mode }: Props) {
   const { showToast } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'loading' | 'processing'>('idle');
+  const busy = phase !== 'idle';
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const [result, setResult] = useState<{ text: string; url: string; filename: string } | null>(
     null,
@@ -53,7 +55,7 @@ export default function PdfTextTool({ mode }: Props) {
     currentOperation.current?.abort();
     currentOperation.current = null;
     setFile(null);
-    setBusy(false);
+    setPhase('idle');
     setError(null);
     setResult(null);
   }, []);
@@ -81,30 +83,54 @@ export default function PdfTextTool({ mode }: Props) {
     const controller = new AbortController();
     currentOperation.current = controller;
     const { signal } = controller;
+    let worker: PDFWorker | undefined;
     let loading: PDFDocumentLoadingTask | undefined;
-    const timeout = setTimeout(() => {
+    const timeOut = (message: string) => {
       controller.abort();
       currentOperation.current = null;
-      setBusy(false);
-      setError('زمان استخراج متن به پایان رسید. دوباره تلاش کنید یا فایل کوچک‌تری انتخاب کنید.');
-    }, PROCESS_TIMEOUT_MS);
+      setPhase('idle');
+      setError(message);
+    };
+    let timer = setTimeout(
+      () => timeOut('زمان بارگیری موتور PDF به پایان رسید. دوباره تلاش کنید.'),
+      STARTUP_TIMEOUT_MS,
+    );
     const dispose = () => {
-      clearTimeout(timeout);
-      void loading?.destroy().catch(() => {});
+      clearTimeout(timer);
+      if (loading) {
+        const documentWorker = worker;
+        void loading
+          .destroy()
+          .catch(() => {})
+          .finally(() => documentWorker?.destroy());
+      } else {
+        worker?.destroy();
+      }
     };
     signal.addEventListener('abort', dispose, { once: true });
 
-    setBusy(true);
+    setPhase('loading');
     setError(null);
     setProgress({ completed: 0, total: 0 });
     try {
-      const [{ getDocument }, data] = await Promise.all([
+      const [{ getDocument, PDFWorker: PdfWorker }, data] = await Promise.all([
         loadPdfJs(),
         file.arrayBuffer(),
         setupPdfWorker(),
       ]);
       signal.throwIfAborted();
-      loading = getDocument({ data, ...pdfJsDocumentOptions });
+      worker = new PdfWorker();
+      await worker.promise;
+      signal.throwIfAborted();
+
+      clearTimeout(timer);
+      setPhase('processing');
+      timer = setTimeout(
+        () =>
+          timeOut('زمان استخراج متن به پایان رسید. دوباره تلاش کنید یا فایل کوچک‌تری انتخاب کنید.'),
+        PROCESS_TIMEOUT_MS,
+      );
+      loading = getDocument({ data, worker, ...pdfJsDocumentOptions });
       const pdf = await loading.promise;
       signal.throwIfAborted();
       if (pdf.numPages > MAX_PAGES) {
@@ -195,7 +221,7 @@ export default function PdfTextTool({ mode }: Props) {
       }
       if (currentOperation.current === controller) {
         currentOperation.current = null;
-        setBusy(false);
+        setPhase('idle');
       }
     }
   }
@@ -259,7 +285,12 @@ export default function PdfTextTool({ mode }: Props) {
             </Button>
           </div>
         ) : null}
-        {busy && progress.total > 0 ? (
+        {phase === 'loading' ? (
+          <p role="status" className="text-sm text-(--text-secondary)">
+            در حال بارگیری موتور PDF…
+          </p>
+        ) : null}
+        {phase === 'processing' && progress.total > 0 ? (
           <p role="status" className="text-sm text-(--text-secondary)">
             {progress.completed.toLocaleString('fa-IR')} از {progress.total.toLocaleString('fa-IR')}{' '}
             صفحه خوانده شد.

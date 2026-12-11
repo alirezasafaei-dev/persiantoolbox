@@ -14,13 +14,15 @@ self.onmessage = async ({ data }) => {
 
   let doc;
   try {
-    const [{ openDocument }, font] = await Promise.all([
+    const [{ init, openDocument }, font] = await Promise.all([
       import('./runtime/src/index.js'),
       fetch('/fonts/Vazirmatn-Regular.ttf').then((response) => {
         if (!response.ok) throw new Error('Font unavailable');
         return response.arrayBuffer();
       }),
     ]);
+    await init();
+    self.postMessage({ type: 'ready' });
     doc = await openDocument(data, { fontProvider: null });
     doc.registerFallbackFont(font, ['Arabic']);
     if (doc.pageCount > MAX_PAGES) {
