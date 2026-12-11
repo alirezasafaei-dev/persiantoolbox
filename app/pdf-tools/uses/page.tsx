@@ -43,11 +43,12 @@ const useCases = [
   },
   {
     title: 'مدارک دولتی',
-    description: 'تبدیل اسناد اسکن‌شده به PDF متنی، افزودن واترمارک و مدیریت صفحات',
+    description:
+      'برای خواندن متن PDF اسکن‌شده، ابتدا صفحه را به تصویر تبدیل کنید، سپس متن تصویر را با OCR فارسی استخراج کنید.',
     tools: [
-      { name: 'تبدیل تصویر به PDF', path: '/pdf-tools/convert/image-to-pdf' },
+      { name: 'تبدیل صفحه PDF به تصویر', path: '/pdf-tools/convert/pdf-to-image' },
+      { name: 'استخراج متن از تصویر با OCR فارسی', path: '/tools/persian-ocr' },
       { name: 'افزودن واترمارک', path: '/pdf-tools/watermark/add-watermark' },
-      { name: 'استخراج متن', path: '/pdf-tools/extract/extract-text' },
     ],
     icon: '🏛️',
   },
