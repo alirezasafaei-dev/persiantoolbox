@@ -21,6 +21,7 @@ import {
   updateMonetizationSlotRemote,
 } from '@/lib/admin/monetizationApiClient';
 import type { AdCampaign, AdSlot } from '@/shared/monetization/monetizationStore';
+import AdminFinanceReport from './AdminFinanceReport';
 import PricingAdminSection from './PricingAdminSection';
 import type { AnalyticsSummary } from '@/lib/analyticsStore';
 import { getAdPerformanceReport } from '@/shared/analytics/ads';
@@ -35,12 +36,7 @@ import {
 import {
   loadCoupons,
   saveCoupons,
-  loadSubscriptions,
-  saveSubscriptions,
-  loadPayments,
-  savePayments,
   generateId,
-  seedDemoData,
   type Coupon,
   type AdminSubscription,
   type Payment,
@@ -57,6 +53,13 @@ const placements = [
 ];
 
 const statuses: Array<AdCampaign['status']> = ['active', 'paused'];
+const paymentStatusLabels: Record<Payment['status'], string> = {
+  completed: 'تکمیل',
+  pending: 'در انتظار',
+  failed: 'ناموفق',
+  reconciliation_required: 'نیازمند تطبیق',
+  refunded: 'بازپرداخت‌شده',
+};
 
 const formatDate = (value: number) =>
   new Intl.DateTimeFormat('fa-IR', {
@@ -76,6 +79,7 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
     campaigns: [],
   });
   const [monetizationLoadError, setMonetizationLoadError] = useState<string | null>(null);
+  const [financialListsReady, setFinancialListsReady] = useState(false);
   const [summary] = useState<AnalyticsSummary>(initialSummary);
   const [adReport, setAdReport] = useState(() => getAdPerformanceReport(30));
 
@@ -106,53 +110,45 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
 
   useEffect(() => {
-    void fetchMonetizationData().then((result) => {
-      setStore({ slots: result.slots, campaigns: result.campaigns });
-      setMonetizationLoadError(result.error);
-    });
+    let active = true;
+    void fetchMonetizationData()
+      .then((result) => {
+        if (!active) {
+          return;
+        }
+        setStore({ slots: result.slots, campaigns: result.campaigns });
+        setMonetizationLoadError(result.error);
+        if (result.error === null) {
+          setSubscriptions(result.subscriptions);
+          setPayments(result.payments);
+          setFinancialListsReady(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setMonetizationLoadError('بارگذاری داده‌های درآمد با خطا مواجه شد.');
+        }
+      });
     setAdReport(getAdPerformanceReport(30));
-    const storedSubs = loadSubscriptions();
-    const storedPayments = loadPayments();
-    const seeded = seedDemoData(storedSubs, storedPayments);
-    setSubscriptions(seeded.subs);
-    setPayments(seeded.payments);
-    if (storedSubs.length === 0) {
-      saveSubscriptions(seeded.subs);
-    }
-    if (storedPayments.length === 0) {
-      savePayments(seeded.payments);
-    }
     setCoupons(loadCoupons());
+    return () => {
+      active = false;
+    };
   }, []);
 
   const orderedSlots = useMemo(() => store.slots.slice(), [store.slots]);
   const orderedCampaigns = useMemo(() => store.campaigns.slice(), [store.campaigns]);
 
-  const revenueStats = useMemo(() => {
-    const totalRevenue = payments
-      .filter((p) => p.status === 'completed')
-      .reduce((sum, p) => sum + p.amount, 0);
+  const subscriptionStats = useMemo(() => {
     const activeSubs = subscriptions.filter((s) => s.status === 'active');
     const canceledSubs = subscriptions.filter((s) => s.status === 'canceled');
     const expiredSubs = subscriptions.filter((s) => s.status === 'expired');
-    const monthlyRevenue = activeSubs
-      .filter((s) => s.planId.includes('monthly'))
-      .reduce((sum, s) => sum + s.amount, 0);
-    const yearlyRevenue = activeSubs
-      .filter((s) => s.planId.includes('yearly'))
-      .reduce((sum, s) => sum + Math.round(s.amount / 12), 0);
-    const mrr = monthlyRevenue + yearlyRevenue;
-    const churnRate =
-      subscriptions.length > 0 ? Math.round((canceledSubs.length / subscriptions.length) * 100) : 0;
     return {
-      totalRevenue,
-      mrr,
-      churnRate,
       activeSubs: activeSubs.length,
       canceledSubs: canceledSubs.length,
       expiredSubs: expiredSubs.length,
     };
-  }, [payments, subscriptions]);
+  }, [subscriptions]);
 
   const subscriptionTimeline = useMemo(() => {
     const now = Date.now();
@@ -183,21 +179,6 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
       return { label: plan.title, value: count, planId: plan.id };
     }).sort((a, b) => b.value - a.value);
   }, [subscriptions]);
-
-  const revenueForecast = useMemo(() => {
-    const now = Date.now();
-    const MONTH = 86400000 * 30;
-    const currentMRR = revenueStats.mrr;
-    const growthRate = subscriptions.length > 5 ? 0.05 : 0.1;
-    return Array.from({ length: 6 }, (_, i) => {
-      const monthOffset = i + 1;
-      const forecastedMRR = Math.round(currentMRR * Math.pow(1 + growthRate, monthOffset));
-      const monthLabel = new Intl.DateTimeFormat('fa-IR', { month: 'short' }).format(
-        new Date(now + monthOffset * MONTH),
-      );
-      return { label: monthLabel, current: currentMRR, forecasted: forecastedMRR };
-    });
-  }, [revenueStats.mrr, subscriptions.length]);
 
   const paymentStatusData = useMemo(() => {
     const completed = payments.filter((p) => p.status === 'completed').length;
@@ -448,60 +429,7 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
         label: 'داشبورد درآمد',
         content: (
           <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard
-                title="کل درآمد"
-                value={formatCurrency(revenueStats.totalRevenue)}
-                icon={<span>💰</span>}
-              />
-              <StatCard
-                title="درآمد ماهانه تکراری (MRR)"
-                value={formatCurrency(revenueStats.mrr)}
-                icon={<span>📈</span>}
-                change={{ value: 5, type: 'up' }}
-              />
-              <StatCard
-                title="نرخ ریزش"
-                value={`${revenueStats.churnRate}%`}
-                icon={<span>📊</span>}
-                change={{
-                  value: revenueStats.churnRate,
-                  type: revenueStats.churnRate > 10 ? 'down' : 'up',
-                }}
-              />
-              <StatCard
-                title="اشتراک‌های فعال"
-                value={revenueStats.activeSubs}
-                icon={<span>👥</span>}
-              />
-            </div>
-
-            <Card className="p-6">
-              <div className="mb-4 text-lg font-bold text-(--text-primary)">
-                پیش‌بینی درآمد ۶ ماه آینده
-              </div>
-              <LineChart
-                data={revenueForecast.map((r) => ({ label: r.label, value: r.forecasted }))}
-                height={160}
-                color="var(--color-primary)"
-              />
-              <div className="mt-3 grid grid-cols-3 gap-4 text-xs text-(--text-muted)">
-                <div>
-                  <span className="block font-semibold text-(--text-primary)">نرخ رشد فرضی</span>
-                  ۵٪ ماهانه
-                </div>
-                <div>
-                  <span className="block font-semibold text-(--text-primary)">MRR فعلی</span>
-                  {formatCurrency(revenueStats.mrr)}
-                </div>
-                <div>
-                  <span className="block font-semibold text-(--text-primary)">
-                    MRR پیش‌بینی‌شده
-                  </span>
-                  {formatCurrency(revenueForecast[5]?.forecasted ?? 0)}
-                </div>
-              </div>
-            </Card>
+            <AdminFinanceReport />
 
             <div className="grid gap-6 lg:grid-cols-2">
               <Card className="p-6">
@@ -580,16 +508,24 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
             <div className="grid gap-4 sm:grid-cols-3">
               <StatCard
                 title="اشتراک‌های فعال"
-                value={revenueStats.activeSubs}
+                value={subscriptionStats.activeSubs}
                 icon={<span>✅</span>}
               />
-              <StatCard title="لغو شده" value={revenueStats.canceledSubs} icon={<span>❌</span>} />
-              <StatCard title="منقضی شده" value={revenueStats.expiredSubs} icon={<span>⏰</span>} />
+              <StatCard
+                title="لغو شده"
+                value={subscriptionStats.canceledSubs}
+                icon={<span>❌</span>}
+              />
+              <StatCard
+                title="منقضی شده"
+                value={subscriptionStats.expiredSubs}
+                icon={<span>⏰</span>}
+              />
             </div>
 
             <Card className="p-6">
               <div className="mb-4 text-lg font-bold text-(--text-primary)">
-                روند اشتراک‌ها در ۶ ماه اخیر
+                برآورد روند ۶ ماهه از وضعیت فعلی رکوردها
               </div>
               <div className="grid gap-6 lg:grid-cols-2">
                 <div>
@@ -617,7 +553,9 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
             </Card>
 
             <Card className="p-6">
-              <div className="mb-4 text-lg font-bold text-(--text-primary)">وضعیت اشتراک‌ها</div>
+              <div className="mb-4 text-lg font-bold text-(--text-primary)">
+                وضعیت پرداخت‌ها در فهرست دریافتی
+              </div>
               <PieChart
                 data={paymentStatusData.map((d) => ({
                   label: d.label,
@@ -719,19 +657,15 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
                     header: 'وضعیت',
                     render: (row) => {
                       const s = (row as Payment).status;
-                      let color = 'var(--color-danger)';
+                      let color = 'var(--text-secondary)';
                       if (s === 'completed') {
                         color = 'var(--color-success)';
-                      } else if (s === 'pending') {
+                      } else if (s === 'pending' || s === 'reconciliation_required') {
                         color = 'var(--color-warning)';
+                      } else if (s === 'failed') {
+                        color = 'var(--color-danger)';
                       }
-                      let label = 'ناموفق';
-                      if (s === 'completed') {
-                        label = 'تکمیل';
-                      } else if (s === 'pending') {
-                        label = 'در انتظار';
-                      }
-                      return <span style={{ color }}>{label}</span>;
+                      return <span style={{ color }}>{paymentStatusLabels[s]}</span>;
                     },
                   },
                   {
@@ -1193,7 +1127,7 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      revenueStats,
+      subscriptionStats,
       adReport,
       summaryEntries,
       topPaths,
@@ -1202,7 +1136,6 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
       payments,
       recentPayments,
       paymentStatusData,
-      revenueForecast,
       subscriptions,
       coupons,
       couponCode,
@@ -1265,7 +1198,31 @@ export default function MonetizationAdminPage({ initialSummary }: MonetizationAd
         </div>
       </section>
 
-      <Tabs tabs={tabs} defaultTab="revenue" />
+      <Tabs
+        tabs={tabs.map((tab) => {
+          if (!['subscriptions', 'plans', 'payments'].includes(tab.id)) {
+            return tab;
+          }
+          return {
+            ...tab,
+            content: financialListsReady ? (
+              <>
+                <p className="mb-4 text-sm text-(--text-muted)">
+                  منبع: فهرست سرور، حداکثر ۵۰۰ رکورد اخیر در هر فهرست.
+                </p>
+                {tab.content}
+              </>
+            ) : (
+              <p role={monetizationLoadError ? 'alert' : 'status'}>
+                {monetizationLoadError
+                  ? 'فهرست پرداخت‌ها و اشتراک‌ها در دسترس نیست.'
+                  : 'در حال بارگذاری فهرست سرور…'}
+              </p>
+            ),
+          };
+        })}
+        defaultTab="revenue"
+      />
     </div>
   );
 }
