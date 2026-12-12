@@ -6,7 +6,7 @@ import { buildMetadata } from '@/lib/seo';
 export const metadata = buildMetadata({
   title: 'کاتالوگ ابزارهای هوش مصنوعی | جعبه ابزار فارسی',
   description:
-    'پلن‌های رایگان و محدودیت‌های Qwen، Mistral Vibe و CapCut را مقایسه کنید و به ابزار و مستندات رسمی برسید.',
+    'پلن‌های رایگان و محدودیت‌های ابزارهای گفت‌وگو، ساخت و ویرایش ویدیو و دسترسی به دستیارهای هوش مصنوعی را از منابع رسمی مقایسه کنید.',
   path: '/ai',
 });
 
@@ -38,6 +38,28 @@ const tools = [
     url: 'https://www.capcut.com/',
     source: 'https://www.capcut.com/pricing',
   },
+  {
+    id: 'google-flow',
+    name: 'Google Flow',
+    category: 'ساخت ویدیو و تصویر',
+    description: 'برای ساخت کلیپ و تصویر از دستور متنی استفاده کنید.',
+    plan: 'در مناطق پشتیبانی‌شده، کاربران بالای ۱۸ سال با حساب گوگل بدون اشتراک ۵۰ اعتبار روزانه دارند. ساخت ویدیو در ساعات شلوغ ممکن است محدود شود.',
+    url: 'https://flow.google.com/',
+    source: 'https://support.google.com/flow/answer/16526234?hl=en',
+    regionalAvailability: {
+      text: 'ایران در فهرست رسمی مناطق پشتیبانی‌شده نیست.',
+      source: 'https://support.google.com/flow/answer/16353544?hl=en',
+    },
+  },
+  {
+    id: 'ai-hub',
+    name: 'AI Hub',
+    category: 'مدیریت دستیارهای هوشمند',
+    description: 'دستیارهای وب را در تب‌های یک برنامهٔ اندرویدی باز و مدیریت کنید.',
+    plan: 'خود برنامه متن‌باز و رایگان است و اندروید ۸ یا جدیدتر می‌خواهد. ورود، سهمیه، هزینه و دسترسی منطقه‌ای را هر دستیار تعیین می‌کند.',
+    url: 'https://f-droid.org/packages/com.foss.aihub/',
+    source: 'https://github.com/SilentCoderHere/aihub',
+  },
 ] as const;
 
 export default function AiHubPage() {
@@ -49,11 +71,11 @@ export default function AiHubPage() {
             کاتالوگ ابزارهای هوش مصنوعی
           </h1>
           <p className="text-sm leading-8 text-(--text-secondary)">
-            کاربرد هر ابزار و امکانات پلن رایگان آن را ببینید. دسترسی از ایران برای این سه ابزار
-            بررسی عملی نشده است.
+            کاربرد هر ابزار و شرایط استفادهٔ رایگان را ببینید. وضعیت دسترسی از ایران کنار هر ابزار
+            در صورت وجود منبع رسمی آمده است.
           </p>
         </header>
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {tools.map((tool) => (
             <article
               key={tool.id}
@@ -66,6 +88,14 @@ export default function AiHubPage() {
               </h2>
               <p className="text-sm leading-7 text-(--text-secondary)">{tool.description}</p>
               <p className="text-sm leading-7 text-(--text-secondary)">{tool.plan}</p>
+              {'regionalAvailability' in tool ? (
+                <p className="text-sm leading-7 text-(--text-secondary)">
+                  {tool.regionalAvailability.text}{' '}
+                  <a className="text-primary underline" href={tool.regionalAvailability.source}>
+                    مناطق پشتیبانی‌شده
+                  </a>
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-4 text-sm">
                 <a className="text-primary underline" href={tool.url}>
                   ورود به <bdi>{tool.name}</bdi>
