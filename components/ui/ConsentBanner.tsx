@@ -62,8 +62,11 @@ export default function ConsentBanner() {
       analytics_storage: true,
       version: 'v2',
     };
-    writeAnalyticsConsent(state);
-    updateConsentGranted();
+    if (writeAnalyticsConsent(state)) {
+      updateConsentGranted();
+    } else {
+      updateConsentDenied();
+    }
     setShowBanner(false);
   }, []);
 
