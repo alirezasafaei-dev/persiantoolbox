@@ -76,6 +76,10 @@ export default function DateDifferenceRoute() {
               و سال تقریبی است. همه محاسبات در مرورگر شما انجام می‌شود.
             </p>
             <p className="text-sm leading-7 text-(--text-secondary)">
+              از ۱ تا ۱۱ فروردین، فاصلهٔ تقویمی ۱۰ روز است. برای شمارش هر دو روز شروع و پایان، یک
+              روز اضافه کنید. در این مثال، حاصل ۱۱ روز است. تعطیلات از فاصلهٔ تقویمی کم نمی‌شوند.
+            </p>
+            <p className="text-sm leading-7 text-(--text-secondary)">
               برای ثبت مدت پروژه یا سابقهٔ همکاری، نمونه‌های{' '}
               <Link
                 href="/blog/calculate-date-difference-for-projects-and-hr"

@@ -22,6 +22,8 @@ test.describe('Date difference without JavaScript', () => {
     await expect(
       page.getByText('معادل ماه و سال تقریبی است.', { exact: false }).first(),
     ).toBeVisible();
+    await expect(page.getByText(/از ۱ تا ۱۱ فروردین، فاصلهٔ تقویمی ۱۰ روز است/)).toBeVisible();
+    await expect(page.getByText(/در این مثال، حاصل ۱۱ روز است/)).toBeVisible();
 
     const guide = page.getByRole('link', { name: 'شمارش روزهای تقویمی و کاری', exact: true });
     await expect(guide).toHaveAttribute(
