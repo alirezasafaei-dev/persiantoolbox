@@ -11,12 +11,12 @@ describe('AI search indexability', () => {
     ['true', 'false', 'true'],
     ['true', 'true', 'false'],
     ['true', 'true', 'true'],
-  ])('keeps the catalog discoverable with chat=%s billing=%s image=%s', (chat, billing, image) => {
+  ])('keeps the catalog discoverable with chat=%s billing=%s image=%s', async (chat, billing, image) => {
     vi.stubEnv('FEATURE_AI_CHAT_ENABLED', chat);
     vi.stubEnv('AI_CLOUDFLARE_FREE_PLAN_CONFIRMED', billing);
     vi.stubEnv('IMAGE_GENERATION_ENABLED', image);
 
-    const urls = sitemap().map((item) => new URL(item.url).pathname);
+    const urls = (await sitemap()).map((item) => new URL(item.url).pathname);
     expect(urls.filter((url) => url === '/ai')).toHaveLength(1);
     expect(urls).toContain('/blog/api-key-security');
     expect(urls.includes('/ai/chat')).toBe(chat === 'true' && billing === 'true');
