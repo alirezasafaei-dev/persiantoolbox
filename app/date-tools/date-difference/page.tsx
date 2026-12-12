@@ -71,7 +71,21 @@ export default function DateDifferenceRoute() {
           { name: 'محاسبه فاصله بین دو تاریخ' },
         ]}
       />
-      <DateDifferencePage />
+      <div className="space-y-8">
+        <header className="relative overflow-hidden section-surface p-6 md:p-10">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-primary-rgb)/0.15),transparent_55%)]" />
+          <div className="relative space-y-4">
+            <h1 className="text-3xl font-bold text-(--text-primary) md:text-4xl">
+              محاسبه فاصله بین دو تاریخ شمسی و میلادی
+            </h1>
+            <p className="max-w-3xl text-base leading-relaxed text-(--text-muted) md:text-lg">
+              تعداد دقیق روزهای بین دو تاریخ، هفته‌های کامل و روزهای باقی‌مانده را ببینید. معادل ماه
+              و سال تقریبی است. همه محاسبات در مرورگر شما انجام می‌شود.
+            </p>
+          </div>
+        </header>
+        <DateDifferencePage />
+      </div>
     </ToolPageShell>
   );
 }
