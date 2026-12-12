@@ -1,3 +1,9 @@
+import {
+  ANALYTICS_CONSENT_EVENT,
+  ANALYTICS_CONSENT_KEY,
+  readAnalyticsConsent,
+} from '@/shared/consent/analyticsConsent';
+
 /**
  * Event taxonomy for privacy-safe analytics.
  * All events require analytics consent before emission.
@@ -69,6 +75,24 @@ export const ANALYTICS_EVENTS = {
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[keyof typeof ANALYTICS_EVENTS];
 
+let consentRevision = 0;
+let observingConsent = false;
+
+function observeConsentChanges(): void {
+  if (observingConsent) {
+    return;
+  }
+  observingConsent = true;
+  window.addEventListener(ANALYTICS_CONSENT_EVENT, () => {
+    consentRevision += 1;
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === ANALYTICS_CONSENT_KEY || event.key === null) {
+      consentRevision += 1;
+    }
+  });
+}
+
 /**
  * Track an analytics event with metadata.
  * Only emits if consent is granted and analytics is enabled.
@@ -77,18 +101,26 @@ export function trackAnalyticsEvent(
   event: AnalyticsEvent,
   metadata?: Record<string, unknown>,
 ): void {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !readAnalyticsConsent()?.analytics_storage) {
     return;
   }
-  // Dynamic import to avoid SSR issues
+  observeConsentChanges();
+  const revisionAtEvent = consentRevision;
+  const canSend = () =>
+    revisionAtEvent === consentRevision && readAnalyticsConsent()?.analytics_storage === true;
+
   import('@/lib/monitoring')
     .then(({ analytics }) => {
-      analytics.trackEvent(event, metadata);
+      if (canSend()) {
+        analytics.trackEvent(event, metadata);
+      }
     })
     .catch(() => {});
   import('@/shared/analytics/plausible')
     .then(({ trackPlausibleEvent }) => {
-      trackPlausibleEvent(event, metadata);
+      if (canSend()) {
+        trackPlausibleEvent(event, metadata);
+      }
     })
     .catch(() => {});
 }
