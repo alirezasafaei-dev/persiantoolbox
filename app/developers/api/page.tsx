@@ -17,6 +17,32 @@ export const metadata = buildMetadata({
   ],
 });
 
+const externalAiProviders = [
+  {
+    id: 'groq',
+    name: 'GroqCloud',
+    description: 'API تولید متن و تبدیل گفتار به متن. سهمیه به مدل و حساب بستگی دارد.',
+    quota:
+      'نمونهٔ پلن رایگان برای GPT-OSS 20B: ۳۰ درخواست در دقیقه، ۱۰۰۰ درخواست در روز و ۸۰۰۰ توکن در دقیقه.',
+    prerequisites:
+      'حساب و کلید GroqCloud لازم است. مستندات برای ارتقا به پلن Developer روش پرداخت می‌خواهند.',
+    docsUrl: 'https://console.groq.com/docs/quickstart',
+    limitsUrl: 'https://console.groq.com/docs/rate-limits',
+    billingUrl: 'https://console.groq.com/docs/billing-faqs',
+  },
+  {
+    id: 'cloudflare-workers-ai',
+    name: 'Cloudflare Workers AI',
+    description: 'API اجرای مدل‌های هوش مصنوعی. نمونهٔ مدل متنی: Llama 3.2 1B Instruct.',
+    quota:
+      'پلن Workers Free روزانه ۱۰٬۰۰۰ Neuron سهمیه دارد که در ساعت ۰۰:۰۰ UTC بازنشانی می‌شود. بعضی مدل‌ها به پلن پولی یا اعتبار پیش‌پرداخت نیاز دارند.',
+    prerequisites:
+      'حساب Cloudflare، شناسهٔ حساب و توکن Workers AI لازم است. نیاز به کارت در منابع بررسی‌شده برای پلن رایگان مشخص نشده است.',
+    docsUrl: 'https://developers.cloudflare.com/workers-ai/get-started/rest-api/',
+    limitsUrl: 'https://developers.cloudflare.com/workers-ai/platform/pricing/',
+  },
+];
+
 const baseUrl = process.env['NEXT_PUBLIC_SITE_URL'] ?? 'https://persiantoolbox.ir';
 
 export default function ApiDocsPage() {
@@ -128,6 +154,56 @@ export default function ApiDocsPage() {
 if (!response.ok) throw new Error('API request failed');
 const data = await response.json();`}
             </pre>
+          </div>
+        </section>
+
+        <section
+          id="external-ai-apis"
+          aria-labelledby="external-ai-apis-title"
+          className="space-y-5"
+        >
+          <div className="space-y-2">
+            <h2 id="external-ai-apis-title" className="text-2xl font-black text-(--text-primary)">
+              APIهای هوش مصنوعی شخص ثالث
+            </h2>
+            <p className="text-sm leading-7 text-(--text-secondary)">
+              درخواست را مستقیم به ارائه‌دهنده بفرستید. حساب، کلید، سهمیه و پشتیبانی هر سرویس متعلق
+              به همان ارائه‌دهنده است. دسترسی مستقیم از ایران برای این فهرست به‌روز آزمایش نشده است.
+            </p>
+            <p className="text-xs text-(--text-muted)">
+              آخرین بررسی مستندات رسمی <time dateTime="2026-12-12">۱۲ دسامبر ۲۰۲۶</time>
+            </p>
+          </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            {externalAiProviders.map((provider) => (
+              <article
+                key={provider.id}
+                id={provider.id}
+                className="space-y-3 rounded-lg border border-(--border-light) bg-(--surface-1) p-6"
+              >
+                <h3 className="text-xl font-black text-(--text-primary)">
+                  <bdi>{provider.name}</bdi>
+                </h3>
+                <p className="text-sm leading-7 text-(--text-secondary)">{provider.description}</p>
+                <p className="text-sm leading-7 text-(--text-secondary)">{provider.quota}</p>
+                <p className="text-sm leading-7 text-(--text-secondary)">
+                  {provider.prerequisites}
+                </p>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <a href={provider.docsUrl} className="text-primary underline">
+                    مستندات API
+                  </a>
+                  <a href={provider.limitsUrl} className="text-primary underline">
+                    سهمیه و محدودیت‌ها
+                  </a>
+                  {provider.billingUrl ? (
+                    <a href={provider.billingUrl} className="text-primary underline">
+                      شرایط پرداخت
+                    </a>
+                  ) : null}
+                </div>
+              </article>
+            ))}
           </div>
         </section>
 
