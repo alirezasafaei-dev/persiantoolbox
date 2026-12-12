@@ -1,7 +1,6 @@
 import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const DateConverterPage = dynamic(() =>
@@ -36,13 +35,6 @@ export const metadata = buildMetadata({
 export default function DateConverterRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای تاریخ', url: `${siteUrl}/date-tools` },
-          { name: 'تبدیل تاریخ شمسی به میلادی' },
-        ]}
-      />
       <DateConverterPage />
     </ToolPageShell>
   );
