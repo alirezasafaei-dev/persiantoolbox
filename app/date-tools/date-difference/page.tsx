@@ -1,8 +1,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolWithMetadataOverride } from '@/lib/tool-metadata-overrides';
 
 const DateDifferencePage = dynamic(
@@ -65,13 +64,6 @@ export const metadata = buildMetadata({
 export default function DateDifferenceRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای تاریخ', url: `${siteUrl}/date-tools` },
-          { name: 'محاسبه فاصله بین دو تاریخ' },
-        ]}
-      />
       <div className="space-y-8">
         <header className="relative overflow-hidden section-surface p-6 md:p-10">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-primary-rgb)/0.15),transparent_55%)]" />
