@@ -41,6 +41,27 @@ const externalAiProviders = [
     docsUrl: 'https://developers.cloudflare.com/workers-ai/get-started/rest-api/',
     limitsUrl: 'https://developers.cloudflare.com/workers-ai/platform/pricing/',
   },
+  {
+    id: 'vercel-ai-gateway',
+    name: 'Vercel AI Gateway',
+    description:
+      'درگاه چند ارائه‌دهنده با API سازگار با OpenAI و Anthropic. فهرست مدل‌های واجد شرایط اعتبار رایگان را Vercel منتشر می‌کند.',
+    quota:
+      '۵ دلار اعتبار ماهانه برای مدل‌های واجد شرایط. سقف درخواست به مدل بستگی دارد. خرید اعتبار، تیم را به پلن پولی می‌برد و اعتبار رایگان ماهانه پایان می‌یابد.',
+    prerequisites:
+      'حساب تیمی و احراز هویت Vercel لازم است. برای مصرف اعتبار رایگان باید روش پرداخت معتبر ثبت کنید.',
+    docsUrl: 'https://vercel.com/docs/ai-gateway',
+    limitsUrl: 'https://vercel.com/docs/ai-gateway/pricing#free-and-paid-tiers',
+    billingUrl: 'https://vercel.com/academy/ai-sdk/ai-sdk-dev-setup',
+    usage: {
+      description:
+        'Vercel پلن Hobby را به استفادهٔ شخصی یا غیرتجاری محدود می‌کند. شرایط محصولات AI این شرکت استفاده در کشورها یا مناطق مشمول تحریم تجاری آمریکا را ممنوع می‌کند.',
+      links: [
+        { label: 'شرایط پلن Hobby', url: 'https://vercel.com/legal/terms' },
+        { label: 'محدودیت‌های تجاری', url: 'https://vercel.com/legal/ai-product-terms' },
+      ],
+    },
+  },
 ];
 
 const baseUrl = process.env['NEXT_PUBLIC_SITE_URL'] ?? 'https://persiantoolbox.ir';
@@ -167,14 +188,14 @@ const data = await response.json();`}
               APIهای هوش مصنوعی شخص ثالث
             </h2>
             <p className="text-sm leading-7 text-(--text-secondary)">
-              درخواست را مستقیم به ارائه‌دهنده بفرستید. حساب، کلید، سهمیه و پشتیبانی هر سرویس متعلق
-              به همان ارائه‌دهنده است. دسترسی مستقیم از ایران برای این فهرست به‌روز آزمایش نشده است.
+              حساب، کلید، سهمیه و پشتیبانی هر سرویس به همان ارائه‌دهنده مربوط است. دسترسی مستقیم از
+              ایران در این بررسی آزمایش نشده است.
             </p>
             <p className="text-xs text-(--text-muted)">
               آخرین بررسی مستندات رسمی <time dateTime="2026-12-12">۱۲ دسامبر ۲۰۲۶</time>
             </p>
           </div>
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {externalAiProviders.map((provider) => (
               <article
                 key={provider.id}
@@ -189,6 +210,11 @@ const data = await response.json();`}
                 <p className="text-sm leading-7 text-(--text-secondary)">
                   {provider.prerequisites}
                 </p>
+                {provider.usage ? (
+                  <p className="text-sm leading-7 text-(--text-secondary)">
+                    {provider.usage.description}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-4 text-sm">
                   <a href={provider.docsUrl} className="text-primary underline">
                     مستندات API
@@ -201,6 +227,11 @@ const data = await response.json();`}
                       شرایط پرداخت
                     </a>
                   ) : null}
+                  {provider.usage?.links.map(({ label, url }) => (
+                    <a key={url} href={url} className="text-primary underline">
+                      {label}
+                    </a>
+                  ))}
                 </div>
               </article>
             ))}
