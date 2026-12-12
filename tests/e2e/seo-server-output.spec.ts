@@ -68,6 +68,38 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
   }
 });
 
+test.describe('Blog categories without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const [alias, category, title] of [
+    ['متنی', 'متن', 'نگارش'],
+    ['ابزارها', 'ابزار', 'ابزارها'],
+  ] as const) {
+    test(`shows ${category} after redirecting the category alias ${alias}`, async ({
+      page,
+      request,
+    }) => {
+      const primary = `/blog/category/${encodeURIComponent(category)}`;
+      const source = `/blog/category/${encodeURIComponent(alias)}`;
+      const redirect = await request.get(source, { maxRedirects: 0 });
+      expect(redirect.status()).toBe(308);
+      const location = redirect.headers()['location'];
+      expect(location).toBeTruthy();
+      expect(new URL(location ?? '', redirect.url()).pathname).toBe(primary);
+
+      const response = await page.goto(source, { waitUntil: 'domcontentloaded' });
+      expect(response?.status()).toBe(200);
+      expect(new URL(page.url()).pathname).toBe(primary);
+      await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+    });
+  }
+
+  test('returns a 404 for an unknown blog category', async ({ request }) => {
+    const response = await request.get('/blog/category/missing-category-seo-test');
+    expect(response.status()).toBe(404);
+  });
+});
+
 test.describe('Tool content without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
