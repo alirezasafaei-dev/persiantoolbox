@@ -5,124 +5,145 @@ import { logApiEvent } from '@/lib/server/request-observability';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
+function getFilter(params: URLSearchParams, key: string): string | null {
+  const value = params.get(key)?.trim() ?? '';
+  return value.length > 0 ? value : null;
+}
+
 export async function GET(request: Request) {
   const admin = await requireAdminFromRequest(request);
   if (!admin.ok) {
-    return NextResponse.json({ ok: false }, { status: admin.status });
+    return NextResponse.json({ ok: false }, { status: admin.status, headers: NO_STORE });
   }
 
   logApiEvent(request, { route: 'admin.users.get', event: 'request' });
 
   const url = new URL(request.url);
-  const search = url.searchParams.get('search')?.trim() ?? '';
-  const roleFilter = url.searchParams.get('role')?.trim() ?? '';
-  const subFilter = url.searchParams.get('subscription')?.trim() ?? '';
-  const bannedFilter = url.searchParams.get('banned')?.trim() ?? '';
-  const page = Math.max(0, parseInt(url.searchParams.get('page') ?? '0', 10) || 0);
+  const search = getFilter(url.searchParams, 'search');
+  const roleFilter = getFilter(url.searchParams, 'role');
+  const subFilter = getFilter(url.searchParams, 'subscription');
+  const bannedFilter = getFilter(url.searchParams, 'banned');
   const limit = Math.min(
     100,
     Math.max(1, parseInt(url.searchParams.get('limit') ?? '50', 10) || 50),
   );
-  const offset = page * limit;
+  const page = Math.min(
+    Math.floor(2_147_483_647 / limit),
+    Math.max(0, parseInt(url.searchParams.get('page') ?? '0', 10) || 0),
+  );
+
+  if (
+    (roleFilter !== null && !['admin', 'editor', 'user'].includes(roleFilter)) ||
+    (subFilter !== null && !['free', 'basic', 'pro', 'trial'].includes(subFilter)) ||
+    (bannedFilter !== null && !['true', 'false'].includes(bannedFilter))
+  ) {
+    return NextResponse.json(
+      { ok: false, error: 'INVALID_USERS_FILTER' },
+      { status: 400, headers: NO_STORE },
+    );
+  }
 
   try {
     const { query } = await import('@/lib/server/db');
-
-    const conditions: string[] = [];
-    const params: unknown[] = [];
-    let paramIdx = 1;
-
-    if (search) {
-      conditions.push(`u.email ILIKE $${paramIdx}`);
-      params.push(`%${search}%`);
-      paramIdx++;
+    const capability = await query<{ banned_available: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid = to_regclass('users') AND attname = 'banned' AND NOT attisdropped) AS banned_available",
+    );
+    const bannedAvailable = capability.rows[0]?.banned_available === true;
+    if (!bannedAvailable && bannedFilter !== null) {
+      return NextResponse.json(
+        { ok: false, error: 'ADMIN_USERS_BAN_STATUS_UNAVAILABLE' },
+        { status: 409, headers: NO_STORE },
+      );
     }
-
-    if (roleFilter && ['admin', 'editor', 'user'].includes(roleFilter)) {
-      conditions.push(`u.role = $${paramIdx}`);
-      params.push(roleFilter);
-      paramIdx++;
-    }
-
-    if (bannedFilter === 'true') {
-      conditions.push('u.banned = true');
-    } else if (bannedFilter === 'false') {
-      conditions.push('u.banned = false');
-    }
-
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-
-    const countResult = await query(`SELECT COUNT(*) as total FROM users u ${whereClause}`, params);
-    const total = Number(countResult.rows[0]?.['total'] ?? 0);
-
-    const usersResult = await query(
-      `SELECT u.id, u.email, u.created_at, u.role, u.banned
-       FROM users u
-       ${whereClause}
-       ORDER BY u.created_at DESC
-       LIMIT $${paramIdx} OFFSET $${paramIdx + 1}`,
-      [...params, limit, offset],
+    const bannedColumn = bannedAvailable ? 'u.banned' : 'NULL::boolean';
+    const result = await query(
+      `WITH matched AS MATERIALIZED (
+         SELECT u.id, u.email, u.created_at, u.role, ${bannedColumn} AS banned,
+                COALESCE(s.plan_id, 'free') AS subscription,
+                COALESCE(s.status, '') AS subscription_status
+         FROM users u
+         LEFT JOIN LATERAL (
+           SELECT s.plan_id, s.status
+           FROM subscriptions s
+           WHERE s.user_id = u.id AND s.status = 'active' AND s.expires_at > $1
+           ORDER BY s.expires_at DESC, s.id DESC
+           LIMIT 1
+         ) s ON true
+         WHERE ($2::text IS NULL OR u.email ILIKE $2)
+           AND ($3::text IS NULL OR u.role = $3)
+           AND ($4::boolean IS NULL OR ${bannedColumn} = $4)
+           AND ($5::text IS NULL OR COALESCE(s.plan_id, 'free') = $5)
+       ),
+       stats AS (
+         SELECT COUNT(*) AS filtered_total,
+                COUNT(*) FILTER (WHERE NOT banned) AS unblocked_total,
+                COUNT(*) FILTER (WHERE banned) AS banned_total,
+                COUNT(*) FILTER (WHERE subscription IN ('basic', 'pro')) AS paid_total
+         FROM matched
+       ),
+       user_page AS (
+         SELECT * FROM matched ORDER BY created_at DESC, id DESC LIMIT $6 OFFSET $7
+       )
+       SELECT stats.*, p.*,
+              CASE WHEN p.id IS NOT NULL THEN (
+                SELECT COUNT(*) FROM history_entries h WHERE h.user_id = p.id
+              ) END AS usage_count
+       FROM stats LEFT JOIN user_page p ON true
+       ORDER BY p.created_at DESC, p.id DESC`,
+      [
+        Date.now(),
+        search === null ? null : `%${search}%`,
+        roleFilter,
+        bannedFilter === null ? null : bannedFilter === 'true',
+        subFilter,
+        limit,
+        page * limit,
+      ],
     );
 
-    const users = await Promise.all(
-      usersResult.rows.map(async (row: Record<string, unknown>) => {
-        const userId = row['id'];
-        let subscription = 'free';
-        let subscriptionStatus = '';
-        try {
-          const subResult = await query(
-            "SELECT plan_id, status FROM subscriptions WHERE user_id = $1 AND status = 'ACTIVE' LIMIT 1",
-            [userId],
-          );
-          if (subResult.rows.length > 0) {
-            subscription = String(subResult.rows[0]?.['plan_id'] ?? 'free');
-            subscriptionStatus = String(subResult.rows[0]?.['status'] ?? '');
-          }
-        } catch {
-          // ignore
-        }
+    const first = result.rows[0];
+    if (!first) {
+      throw new Error('Admin users query returned no aggregate row');
+    }
+    const total = Number(first['filtered_total']);
+    const users = result.rows
+      .filter((row) => row['id'] !== null)
+      .map((row) => ({
+        id: String(row['id']),
+        email: String(row['email']),
+        createdAt: new Date(Number(row['created_at'])).toLocaleDateString('fa-IR'),
+        role: String(row['role']),
+        banned: row['banned'] === null ? null : Boolean(row['banned']),
+        subscription: String(row['subscription']),
+        subscriptionStatus: String(row['subscription_status']),
+        usageCount: Number(row['usage_count']),
+        lastActive: '—',
+      }));
 
-        if (subFilter && subscription !== subFilter) {
-          return null;
-        }
-
-        let usageCount = 0;
-        try {
-          const usageResult = await query(
-            'SELECT COUNT(*) as cnt FROM history_entries WHERE user_id = $1',
-            [userId],
-          );
-          usageCount = Number(usageResult.rows[0]?.['cnt'] ?? 0);
-        } catch {
-          // ignore
-        }
-
-        return {
-          id: String(userId),
-          email: String(row['email']),
-          createdAt: row['created_at']
-            ? new Date(Number(row['created_at'])).toLocaleDateString('fa-IR')
-            : '—',
-          role: String(row['role'] ?? 'user'),
-          banned: Boolean(row['banned']),
-          subscription,
-          subscriptionStatus,
-          usageCount,
-          lastActive: '—',
-        };
-      }),
+    return NextResponse.json(
+      {
+        users,
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+        bannedAvailable,
+        stats: {
+          total,
+          active: bannedAvailable ? Number(first['unblocked_total']) : null,
+          banned: bannedAvailable ? Number(first['banned_total']) : null,
+          premium: Number(first['paid_total']),
+        },
+      },
+      { headers: NO_STORE },
     );
-
-    const filteredUsers = users.filter((u): u is NonNullable<typeof u> => u !== null);
-
-    return NextResponse.json({
-      users: filteredUsers,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-    });
   } catch {
-    return NextResponse.json({ users: [], total: 0, page: 0, limit: 50, totalPages: 0 });
+    logApiEvent(request, { route: 'admin.users.get', event: 'error', status: 503 });
+    return NextResponse.json(
+      { ok: false, error: 'ADMIN_USERS_UNAVAILABLE' },
+      { status: 503, headers: NO_STORE },
+    );
   }
 }

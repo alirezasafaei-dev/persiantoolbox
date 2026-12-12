@@ -1,5 +1,5 @@
 import { getRuntimeVersion } from '@/lib/runtime-version';
-import { query } from '@/lib/server/db';
+import { checkServiceReadiness } from '@/lib/server/serviceReadiness';
 import { featureIds, getFeatureInfo } from '@/lib/features/availability';
 import { getPublicSiteSettings } from '@/lib/server/siteSettings';
 import { getAnalyticsSummary, type AnalyticsSummary } from '@/lib/analyticsStore';
@@ -75,26 +75,19 @@ function pickTopEntries(items: Record<string, number>, limit: number): Array<[st
     .slice(0, limit);
 }
 
-async function checkDbHealth(): Promise<HealthCheckResult> {
-  try {
-    await query<{ ping: number }>('SELECT 1 as ping');
-    return { ok: true };
-  } catch (error) {
-    return {
-      ok: false,
-      status: 500,
-      reason: error instanceof Error ? error.message : 'DATABASE_QUERY_ERROR',
-    };
-  }
-}
-
 export async function getOpsDashboardSnapshot(): Promise<OpsDashboardSnapshot> {
   const generatedAt = new Date().toISOString();
   const runtime = getRuntimeVersion();
-  const db = await checkDbHealth();
-  const readyResult: HealthCheckResult = db.ok
+  const readiness = await checkServiceReadiness(runtime);
+  const db: HealthCheckResult = readiness.dependencies.database.ok
     ? { ok: true }
-    : { ok: false, reason: db.reason ?? 'DATABASE_UNAVAILABLE', status: 500 };
+    : { ok: false, status: 503, reason: 'DATABASE_UNAVAILABLE' };
+  const readyResult: HealthCheckResult = {
+    ok: readiness.ok,
+    status: readiness.ok ? 200 : 503,
+    ...(!readiness.ok ? { reason: 'SERVICE_NOT_READY' } : {}),
+  };
+
   const healthResult = { ok: true };
   const snapshot: OpsDashboardSnapshot = {
     generatedAt,

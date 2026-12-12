@@ -63,7 +63,14 @@ function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-async function fetchCurrencyRates(): Promise<Record<string, number> | null> {
+const referenceCurrencyCodes = ['EUR', 'GBP', 'AED', 'TRY', 'IRR'] as const;
+type CurrencyRates = Record<(typeof referenceCurrencyCodes)[number] | 'USD', number>;
+
+function hasCurrencyRates(rates: Record<string, unknown> | undefined): rates is CurrencyRates {
+  return rates?.['USD'] === 1 && referenceCurrencyCodes.every((code) => positive(rates[code]));
+}
+
+async function fetchCurrencyRates(): Promise<CurrencyRates | null> {
   try {
     const response = await fetch('https://api.exchangerate-api.com/v4/latest/USD', {
       signal: AbortSignal.timeout(5000),
@@ -73,14 +80,57 @@ async function fetchCurrencyRates(): Promise<Record<string, number> | null> {
     }
     const data = await response.json();
     const rates = data?.rates;
-    return rates &&
-      rates.USD === 1 &&
-      ['EUR', 'GBP', 'AED', 'TRY', 'IRR'].every((code) => positive(rates[code]))
-      ? rates
-      : null;
+    return hasCurrencyRates(rates) ? rates : null;
   } catch {
     return null;
   }
+}
+
+function mapCurrencies(rates: CurrencyRates): MarketData['currencies'] {
+  return {
+    USD: { code: 'USD', name: 'دلار آمریکا', rate: 1, change24h: 0 },
+    EUR: { code: 'EUR', name: 'یورو', rate: rates.EUR, change24h: 0 },
+    GBP: { code: 'GBP', name: 'پوند انگلیس', rate: rates.GBP, change24h: 0 },
+    AED: { code: 'AED', name: 'درهم امارات', rate: rates.AED, change24h: 0 },
+    TRY: { code: 'TRY', name: 'لیر ترکیه', rate: rates.TRY, change24h: 0 },
+    IRR: { code: 'IRR', name: 'ریال ایران', rate: rates.IRR, change24h: 0 },
+  };
+}
+
+type ReferenceSnapshot = Pick<MarketData, 'timestamp' | 'currencies' | 'sources' | 'freshness'>;
+
+let referenceSnapshot: ReferenceSnapshot | null = null;
+let pendingReference: Promise<ReferenceSnapshot | null> | null = null;
+let referenceRetryAt = 0;
+
+async function refreshReference(): Promise<ReferenceSnapshot | null> {
+  const rates = await fetchCurrencyRates();
+  if (!rates) {
+    referenceRetryAt = Date.now() + RETRY_DELAY;
+    return null;
+  }
+
+  referenceSnapshot = {
+    timestamp: Date.now(),
+    currencies: mapCurrencies(rates),
+    sources: ['exchangerate-api'],
+    freshness: 'live',
+  };
+  return referenceSnapshot;
+}
+
+async function fetchReferenceData(): Promise<ReferenceSnapshot | null> {
+  const now = Date.now();
+  if (referenceSnapshot && now - referenceSnapshot.timestamp < CACHE_TTL) {
+    return { ...referenceSnapshot, freshness: 'cached' };
+  }
+  if (now < referenceRetryAt) {
+    return null;
+  }
+  pendingReference ??= refreshReference().finally(() => {
+    pendingReference = null;
+  });
+  return pendingReference;
 }
 
 async function fetchCryptoPrices(): Promise<CryptoSnapshot | null> {
@@ -170,24 +220,15 @@ async function refreshMarketData(): Promise<MarketData | null> {
     return cachedData ? { ...cachedData, freshness: 'stale' } : null;
   }
 
-  const usdToIrr = rates['IRR']!;
+  const usdToIrr = rates.IRR;
   const pricePerGram = Math.round((gold.pricePerOunceUSD / TROY_OUNCE_GRAMS) * usdToIrr);
   if (!positive(pricePerGram)) {
     lastFailure = Date.now();
     return cachedData ? { ...cachedData, freshness: 'stale' } : null;
   }
 
-  if (rates) {
-    sources.push('exchangerate-api');
-    result.currencies = {
-      USD: { code: 'USD', name: 'دلار آمریکا', rate: 1, change24h: 0 },
-      EUR: { code: 'EUR', name: 'یورو', rate: rates['EUR']!, change24h: 0 },
-      GBP: { code: 'GBP', name: 'پوند انگلیس', rate: rates['GBP']!, change24h: 0 },
-      AED: { code: 'AED', name: 'درهم امارات', rate: rates['AED']!, change24h: 0 },
-      TRY: { code: 'TRY', name: 'لیر ترکیه', rate: rates['TRY']!, change24h: 0 },
-      IRR: { code: 'IRR', name: 'ریال ایران', rate: usdToIrr, change24h: 0 },
-    };
-  }
+  sources.push('exchangerate-api');
+  result.currencies = mapCurrencies(rates);
 
   if (crypto) {
     sources.push('coingecko');
@@ -249,9 +290,10 @@ async function fetchMarketData(): Promise<MarketData | null> {
   return pendingRefresh;
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
   try {
-    const data = await fetchMarketData();
+    const referenceOnly = request && new URL(request.url).searchParams.get('scope') === 'fx';
+    const data = referenceOnly ? await fetchReferenceData() : await fetchMarketData();
     if (!data) {
       return NextResponse.json(
         { ok: false, error: 'Market data temporarily unavailable' },

@@ -1,9 +1,8 @@
 import dynamic from 'next/dynamic';
-import Script from 'next/script';
+import Link from 'next/link';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
-import { getPack3FaqAnswer } from '@/lib/pricing/pricingSnippets';
 
 export const revalidate = 3600;
 
@@ -21,39 +20,14 @@ const FormalLetterForm = dynamic(
 export const metadata = buildMetadata({
   title: 'نامه اداری حرفه‌ای | ساخت آنلاین نامه رسمی اداری',
   description:
-    'ساخت نامه اداری رسمی با قالب‌های حرفه‌ای. انواع نامه درخواست، شکایت، استعلام، معرفی، ابلاغیه و نامه همراه با خروجی PDF و Word. بدون اشتراک ماهانه.',
+    'نامه درخواست، شکایت، استعلام یا معرفی را بسازید و پیش‌نمایش بگیرید. چاپ و دانلود HTML رایگان است. دانلود PDF و Word به دسترسی پریمیوم نیاز دارد.',
   path: '/writing-tools/formal-letter',
   keywords: ['نامه اداری', 'ساخت نامه اداری', 'نامه رسمی', 'نامه اداری آنلاین', 'نمونه نامه اداری'],
 });
 
-export default async function FormalLetterPage() {
-  const pack3PricingFaq = await getPack3FaqAnswer(
-    ' و نیازی به اشتراک ماهانه ندارد. خروجی رایگان با واترمارک نیز موجود است.',
-  );
-
+export default function FormalLetterPage() {
   return (
     <SiteShell containerClassName="py-10">
-      <Script
-        id="formal-letter-breadcrumb"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
-              {
-                '@type': 'ListItem',
-                position: 2,
-                name: 'ابزارهای نگارش',
-                item: `${siteUrl}/writing-tools`,
-              },
-              { '@type': 'ListItem', position: 3, name: 'نامه اداری' },
-            ],
-          }),
-        }}
-      />
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
@@ -61,53 +35,38 @@ export default async function FormalLetterPage() {
           { name: 'نامه اداری', url: `${siteUrl}/writing-tools/formal-letter` },
         ]}
       />
-      <Script
-        id="formal-letter-faq"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا این نامه رسمی است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'این نامه یک پیش‌نویس بر اساس اطلاعات واردشده توسط شماست و جایگزین نامه با سربرگ رسمی سازمانی نیست.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'خیر، تمام پردازش‌ها در مرورگر شما انجام می‌شود. اطلاعات هرگز از دستگاه شما خارج نمی‌شود.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'چه نوع نامه‌هایی می‌توانم بسازم؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'می‌توانید انواع نامه درخواست، شکایت، استعلام، معرفی، ابلاغیه و نامه همراه را با قالب رسمی یا مدرن بسازید.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'هزینه خروجی حرفه‌ای چقدر است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: pack3PricingFaq,
-                },
-              },
-            ],
-          }),
-        }}
-      />
-      <div className="max-w-3xl mx-auto">
+      <div className="mx-auto max-w-3xl space-y-8">
         <FormalLetterForm />
+        <section
+          className="space-y-4 rounded-xl border border-(--border-light) bg-(--surface-1) p-5"
+          aria-labelledby="formal-letter-guide"
+        >
+          <h2 id="formal-letter-guide" className="text-xl font-bold text-(--text-primary)">
+            راهنمای نوشتن و دریافت نامه اداری
+          </h2>
+          <p className="leading-7 text-(--text-secondary)">
+            نوع نامه را انتخاب کنید و نام گیرنده، عنوان شغلی یا سمت او و موضوع نامه را بنویسید. برای
+            نمونه، برای پیگیری یک درخواست، موضوع را «پیگیری درخواست شماره ۱۲۳» بگذارید و در متن
+            شماره، تاریخ و اقدام مورد انتظار را ذکر کنید. نام و سمت گیرنده و فرستنده را در پیش‌نمایش
+            بازبینی کنید.
+          </p>
+          <div className="space-y-2">
+            <h3 className="font-semibold text-(--text-primary)">چه خروجی‌هایی در دسترس است؟</h3>
+            <p className="leading-7 text-(--text-secondary)">
+              پس از تأیید پیش‌نمایش و شرایط استفاده، می‌توانید نامه را رایگان چاپ کنید یا فایل HTML
+              بگیرید. فایل HTML رایگان واترمارک دارد. دکمه‌های دانلود PDF و Word به دسترسی پریمیوم
+              وابسته‌اند. گزینه‌ها و قیمت روز در{' '}
+              <Link href="/pricing" className="font-medium text-primary underline">
+                صفحه قیمت‌ها
+              </Link>{' '}
+              آمده‌اند.
+            </p>
+          </div>
+          <p className="leading-7 text-(--text-secondary)">
+            خروجی پیش‌نویس نامه است. اگر گیرنده سربرگ، شماره ثبت یا امضای سازمانی می‌خواهد، نامه را
+            طبق روال همان سازمان ثبت و ارسال کنید.
+          </p>
+        </section>
       </div>
     </SiteShell>
   );

@@ -4,6 +4,7 @@ import type { ToolCategory } from '@/lib/tools-registry';
 type Props = {
   category: ToolCategory;
   compact?: boolean;
+  toolId?: string;
 };
 
 const trustMessages: Record<string, { title: string; items: string[] }> = {
@@ -39,6 +40,14 @@ const trustMessages: Record<string, { title: string; items: string[] }> = {
       'خروجی را می‌توانید کپی یا دانلود کنید.',
     ],
   },
+  'currency-converter': {
+    title: 'نرخ و واحد تبدیل ارز',
+    items: [
+      'محاسبه با مبلغ واردشده در مرورگر انجام می‌شود.',
+      'نرخ مرجع به اتصال شبکه نیاز دارد. نرخ دستی را خودتان وارد می‌کنید.',
+      'نتیجه بر اساس واحد ارز مقصد نمایش داده می‌شود. IRR به معنی ریال ایران است.',
+    ],
+  },
   'finance-tools': {
     title: 'محاسبات مالی شفاف',
     items: [
@@ -57,8 +66,11 @@ const trustMessages: Record<string, { title: string; items: string[] }> = {
   },
 };
 
-export default function ToolTrustBlock({ category, compact = false }: Props) {
-  const trust = trustMessages[category.id] ?? trustMessages['pdf-tools'];
+export default function ToolTrustBlock({ category, compact = false, toolId }: Props) {
+  const trust =
+    (toolId ? trustMessages[toolId] : undefined) ??
+    trustMessages[category.id] ??
+    trustMessages['pdf-tools'];
 
   return (
     <section

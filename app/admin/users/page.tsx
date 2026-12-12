@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Card from '@/shared/ui/Card';
 import SearchInput from '@/shared/ui/SearchInput';
 import Tag from '@/shared/ui/Tag';
@@ -16,7 +16,7 @@ type User = {
   email: string;
   createdAt: string;
   role: string;
-  banned: boolean;
+  banned: boolean | null;
   subscription: string;
   subscriptionStatus: string;
   usageCount: number;
@@ -29,14 +29,16 @@ type UserDetail = {
     email: string;
     createdAt: string;
     role: string;
-    banned: boolean;
+    banned: boolean | null;
   };
-  subscription: { plan: string; status: string; expires: string };
-  payments: { count: number; totalPaid: number };
-  usage: { count: number; tools: string[] };
-  sessions: number;
-  recentHistory: Array<{ tool: string; inputSummary: string; createdAt: string }>;
+  subscription: { plan: string; status: string; expires: string } | null;
+  payments: { count: number; totalPaid: number } | null;
+  usage: { count: number; tools: string[] } | null;
+  sessions: number | null;
+  recentHistory: Array<{ tool: string; inputSummary: string; createdAt: string }> | null;
 };
+
+type UserStats = { total: number; active: number | null; banned: number | null; premium: number };
 
 type UsersResponse = {
   users: User[];
@@ -44,6 +46,8 @@ type UsersResponse = {
   page: number;
   limit: number;
   totalPages: number;
+  stats?: UserStats;
+  bannedAvailable?: boolean;
 };
 
 const ROLE_LABELS: Record<string, string> = {
@@ -63,13 +67,21 @@ const SUB_LABELS: Record<string, string> = {
   basic: 'پایه',
   pro: 'حرفه‌ای',
   premium: 'حرفه‌ای',
+  trial: 'آزمایشی',
 };
 
+function banLabel(banned: boolean | null): string {
+  if (banned === null) {
+    return 'نامشخص';
+  }
+  return banned ? 'دارای علامت مسدودی' : 'بدون علامت مسدودی';
+}
+
 function downloadCSV(users: User[]) {
-  const header = 'ایمیل,تاریخ عضویت,نقش,وضعیت,اشتراک,تعداد استفاده';
+  const header = 'ایمیل,تاریخ عضویت,نقش,علامت مسدودی,اشتراک,تعداد استفاده';
   const rows = users.map(
     (u) =>
-      `${u.email},${u.createdAt},${ROLE_LABELS[u.role] ?? u.role},${u.banned ? 'مسدود' : 'فعال'},${SUB_LABELS[u.subscription] ?? u.subscription},${u.usageCount}`,
+      `${u.email},${u.createdAt},${ROLE_LABELS[u.role] ?? u.role},${banLabel(u.banned)},${SUB_LABELS[u.subscription] ?? u.subscription},${u.usageCount}`,
   );
   const csv = `\uFEFF${[header, ...rows].join('\n')}`;
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -92,171 +104,207 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [subFilter, setSubFilter] = useState('');
   const [bannedFilter, setBannedFilter] = useState('');
+  const [bannedAvailable, setBannedAvailable] = useState<boolean | null>(null);
 
   const [selectedUser, setSelectedUser] = useState<UserDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [detailOpen, setDetailOpen] = useState(false);
+  const detailRequest = useRef<AbortController | null>(null);
+  const [updatingUser, setUpdatingUser] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState(false);
 
-  const [updatingRole, setUpdatingRole] = useState<string | null>(null);
-  const [updatingBan, setUpdatingBan] = useState<string | null>(null);
+  const [globalStats, setGlobalStats] = useState<UserStats | null>(null);
 
-  const [globalStats, setGlobalStats] = useState<{
-    total: number;
-    active: number;
-    banned: number;
-    premium: number;
-  } | null>(null);
+  useEffect(() => () => detailRequest.current?.abort(), []);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 300);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (debouncedSearch) {
-        params.set('search', debouncedSearch);
-      }
-      if (roleFilter) {
-        params.set('role', roleFilter);
-      }
-      if (subFilter) {
-        params.set('subscription', subFilter);
-      }
-      if (bannedFilter) {
-        params.set('banned', bannedFilter);
-      }
-      params.set('page', String(page));
-      params.set('limit', '50');
-
-      const res = await fetch(`/api/admin/users?${params.toString()}`);
-      const data: UsersResponse = await res.json();
-      setUsers(data.users ?? []);
-      setTotal(data.total ?? 0);
-    } catch {
-      setUsers([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, roleFilter, subFilter, bannedFilter, page]);
-
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
-
-  useEffect(() => {
-    setPage(0);
-  }, [debouncedSearch, roleFilter, subFilter, bannedFilter]);
-
-  useEffect(() => {
-    const fetchGlobalStats = async () => {
-      try {
-        const [allRes, bannedRes, premiumRes] = await Promise.all([
-          fetch('/api/admin/users?limit=1').then((r) => r.json()),
-          fetch('/api/admin/users?banned=true&limit=1').then((r) => r.json()),
-          fetch('/api/admin/users?subscription=basic&limit=1').then((r) => r.json()),
-        ]);
-        const allTotal = allRes.total ?? 0;
-        const bannedTotal = bannedRes.total ?? 0;
-        const premiumTotal = premiumRes.total ?? 0;
-        setGlobalStats({
-          total: allTotal,
-          active: allTotal - bannedTotal,
-          banned: bannedTotal,
-          premium: premiumTotal,
-        });
-      } catch {
-        // ignore
-      }
-    };
-    fetchGlobalStats();
-  }, []);
-
-  const openDetail = async (userId: string) => {
-    setDetailOpen(true);
-    setDetailLoading(true);
-    try {
-      const res = await fetch(`/api/admin/users/${userId}`);
-      const data: UserDetail = await res.json();
-      setSelectedUser(data);
-    } catch {
-      setSelectedUser(null);
-    } finally {
-      setDetailLoading(false);
-    }
-  };
-
-  const handleRoleChange = async (userId: string, newRole: string) => {
-    setUpdatingRole(userId);
-    try {
-      await fetch(`/api/admin/users/${userId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: newRole }),
-      });
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u)));
-      if (selectedUser?.user.id === userId) {
-        setSelectedUser((prev) =>
-          prev ? { ...prev, user: { ...prev.user, role: newRole } } : prev,
-        );
-      }
-    } catch {
-      // ignore
-    } finally {
-      setUpdatingRole(null);
-    }
-  };
-
-  const handleBanToggle = async (userId: string, banned: boolean) => {
-    const action = banned ? 'مسدود کردن' : 'رفع مسدودی';
-    // eslint-disable-next-line no-alert
-    if (!window.confirm(`آیا از ${action} این کاربر اطمینان دارید؟`)) {
+    if (search === debouncedSearch) {
       return;
     }
-    setUpdatingBan(userId);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
+
+  const fetchUsers = useCallback(
+    async (signal: AbortSignal) => {
+      setLoading(true);
+      setLoadError(false);
+      try {
+        const params = new URLSearchParams();
+        if (debouncedSearch) {
+          params.set('search', debouncedSearch);
+        }
+        if (roleFilter) {
+          params.set('role', roleFilter);
+        }
+        if (subFilter) {
+          params.set('subscription', subFilter);
+        }
+        if (bannedFilter) {
+          params.set('banned', bannedFilter);
+        }
+        params.set('page', String(page));
+        params.set('limit', '50');
+
+        const res = await fetch(`/api/admin/users?${params.toString()}`, { signal });
+        if (!res.ok) {
+          throw new Error('Users unavailable');
+        }
+        const data: UsersResponse = await res.json();
+        if (!Array.isArray(data.users) || !Number.isSafeInteger(data.total) || data.total < 0) {
+          throw new Error('Invalid users payload');
+        }
+        if (!signal.aborted) {
+          setUsers(data.users);
+          setTotal(data.total);
+        }
+      } catch {
+        if (!signal.aborted) {
+          setUsers([]);
+          setLoadError(true);
+        }
+      } finally {
+        if (!signal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [debouncedSearch, roleFilter, subFilter, bannedFilter, page],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchUsers(controller.signal);
+    return () => controller.abort();
+  }, [fetchUsers, retry]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchGlobalStats = async () => {
+      try {
+        const res = await fetch('/api/admin/users?limit=1', { signal: controller.signal });
+        if (!res.ok) {
+          throw new Error('User statistics unavailable');
+        }
+        const data: UsersResponse = await res.json();
+        if (!controller.signal.aborted) {
+          setGlobalStats(data.stats ?? null);
+          setBannedAvailable(data.bannedAvailable ?? null);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setGlobalStats(null);
+        }
+      }
+    };
+    void fetchGlobalStats();
+    return () => controller.abort();
+  }, [retry]);
+
+  const openDetail = async (userId: string) => {
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setSelectedUser(null);
     try {
-      await fetch(`/api/admin/users/${userId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ banned }),
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+        signal: controller.signal,
       });
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, banned } : u)));
-      if (selectedUser?.user.id === userId) {
-        setSelectedUser((prev) => (prev ? { ...prev, user: { ...prev.user, banned } } : prev));
+      if (!res.ok) {
+        throw new Error('User details unavailable');
+      }
+      const data: UserDetail = await res.json();
+      if (!controller.signal.aborted) {
+        setSelectedUser(data);
       }
     } catch {
-      // ignore
+      if (!controller.signal.aborted) {
+        setSelectedUser(null);
+      }
     } finally {
-      setUpdatingBan(null);
+      if (!controller.signal.aborted) {
+        detailRequest.current = null;
+        setDetailLoading(false);
+      }
     }
   };
 
-  const displayStats = globalStats ?? {
-    total,
-    active: users.filter((u) => !u.banned).length,
-    banned: users.filter((u) => u.banned).length,
-    premium: users.filter((u) => u.subscription !== 'free').length,
+  const updateUser = async (id: string, changes: { role?: string; banned?: boolean }) => {
+    setUpdateError(false);
+    setUpdatingUser(id);
+    try {
+      const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(changes),
+      });
+      if (!response.ok || (await response.json()).ok !== true) {
+        throw new Error('User update was not confirmed');
+      }
+      setSelectedUser((previous) =>
+        previous?.user.id === id
+          ? { ...previous, user: { ...previous.user, ...changes } }
+          : previous,
+      );
+      setRetry((previous) => previous + 1);
+    } catch {
+      setUpdateError(true);
+    } finally {
+      setUpdatingUser(null);
+    }
+  };
+
+  const toggleBan = (user: User) => {
+    const banned = user.banned === false;
+    const action = banned ? 'ثبت علامت مسدودی' : 'حذف علامت مسدودی';
+    // eslint-disable-next-line no-alert
+    if (window.confirm(`آیا از ${action} این کاربر اطمینان دارید؟`)) {
+      void updateUser(user.id, { banned });
+    }
   };
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black text-(--text-primary)">مدیریت کاربران</h1>
-        <p className="mt-1 text-sm text-(--text-muted)">{total} کاربر ثبت‌نام شده</p>
+        {updateError ? (
+          <p role="alert" className="mt-1 text-sm text-danger">
+            تغییر کاربر تأیید نشد.
+          </p>
+        ) : null}
+        {!loading && !loadError ? (
+          <p className="mt-1 text-sm text-(--text-muted)">{total} نتیجه</p>
+        ) : null}
+        {bannedAvailable === true ? (
+          <p className="mt-1 text-sm text-(--text-muted)">
+            علامت مسدودی فقط در پنل ثبت می‌شود و دسترسی حساب را تغییر نمی‌دهد.
+          </p>
+        ) : null}
+        {bannedAvailable === false ? (
+          <p className="mt-1 text-sm text-(--text-muted)">
+            وضعیت مسدودی در منبع دادهٔ فعلی در دسترس نیست.
+          </p>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatCard title="کل کاربران" value={displayStats.total} icon="👥" />
-        <StatCard title="فعال" value={displayStats.active} icon="✅" />
-        <StatCard title="مسدود شده" value={displayStats.banned} icon="🚫" />
-        <StatCard title="پریمیوم" value={displayStats.premium} icon="⭐" />
+        <StatCard title="کل کاربران" value={globalStats?.total ?? '—'} icon="👥" />
+        <StatCard title="بدون علامت مسدودی" value={globalStats?.active ?? '—'} icon="✅" />
+        <StatCard title="دارای علامت مسدودی" value={globalStats?.banned ?? '—'} icon="🚫" />
+        <StatCard title="اشتراک پولی فعال" value={globalStats?.premium ?? '—'} icon="⭐" />
       </div>
-      <p className="text-xs text-(--text-muted)">
-        صفحه {page + 1} از {Math.ceil(total / 50) || 1}
-        {globalStats ? ' • آمار کلی تمام کاربران' : ''}
-      </p>
+      {!loading && !loadError && total > 0 ? (
+        <p className="text-xs text-(--text-muted)">
+          صفحه {page + 1} از {Math.ceil(total / 50)}
+        </p>
+      ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchInput
@@ -267,7 +315,10 @@ export default function UsersPage() {
         />
         <select
           value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value)}
+          onChange={(e) => {
+            setRoleFilter(e.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
           aria-label="فیلتر نقش کاربر"
         >
@@ -278,26 +329,39 @@ export default function UsersPage() {
         </select>
         <select
           value={subFilter}
-          onChange={(e) => setSubFilter(e.target.value)}
+          onChange={(e) => {
+            setSubFilter(e.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
           aria-label="فیلتر نوع اشتراک"
         >
           <option value="">همه اشتراک‌ها</option>
           <option value="free">رایگان</option>
           <option value="basic">پایه</option>
+          <option value="trial">آزمایشی</option>
           <option value="pro">حرفه‌ای</option>
         </select>
         <select
           value={bannedFilter}
-          onChange={(e) => setBannedFilter(e.target.value)}
+          onChange={(e) => {
+            setBannedFilter(e.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
+          disabled={bannedAvailable !== true}
           aria-label="فیلتر وضعیت مسدودی"
         >
           <option value="">همه وضعیت‌ها</option>
-          <option value="false">فعال</option>
-          <option value="true">مسدود</option>
+          <option value="false">بدون علامت مسدودی</option>
+          <option value="true">دارای علامت مسدودی</option>
         </select>
-        <Button variant="secondary" size="sm" onClick={() => downloadCSV(users)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => downloadCSV(users)}
+          disabled={loading || loadError || users.length === 0}
+        >
           خروجی CSV
         </Button>
       </div>
@@ -308,6 +372,23 @@ export default function UsersPage() {
             return (
               <div className="flex items-center justify-center py-20">
                 <LoadingSpinner size="lg" />
+              </div>
+            );
+          }
+          if (loadError) {
+            return (
+              <div role="alert" className="space-y-3 py-8 text-center">
+                <p>فهرست کاربران در دسترس نیست. این خطا به معنی صفر بودن تعداد کاربران نیست.</p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setGlobalStats(null);
+                    setRetry((n) => n + 1);
+                  }}
+                >
+                  تلاش دوباره
+                </Button>
               </div>
             );
           }
@@ -348,28 +429,30 @@ export default function UsersPage() {
                     <Tag variant={user.subscription === 'free' ? 'default' : 'success'}>
                       {SUB_LABELS[user.subscription] ?? user.subscription}
                     </Tag>
-                    {user.banned ? <Tag variant="danger">مسدود</Tag> : null}
-
                     <select
-                      value={user.role}
-                      onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                      disabled={updatingRole === user.id}
-                      className="rounded-sm border border-(--border-medium) bg-(--surface-1) px-2 py-1 text-xs text-(--text-primary) focus:outline-hidden disabled:opacity-50"
                       aria-label="تغییر نقش کاربر"
+                      value={user.role}
+                      disabled={updatingUser !== null}
+                      onChange={(event) => void updateUser(user.id, { role: event.target.value })}
+                      className="rounded border border-(--border-light) bg-(--surface-1) px-2 py-1 text-sm"
                     >
-                      <option value="user">کاربر</option>
-                      <option value="editor">ویرایشگر</option>
-                      <option value="admin">مدیر</option>
+                      {Object.entries(ROLE_LABELS).map(([role, label]) => (
+                        <option key={role} value={role}>
+                          {label}
+                        </option>
+                      ))}
                     </select>
-
-                    <Button
-                      variant={user.banned ? 'secondary' : 'danger'}
-                      size="sm"
-                      isLoading={updatingBan === user.id}
-                      onClick={() => handleBanToggle(user.id, !user.banned)}
-                    >
-                      {user.banned ? 'رفع مسدودی' : 'مسدود'}
-                    </Button>
+                    {bannedAvailable === true && user.banned !== null ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={updatingUser !== null}
+                        onClick={() => toggleBan(user)}
+                      >
+                        {user.banned ? 'حذف علامت مسدودی' : 'ثبت علامت مسدودی'}
+                      </Button>
+                    ) : null}
+                    {user.banned ? <Tag variant="danger">دارای علامت مسدودی</Tag> : null}
                   </div>
                 </div>
               ))}
@@ -378,11 +461,15 @@ export default function UsersPage() {
         })()}
       </Card>
 
-      <Pagination current={page} total={total} pageSize={50} onChange={setPage} />
+      {!loading && !loadError && total > 0 ? (
+        <Pagination current={page} total={total} pageSize={50} onChange={setPage} />
+      ) : null}
 
       <Modal
         isOpen={detailOpen}
         onClose={() => {
+          detailRequest.current?.abort();
+          detailRequest.current = null;
           setDetailOpen(false);
           setSelectedUser(null);
         }}
@@ -413,7 +500,11 @@ export default function UsersPage() {
                       <Tag variant={ROLE_VARIANTS[selectedUser.user.role] ?? 'default'}>
                         {ROLE_LABELS[selectedUser.user.role] ?? selectedUser.user.role}
                       </Tag>
-                      {selectedUser.user.banned ? <Tag variant="danger">مسدود</Tag> : null}
+                      {selectedUser.user.banned === null ? (
+                        <Tag variant="default">وضعیت مسدودی نامشخص</Tag>
+                      ) : selectedUser.user.banned ? (
+                        <Tag variant="danger">دارای علامت مسدودی</Tag>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -421,31 +512,33 @@ export default function UsersPage() {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.usage.count}
+                      {selectedUser.usage?.count ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">تعداد استفاده</p>
                   </div>
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.sessions}
+                      {selectedUser.sessions ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">نشست‌ها</p>
                   </div>
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.payments.count}
+                      {selectedUser.payments?.count ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">پرداخت‌ها</p>
                   </div>
                   <div className="rounded-md bg-(--surface-2) p-3 text-center">
                     <p className="text-2xl font-black text-(--text-primary)">
-                      {selectedUser.usage.tools.length}
+                      {selectedUser.usage?.tools.length ?? 'ناموجود'}
                     </p>
                     <p className="text-xs text-(--text-muted)">ابزارهای استفاده شده</p>
                   </div>
                 </div>
 
-                {selectedUser.subscription.plan ? (
+                {selectedUser.subscription === null ? (
+                  <p className="text-sm text-(--text-muted)">اطلاعات اشتراک در دسترس نیست.</p>
+                ) : selectedUser.subscription.plan ? (
                   <div className="rounded-md border border-(--border-light) p-4">
                     <h3 className="mb-2 text-sm font-bold text-(--text-primary)">اشتراک</h3>
                     <div className="flex items-center gap-3 text-sm">
@@ -470,7 +563,7 @@ export default function UsersPage() {
                   </div>
                 ) : null}
 
-                {selectedUser.usage.tools.length > 0 && (
+                {selectedUser.usage && selectedUser.usage.tools.length > 0 ? (
                   <div className="rounded-md border border-(--border-light) p-4">
                     <h3 className="mb-2 text-sm font-bold text-(--text-primary)">
                       ابزارهای استفاده شده
@@ -483,9 +576,11 @@ export default function UsersPage() {
                       ))}
                     </div>
                   </div>
-                )}
+                ) : null}
 
-                {selectedUser.recentHistory.length > 0 && (
+                {selectedUser.recentHistory === null ? (
+                  <p className="text-sm text-(--text-muted)">سابقهٔ فعالیت در دسترس نیست.</p>
+                ) : selectedUser.recentHistory.length > 0 ? (
                   <div className="rounded-md border border-(--border-light) p-4">
                     <h3 className="mb-2 text-sm font-bold text-(--text-primary)">
                       آخرین فعالیت‌ها
@@ -502,38 +597,7 @@ export default function UsersPage() {
                       ))}
                     </div>
                   </div>
-                )}
-
-                <div className="flex gap-3 border-t border-(--border-light) pt-4">
-                  <div className="flex-1">
-                    <label className="mb-1 block text-xs font-medium text-(--text-muted)">
-                      تغییر نقش
-                    </label>
-                    <select
-                      value={selectedUser.user.role}
-                      onChange={(e) => handleRoleChange(selectedUser.user.id, e.target.value)}
-                      disabled={updatingRole === selectedUser.user.id}
-                      className="w-full rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-sm text-(--text-primary) focus:outline-hidden disabled:opacity-50"
-                      aria-label="تغییر نقش کاربر در جزئیات"
-                    >
-                      <option value="user">کاربر</option>
-                      <option value="editor">ویرایشگر</option>
-                      <option value="admin">مدیر</option>
-                    </select>
-                  </div>
-                  <div className="flex items-end">
-                    <Button
-                      variant={selectedUser.user.banned ? 'secondary' : 'danger'}
-                      size="md"
-                      isLoading={updatingBan === selectedUser.user.id}
-                      onClick={() =>
-                        handleBanToggle(selectedUser.user.id, !selectedUser.user.banned)
-                      }
-                    >
-                      {selectedUser.user.banned ? 'رفع مسدودی' : 'مسدود کردن'}
-                    </Button>
-                  </div>
-                </div>
+                ) : null}
               </div>
             );
           }

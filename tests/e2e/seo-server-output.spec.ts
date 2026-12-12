@@ -30,3 +30,24 @@ test('serves one address-tool heading independently of its interactive component
   expect(headings).toHaveLength(1);
   expect(headings[0]?.[1]).toBe('تبدیل آدرس فارسی به انگلیسی');
 });
+
+test('makes the formal letter guide available and emits one breadcrumb', async ({
+  request,
+  page,
+}) => {
+  const path = '/writing-tools/formal-letter';
+  const response = await request.get(path);
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toContain('راهنمای نوشتن و دریافت نامه اداری');
+
+  await page.goto(path);
+  await expect(
+    page.getByRole('heading', { name: 'راهنمای نوشتن و دریافت نامه اداری' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'چه خروجی‌هایی در دسترس است؟' })).toBeVisible();
+  await expect(page.getByText('فایل HTML رایگان واترمارک دارد.', { exact: false })).toBeVisible();
+  const schemas = await page
+    .locator('script[type="application/ld+json"]')
+    .evaluateAll((scripts) => scripts.map((script) => JSON.parse(script.textContent ?? '{}')));
+  expect(schemas.filter((schema) => schema['@type'] === 'BreadcrumbList')).toHaveLength(1);
+});
