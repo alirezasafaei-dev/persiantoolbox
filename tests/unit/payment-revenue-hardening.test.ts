@@ -71,7 +71,7 @@ describe('payment revenue hardening', () => {
     expect(webhookSource).toContain('subscriptionId = randomUUID()');
     expect(verificationSource).not.toContain('`sub_${randomUUID()}`');
     expect(webhookSource).not.toContain('`sub_${randomUUID()}`');
-    expect(verificationSource).toContain('FROM payment_fulfillments WHERE payment_id = $1');
+    expect(verificationSource).toContain('FROM payment_fulfillments f');
     expect(verificationSource).toContain('INSERT INTO payment_fulfillments');
     expect(webhookSource).toContain('INSERT INTO payment_fulfillments');
   });
@@ -86,7 +86,7 @@ describe('payment revenue hardening', () => {
   it('marks checkout rows failed when gateway creation throws', () => {
     const paymentSource = source('lib/payments/payment-integration.ts');
     expect(paymentSource).toContain(
-      'UPDATE payments SET status = $1, failure_code = $2, failure_message = $3',
+      "UPDATE payments SET status = 'failed', failure_code = 'CHECKOUT_FAILED'",
     );
     expect(paymentSource).toContain("'failed'");
   });
@@ -121,7 +121,7 @@ describe('payment revenue hardening', () => {
     expect(confirmSource).toContain('await getPaymentByAuthority(authority)');
     expect(confirmSource).toContain('payment.userId !== user.id');
     expect(confirmSource.indexOf('payment.userId !== user.id')).toBeLessThan(
-      confirmSource.indexOf('verifyPaymentCallback(gatewayAuthority'),
+      confirmSource.indexOf('const result = await verifyPaymentCallback('),
     );
     expect(confirmSource).toContain("from '@/lib/payments/payment-verification'");
   });

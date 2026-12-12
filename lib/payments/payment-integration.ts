@@ -18,6 +18,7 @@ import {
   type PaymentGatewayAdapter,
   type PaymentConfig,
 } from '@shared/payments';
+import { hasPaymentAwaitingFulfillment } from '@/lib/payments/payment-followup';
 import { resolvePaymentsCallbackUrl } from '@/lib/payments/payment-urls';
 
 export type PaymentStatus =
@@ -90,7 +91,7 @@ function mapPayment(row: PaymentRow): Payment {
     status: row.status as PaymentStatus,
     description: row.description,
     metadata: parseMetadata(row.metadata),
-    createdAt: new Date(Number(row.created_at)).toISOString(),
+    createdAt: new Date(Number(row.created_at)).toJSON() ?? '',
     completedAt: row.completed_at ? new Date(Number(row.completed_at)).toISOString() : undefined,
     gatewayAmountIrr: row.gateway_amount_irr !== null ? Number(row.gateway_amount_irr) : undefined,
     gatewayAuthority: row.gateway_authority ?? undefined,
@@ -122,11 +123,12 @@ export async function createPayment(
   method: PaymentMethod,
   description: string,
   metadata?: Record<string, unknown>,
+  insert: typeof query = query,
 ): Promise<Payment> {
   const id = randomUUID();
   const now = Date.now();
 
-  await query(
+  await insert(
     `INSERT INTO payments (id, user_id, amount, currency, method, status, description, metadata, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
@@ -188,7 +190,7 @@ export async function getPaymentByAuthority(authority: string): Promise<Payment 
   return row ? mapPayment(row) : undefined;
 }
 
-function getPaymentAdapter(): PaymentGatewayAdapter {
+export function getPaymentAdapter(): PaymentGatewayAdapter {
   const merchantId = process.env['ZARINPAL_MERCHANT_ID']?.trim() ?? '';
   const isProduction = process.env['NODE_ENV'] === 'production';
   if (!merchantId && isProduction) {
@@ -212,74 +214,83 @@ export async function createPaymentCheckout(
   metadata?: Record<string, unknown>,
 ): Promise<{ payment: Payment; checkoutUrl: string }> {
   const gatewayAmountRial = tomanToRial(amount);
-  const payment = await createPayment(userId, amount, method, description, {
-    ...metadata,
-    amountToman: amount,
-    gatewayAmountRial,
+  const adapter = getPaymentAdapter();
+  const payment = await withTransaction(async (txQuery) => {
+    const owner = await txQuery('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    if (owner.rowCount !== 1) {
+      throw new Error('PAYMENT_STATUS_UNAVAILABLE');
+    }
+    if (await hasPaymentAwaitingFulfillment(userId, txQuery)) {
+      throw new Error('PAYMENT_FOLLOWUP_REQUIRED');
+    }
+    return createPayment(
+      userId,
+      amount,
+      method,
+      description,
+      {
+        ...metadata,
+        amountToman: amount,
+        gatewayAmountRial,
+        checkoutReserved: true,
+      },
+      txQuery,
+    );
   });
 
+  let checkout;
   try {
-    const adapter = getPaymentAdapter();
-    const checkout = await adapter.createCheckout({
+    checkout = await adapter.createCheckout({
       paymentId: payment.id,
       amount: gatewayAmountRial,
       currency: 'IRR',
       callbackUrl,
       description,
     });
-    const gatewayAuthority = normalizeZarinpalAuthority(checkout.gatewayRef);
-    await query(
-      `UPDATE payments
-       SET metadata = $1,
-           gateway_authority = $2,
-           gateway_amount_irr = $3,
-           gateway_name = $4
-       WHERE id = $5`,
-      [
-        JSON.stringify({
-          ...metadata,
-          amountToman: amount,
-          gatewayAmountRial,
-          gatewayAuthority,
-          gatewayRef: checkout.gatewayRef,
-        }),
-        gatewayAuthority,
-        gatewayAmountRial,
-        'zarinpal',
-        payment.id,
-      ],
-    );
-
-    return {
-      payment: {
-        ...payment,
-        gatewayAuthority,
-        gatewayAmountIrr: gatewayAmountRial,
-        gatewayName: 'zarinpal',
-        metadata: {
-          ...metadata,
-          amountToman: amount,
-          gatewayAmountRial,
-          gatewayAuthority,
-          gatewayRef: checkout.gatewayRef,
-        },
-      },
-      checkoutUrl: checkout.redirectUrl,
-    };
   } catch (error) {
-    const errorCode = error instanceof Error ? error.message : 'UNKNOWN';
+    // The returned URL is only published after persisting the Authority.
     await query(
-      `UPDATE payments SET status = $1, failure_code = $2, failure_message = $3
-       WHERE id = $4 AND status = $5`,
-      ['failed', 'CHECKOUT_FAILED', String(errorCode).slice(0, 200), payment.id, 'pending'],
+      `UPDATE payments SET status = 'failed', failure_code = 'CHECKOUT_FAILED'
+       WHERE id = $1 AND status = 'pending' AND gateway_authority IS NULL`,
+      [payment.id],
     );
-    agentLogger.error('payments', 'checkout_failed', `Payment checkout failed: ${payment.id}`, {
-      error: errorCode,
-      method,
-      amount,
-    });
     throw error;
   }
+
+  const gatewayAuthority = normalizeZarinpalAuthority(checkout.gatewayRef);
+  // Observe the timestamp after issuance to avoid expiring an Authority early.
+  const authorityObservedAt = Date.now();
+  const gatewayEnvironment = process.env['ZARINPAL_MODE'] === 'sandbox' ? 'sandbox' : 'production';
+  const authorityMode = process.env['ZARINPAL_MERCHANT_ID']?.trim() ? gatewayEnvironment : 'mock';
+  const checkoutMetadata = {
+    ...metadata,
+    amountToman: amount,
+    gatewayAmountRial,
+    gatewayAuthority,
+    gatewayRef: checkout.gatewayRef,
+    authorityObservedAt,
+    authorityMode,
+  };
+  const saved = await query(
+    `UPDATE payments
+     SET metadata = $1, gateway_authority = $2, gateway_amount_irr = $3, gateway_name = 'zarinpal'
+     WHERE id = $4 AND status = 'pending' AND gateway_authority IS NULL`,
+    [JSON.stringify(checkoutMetadata), gatewayAuthority, gatewayAmountRial, payment.id],
+  );
+  if (saved.rowCount !== 1) {
+    throw new Error('PAYMENT_STATUS_UNAVAILABLE');
+  }
+
+  return {
+    payment: {
+      ...payment,
+      gatewayAuthority,
+      gatewayAmountIrr: gatewayAmountRial,
+      gatewayName: 'zarinpal',
+      metadata: checkoutMetadata,
+    },
+    checkoutUrl: checkout.redirectUrl,
+  };
 }
 
 /**

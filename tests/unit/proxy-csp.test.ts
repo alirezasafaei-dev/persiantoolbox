@@ -2,6 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { buildCsp, buildReportOnlyCsp, buildStrictCsp, proxy } from '@/proxy';
 
+it.each(['/payments/success', '/payments/failure'])('prevents shared caching on %s', (path) => {
+  const response = proxy(new NextRequest(`https://persiantoolbox.ir${path}`));
+  expect(response.headers.get('Cache-Control')).toContain('private, no-store');
+  expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
+  expect(response.headers.get('Surrogate-Control')).toBe('no-store');
+});
+
 describe('proxy CSP script-src policy', () => {
   it('allows same-origin WASM only in the direct OCR worker response', () => {
     vi.stubEnv('NODE_ENV', 'production');

@@ -44,6 +44,9 @@ export interface CallbackResult {
 }
 
 export interface PaymentGatewayAdapter {
+  inquirePayment?(
+    authority: string,
+  ): Promise<'IN_BANK' | 'FAILED' | 'PAID' | 'VERIFIED' | 'REVERSED' | undefined>;
   createPayment(
     amount: number,
     description: string,
