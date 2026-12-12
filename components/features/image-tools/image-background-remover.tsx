@@ -108,7 +108,7 @@ export default function ImageBackgroundRemover() {
     <div className="space-y-6">
       <Card>
         <div className="p-6 space-y-6">
-          <h2 className="text-2xl font-bold text-(--text-primary)">حذف پس‌زمینه تصویر</h2>
+          <h1 className="text-2xl font-bold text-(--text-primary)">حذف پس‌زمینه تصویر</h1>
 
           <div className="border-2 border-dashed border-(--border-medium) rounded-lg p-8 text-center">
             <p className="text-(--text-secondary) mb-4">تصویر را انتخاب کنید</p>

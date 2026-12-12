@@ -6,16 +6,8 @@ import ToolPageShell from '@/components/ui/ToolPageShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import FinancialTransparencyBox from '@/components/finance/FinancialTransparencyBox';
 
-const OvertimeCalculator = dynamic(
-  () => import('@/components/features/finance/OvertimeCalculator').then((m) => m.default),
-  {
-    loading: () => (
-      <div className="flex flex-col gap-6 animate-pulse">
-        <div className="h-8 w-48 rounded-lg bg-(--surface-2)" />
-        <div className="h-64 rounded-lg bg-(--surface-2)" />
-      </div>
-    ),
-  },
+const OvertimeCalculator = dynamic(() =>
+  import('@/components/features/finance/OvertimeCalculator').then((m) => m.default),
 );
 
 const tool = getToolByPathOrThrow('/tools/overtime-calculator');
@@ -72,7 +64,7 @@ export default function OvertimeCalculatorRoute() {
           }),
         }}
       />
-      <OvertimeCalculator />
+      <OvertimeCalculator headingLevel={1} />
       <FinancialTransparencyBox
         calculationName="محاسبه‌گر اضافه کاری"
         formulaSummary="۴۰٪ اضافه بر حقوق پایه"
