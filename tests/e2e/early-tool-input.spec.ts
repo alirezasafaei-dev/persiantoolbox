@@ -63,6 +63,65 @@ for (const width of [390, 1440]) {
     }
   });
 
+  test(`enables the formal letter form only after draft initialization at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'persian-tools.formal-letter.v1',
+        JSON.stringify([
+          {
+            id: 'fl_fixture',
+            data: {
+              senderName: 'فرستنده نمونه',
+              recipientName: 'گیرنده نمونه',
+              letterType: 'request',
+              subject: 'موضوع پیش‌نویس',
+              salutation: 'با سلام و احترام',
+              body: 'این متن نامه آزمایشی است.',
+              closing: 'با سپاس',
+              letterDate: '2026-12-12',
+              templateId: 'formal',
+              additionalParagraphs: [],
+            },
+            selectedPremiumParagraphs: [],
+            createdAt: '2026-12-12T08:00:00Z',
+            updatedAt: '2026-12-12T08:00:00Z',
+          },
+        ]),
+      );
+    });
+    let release = () => {};
+    const scripts = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
+      await scripts;
+      await route.continue();
+    });
+    try {
+      await page.goto('/writing-tools/formal-letter', { waitUntil: 'commit' });
+      const subject = page.getByLabel('موضوع *', { exact: true });
+      const preview = page.getByRole('button', { name: 'مشاهده پیش‌نمایش', exact: true });
+      await expect(subject).toBeVisible();
+      await expect(subject).toBeDisabled();
+      await expect(preview).toBeDisabled();
+
+      release();
+      await expect(subject).toBeEnabled();
+      await expect(preview).toBeEnabled();
+      await expect(subject).toHaveValue('موضوع پیش‌نویس');
+      await subject.fill('پیگیری درخواست نمونه');
+      await preview.click();
+      const iframe = page.frameLocator('iframe[title="پیش‌نمایش نامه اداری"]');
+      await expect(iframe.locator('.subject-line')).toContainText('پیگیری درخواست نمونه');
+      await expect(page.getByRole('button', { name: 'تأیید و دانلود', exact: true })).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+
   test(`preserves early salary values including clearing a default at ${width}px`, async ({
     page,
   }) => {
