@@ -237,15 +237,6 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
 
   return (
     <div className="space-y-8">
-      <div className="space-y-3">
-        <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">
-          گواهی سابقه کار حرفه‌ای
-        </h1>
-        <p className="text-sm text-(--text-muted)">
-          ساخت گواهی سابقه کار رسمی، مدرن و دو زبانه — بدون نیاز به سرور
-        </p>
-      </div>
-
       <div className="flex gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
