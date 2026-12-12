@@ -5,14 +5,16 @@ const rates = { USD: 1, EUR: 0.9, GBP: 0.8, AED: 3.67, TRY: 40, IRR: 1000000 };
 let currency: unknown;
 let crypto: unknown;
 let gold: unknown;
-const fetchSource = vi.fn(async (url: string) => ({
-  ok: true,
-  json: async () =>
-    url.includes('exchangerate') ? currency : url.includes('tether-gold') ? gold : crypto,
-}));
+async function fixtureResponse(url: string) {
+  let payload = crypto;
+  if (url.includes('exchangerate')) payload = currency;
+  if (url.includes('tether-gold')) payload = gold;
+  return { ok: true, json: async () => payload };
+}
+const fetchSource = vi.fn(fixtureResponse);
 beforeEach(() => {
   vi.resetModules();
-  fetchSource.mockClear();
+  fetchSource.mockReset().mockImplementation(fixtureResponse);
   currency = { rates };
   crypto = {
     bitcoin: { usd: 80000, usd_24h_change: 1 },
@@ -68,4 +70,44 @@ it('shares concurrent refresh work and preserves the original timestamp on upstr
   expect(stale.data.currencies.IRR.rate).toBe(1000000);
   await GET();
   expect(fetchSource).toHaveBeenCalledTimes(6);
+});
+
+it('serves an independent reference rate even when both CoinGecko calls time out', async () => {
+  fetchSource.mockImplementation(async (url) => {
+    if (url.includes('coingecko')) throw new DOMException('Timed out', 'TimeoutError');
+    return fixtureResponse(url);
+  });
+  const { GET } = await import('@/app/api/market/route');
+  const req = new Request('https://example.test/api/market?scope=fx');
+  const [first, second] = await Promise.all([GET(req), GET(req)]);
+  expect(first.status).toBe(200);
+  expect(second.status).toBe(200);
+  expect(fetchSource).toHaveBeenCalledTimes(1);
+  expect(await first.json()).toMatchObject({
+    ok: true,
+    data: {
+      currencies: { IRR: { rate: 1000000 } },
+      sources: ['exchangerate-api'],
+      freshness: 'live',
+    },
+  });
+  expect(await (await GET(req)).json()).toMatchObject({
+    ok: true,
+    data: { freshness: 'cached' },
+  });
+  expect((await GET()).status).toBe(503);
+});
+
+it('keeps reference FX unavailable when IRR is invalid and bounds retries', async () => {
+  vi.useFakeTimers();
+  currency = { rates: { ...rates, IRR: 0 } };
+  const { GET } = await import('@/app/api/market/route');
+  const req = new Request('https://example.test/api/market?scope=fx');
+  const get = () => GET(req);
+  expect((await get()).status).toBe(503);
+  expect((await get()).headers.get('retry-after')).toBe('30');
+  expect(fetchSource).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(31000);
+  currency = { rates };
+  expect((await get()).status).toBe(200);
 });

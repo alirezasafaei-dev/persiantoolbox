@@ -40,7 +40,9 @@ function calculateSeverance(
   };
 }
 
-export default function SeveranceCalculator() {
+export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
   const [salary, setSalary] = useState('');
   const [years, setYears] = useState('');
   const [months, setMonths] = useState('');
@@ -55,7 +57,9 @@ export default function SeveranceCalculator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-lg font-bold text-(--text-primary)">محاسبه حق سنوات و مرخصی</h2>
+        <Heading className="text-lg font-bold text-(--text-primary)">
+          محاسبه حق سنوات و مرخصی
+        </Heading>
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label
@@ -138,7 +142,9 @@ export default function SeveranceCalculator() {
           aria-live="polite"
         >
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">حق سنوات</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              حق سنوات
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)">سابقه کل</span>
@@ -156,7 +162,9 @@ export default function SeveranceCalculator() {
           </Card>
 
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">مرخصی استفاده نشده</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              مرخصی استفاده نشده
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)">روزهای باقیمانده</span>
