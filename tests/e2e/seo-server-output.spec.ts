@@ -34,8 +34,12 @@ test('serves one address-tool heading independently of its interactive component
 test.describe('PDF navigation without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('links the PDF tools hub to the administrative guide', async ({ page }) => {
-    const response = await page.goto('/pdf-tools');
+  test('links the PDF tools hub to the administrative guide', async ({ page, baseURL }) => {
+    const origin = new URL('/pdf-tools', baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    const response = await page.goto('/pdf-tools', { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(200);
     const guide = page.getByRole('link', { name: 'راهنمای PDF برای کارهای اداری و استخدامی' });
     await expect(guide).toHaveAttribute('href', '/pdf-tools/uses');
