@@ -16,7 +16,7 @@ type MetricRow = {
 
 type HealthStatus = {
   ok: boolean;
-  connected: boolean;
+  connected?: boolean;
   readonly?: boolean;
   property?: string | null;
   candidates?: string[];
@@ -30,16 +30,16 @@ type PerformanceData = {
   windows: {
     current: { startDate: string; endDate: string };
     previous: { startDate: string; endDate: string };
-  };
+  } | null;
   totals: null | {
-    current: Omit<MetricRow, 'key'>;
-    previous: Omit<MetricRow, 'key'>;
+    current: Omit<MetricRow, 'key'> | null;
+    previous: Omit<MetricRow, 'key'> | null;
     change: {
       clicks: number | null;
       impressions: number | null;
       ctr: number;
       position: number;
-    };
+    } | null;
   };
   daily: Array<MetricRow & { date: string }>;
   queries: Array<MetricRow & { query: string }>;
@@ -60,7 +60,7 @@ type SitemapData = {
     isPending: boolean;
     errors: number;
     warnings: number;
-    contents: Array<{ type: string; submitted: number; indexed: number }>;
+    contents: Array<{ type: string; submitted: number }>;
   }>;
   error?: string;
 };
@@ -98,21 +98,30 @@ export default function GoogleSearchConsolePage() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    let loadError = 'دریافت اطلاعات Search Console ناموفق بود.';
     try {
-      const performanceParams = new URLSearchParams({ action: 'performance', rowLimit: '100' });
+      const performanceParams = new URLSearchParams({
+        action: 'performance',
+        rowLimit: '100',
+      });
       if (appliedPage.trim()) {
         performanceParams.set('page', appliedPage.trim());
       }
 
-      const [healthResponse, performanceResponse, sitemapResponse] = await Promise.all([
-        fetch('/api/admin/google-search-console?action=health').then((response) => response.json()),
-        fetch(`/api/admin/google-search-console?${performanceParams.toString()}`).then((response) =>
-          response.json(),
-        ),
-        fetch('/api/admin/google-search-console?action=sitemaps').then((response) =>
-          response.json(),
-        ),
+      const responses = await Promise.all([
+        fetch('/api/admin/google-search-console?action=health'),
+        fetch(`/api/admin/google-search-console?${performanceParams}`),
+        fetch('/api/admin/google-search-console?action=sitemaps'),
       ]);
+      if (responses.some((response) => response.status === 401 || response.status === 403)) {
+        loadError = 'به گزارش سرچ کنسول دسترسی ندارید.';
+      }
+      if (responses.some((response) => !response.ok)) {
+        throw new Error(loadError);
+      }
+      const [healthResponse, performanceResponse, sitemapResponse] = await Promise.all(
+        responses.map((response) => response.json()),
+      );
 
       setHealth(healthResponse as HealthStatus);
       setPerformance(performanceResponse as PerformanceData);
@@ -120,8 +129,7 @@ export default function GoogleSearchConsolePage() {
     } catch {
       setHealth({
         ok: false,
-        connected: false,
-        error: 'دریافت اطلاعات Search Console ناموفق بود.',
+        error: loadError,
       });
       setPerformance(null);
       setSitemaps(null);
@@ -151,6 +159,9 @@ export default function GoogleSearchConsolePage() {
     );
   }
 
+  const connectionKnown = typeof health?.connected === 'boolean';
+  const connectionTone = health?.connected ? 'bg-success' : 'bg-danger';
+  const connectionLabel = health?.connected ? 'متصل و فقط‌خواندنی' : 'قطع';
   const current = performance?.totals?.current;
   const previous = performance?.totals?.previous;
   const change = performance?.totals?.change;
@@ -161,12 +172,6 @@ export default function GoogleSearchConsolePage() {
     sitemaps?.sitemaps.reduce(
       (sum, item) =>
         sum + item.contents.reduce((innerSum, content) => innerSum + content.submitted, 0),
-      0,
-    ) ?? 0;
-  const totalIndexed =
-    sitemaps?.sitemaps.reduce(
-      (sum, item) =>
-        sum + item.contents.reduce((innerSum, content) => innerSum + content.indexed, 0),
       0,
     ) ?? 0;
 
@@ -199,11 +204,11 @@ export default function GoogleSearchConsolePage() {
             <div className="mt-2 flex items-center gap-2">
               <span
                 className={`h-2.5 w-2.5 rounded-full ${
-                  health?.connected ? 'bg-success' : 'bg-danger'
+                  connectionKnown ? connectionTone : 'bg-(--text-muted)'
                 }`}
               />
               <span className="text-sm font-semibold text-(--text-primary)">
-                {health?.connected ? 'متصل و فقط‌خواندنی' : 'قطع'}
+                {connectionKnown ? connectionLabel : 'نامشخص'}
               </span>
             </div>
           </div>
@@ -214,11 +219,11 @@ export default function GoogleSearchConsolePage() {
             </p>
           </div>
           <div className="rounded-md bg-(--surface-2) p-4">
-            <p className="text-xs text-(--text-muted)">بازه جاری</p>
+            <p className="text-xs text-(--text-muted)">بازهٔ داده‌های نهایی</p>
             <p className="mt-2 text-xs font-semibold text-(--text-primary)">
-              {performance
+              {performance?.windows
                 ? `${performance.windows.current.startDate} تا ${performance.windows.current.endDate}`
-                : '-'}
+                : 'داده موجود نیست'}
             </p>
           </div>
         </div>
@@ -255,36 +260,36 @@ export default function GoogleSearchConsolePage() {
         ) : null}
       </Card>
 
-      {current && previous && change ? (
+      {performance?.totals ? (
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="شاخص‌های عملکرد">
           {[
             {
               label: 'کلیک',
-              value: formatNumber(current.clicks),
-              previous: formatNumber(previous.clicks),
-              change: formatChange(change.clicks),
-              tone: changeTone(change.clicks),
+              value: current ? formatNumber(current.clicks) : 'داده موجود نیست',
+              previous: previous ? formatNumber(previous.clicks) : 'داده موجود نیست',
+              change: change ? formatChange(change.clicks) : null,
+              tone: change ? changeTone(change.clicks) : '',
             },
             {
               label: 'نمایش',
-              value: formatNumber(current.impressions),
-              previous: formatNumber(previous.impressions),
-              change: formatChange(change.impressions),
-              tone: changeTone(change.impressions),
+              value: current ? formatNumber(current.impressions) : 'داده موجود نیست',
+              previous: previous ? formatNumber(previous.impressions) : 'داده موجود نیست',
+              change: change ? formatChange(change.impressions) : null,
+              tone: change ? changeTone(change.impressions) : '',
             },
             {
               label: 'CTR',
-              value: formatPercent(current.ctr),
-              previous: formatPercent(previous.ctr),
-              change: formatChange(change.ctr, false),
-              tone: changeTone(change.ctr),
+              value: current ? formatPercent(current.ctr) : 'داده موجود نیست',
+              previous: previous ? formatPercent(previous.ctr) : 'داده موجود نیست',
+              change: change ? formatChange(change.ctr, false) : null,
+              tone: change ? changeTone(change.ctr) : '',
             },
             {
               label: 'میانگین رتبه',
-              value: formatPosition(current.position),
-              previous: formatPosition(previous.position),
-              change: formatChange(change.position, false),
-              tone: changeTone(change.position, true),
+              value: current ? formatPosition(current.position) : 'داده موجود نیست',
+              previous: previous ? formatPosition(previous.position) : 'داده موجود نیست',
+              change: change ? formatChange(change.position, false) : null,
+              tone: change ? changeTone(change.position, true) : '',
             },
           ].map((item) => (
             <Card key={item.label} className="p-4">
@@ -292,7 +297,9 @@ export default function GoogleSearchConsolePage() {
               <p className="mt-2 text-2xl font-black text-(--text-primary)">{item.value}</p>
               <div className="mt-2 flex items-center justify-between gap-2 text-xs">
                 <span className="text-(--text-muted)">قبل: {item.previous}</span>
-                <span className={`font-semibold ${item.tone}`}>{item.change}</span>
+                {item.change !== null ? (
+                  <span className={`font-semibold ${item.tone}`}>{item.change}</span>
+                ) : null}
               </div>
             </Card>
           ))}
@@ -392,7 +399,6 @@ export default function GoogleSearchConsolePage() {
           <div className="grid gap-3 sm:grid-cols-4">
             {[
               ['ثبت‌شده', totalSubmitted],
-              ['ایندکس‌شده', totalIndexed],
               ['هشدار', totalSitemapWarnings],
               ['خطا', totalSitemapErrors],
             ].map(([label, value]) => (

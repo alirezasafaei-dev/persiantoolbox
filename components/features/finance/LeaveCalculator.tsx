@@ -45,7 +45,9 @@ function calculateLeave(
   };
 }
 
-export default function LeaveCalculator() {
+export default function LeaveCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
   const [salary, setSalary] = useState('');
   const [years, setYears] = useState('');
   const [usedDays, setUsedDays] = useState('');
@@ -58,7 +60,7 @@ export default function LeaveCalculator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-lg font-bold text-(--text-primary)">محاسبه مرخصی</h2>
+        <Heading className="text-lg font-bold text-(--text-primary)">محاسبه مرخصی</Heading>
         <div className="grid gap-4 md:grid-cols-3">
           <div>
             <label
@@ -124,7 +126,9 @@ export default function LeaveCalculator() {
           aria-live="polite"
         >
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">مرخصی استحقاقی</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              مرخصی استحقاقی
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)">مرخصی سالانه</span>
@@ -144,7 +148,9 @@ export default function LeaveCalculator() {
           </Card>
 
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">سایر مرخصی‌ها</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              سایر مرخصی‌ها
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)">مرخصی استعلاجی</span>

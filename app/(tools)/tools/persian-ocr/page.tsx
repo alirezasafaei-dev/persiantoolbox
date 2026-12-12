@@ -5,16 +5,8 @@ import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
-const PersianOcr = dynamic(
-  () => import('@/components/features/pdf-tools/PersianOcr').then((m) => m.default),
-  {
-    loading: () => (
-      <div className="space-y-4">
-        <div className="h-64 animate-pulse rounded-lg bg-(--surface-2)" />
-        <div className="h-10 w-48 animate-pulse rounded-md bg-(--surface-2)" />
-      </div>
-    ),
-  },
+const PersianOcr = dynamic(() =>
+  import('@/components/features/pdf-tools/PersianOcr').then((m) => m.default),
 );
 
 const tool = getToolByPathOrThrow('/tools/persian-ocr');
