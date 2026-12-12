@@ -4,7 +4,9 @@ import { Children, isValidElement, type ReactNode } from 'react';
 import BlogPostPage from '@/app/(blog-articles)/blog/[slug]/page';
 import { getCategoryRoute } from '@/lib/blog-normalize';
 import sitemap from '@/app/sitemap';
-import BlogCategoryPage, { generateMetadata } from '@/app/blog/category/[category]/page';
+import BlogCategoryPage, {
+  generateMetadata,
+} from '@/app/(blog-categories)/blog/category/[category]/page';
 
 vi.mock('next/navigation', () => ({
   notFound: () => {
