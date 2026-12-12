@@ -48,7 +48,8 @@ describe('sitemap lastModified integrity', () => {
     ['/text-tools/address-fa-to-en', '2026-11-13'],
     ['/tools/invoice-generator', '2026-11-21'],
     ['/career-tools/work-certificate', '2026-11-27'],
-    ['/writing-tools/formal-letter', '2026-11-13'],
+    ['/date-tools/date-difference', '2026-12-12'],
+    ['/writing-tools/formal-letter', '2026-12-12'],
   ])('reports the verified substantive update date for %s', (path, lastModified) => {
     const entry = sitemap().find(({ url }) => new URL(url).pathname === path);
 
