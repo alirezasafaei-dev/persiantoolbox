@@ -122,6 +122,67 @@ for (const width of [390, 1440]) {
     }
   });
 
+  test(`enables the work certificate only after draft initialization at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'persian-tools.work-certificate.v1',
+        JSON.stringify([
+          {
+            id: 'wc_fixture',
+            data: {
+              employeeName: 'کارمند پیش‌نویس',
+              position: 'کارشناس نمونه',
+              employerName: 'شرکت نمونه',
+              startDate: '2025-03-01',
+              isCurrent: true,
+              issuerName: 'صادرکننده نمونه',
+              issuerPosition: 'مدیر نمونه',
+              certificateDate: '2026-03-01',
+              templateId: 'formal',
+            },
+            createdAt: '2026-03-01T08:00:00Z',
+            updatedAt: '2026-03-01T08:00:00Z',
+          },
+        ]),
+      );
+    });
+    let release = () => {};
+    const scripts = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
+      await scripts;
+      await route.continue();
+    });
+    try {
+      await page.goto('/career-tools/work-certificate', { waitUntil: 'commit' });
+      const form = page.getByRole('group', { name: 'فرم گواهی سابقه کار' });
+      const employee = page.getByLabel('نام و نام خانوادگی *', { exact: true });
+      const preview = page.getByRole('button', { name: 'مشاهده پیش‌نمایش', exact: true });
+      await expect(employee).toBeVisible();
+      await expect(employee).toBeDisabled();
+      await expect(form).toHaveAttribute('aria-busy', 'true');
+      await expect(preview).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'پیش‌نمایش', exact: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'دانلود', exact: true })).toBeDisabled();
+
+      release();
+      await expect(employee).toBeEnabled();
+      await expect(form).toHaveAttribute('aria-busy', 'false');
+      await expect(employee).toHaveValue('کارمند پیش‌نویس');
+      await employee.fill('کارمند آزمایشی');
+      await preview.click();
+      const iframe = page.frameLocator('iframe[title="پیش‌نمایش گواهی - formal"]');
+      await expect(iframe.getByText('کارمند آزمایشی', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'تأیید و دانلود', exact: true })).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+
   test(`preserves early salary values including clearing a default at ${width}px`, async ({
     page,
   }) => {
