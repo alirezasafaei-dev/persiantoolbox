@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeAnalyticsConsent } from '@/shared/consent/analyticsConsent';
+import { ANALYTICS_CONSENT_KEY, writeAnalyticsConsent } from '@/shared/consent/analyticsConsent';
 
 const ORIGINAL_ANALYTICS_ID = process.env['NEXT_PUBLIC_ANALYTICS_ID'];
 
@@ -30,6 +30,35 @@ afterEach(() => {
 });
 
 describe('analytics consent gating', () => {
+  it('discards queued events after revocation and renewal in another tab', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 200 })));
+    vi.stubGlobal('fetch', fetchMock);
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      value: undefined,
+      configurable: true,
+    });
+
+    setAnalyticsConsent(true);
+    const { analytics } = await import('@/lib/monitoring');
+    analytics.trackEvent('tool_complete');
+    const grant = window.localStorage.getItem(ANALYTICS_CONSENT_KEY) ?? '';
+    window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, grant);
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: ANALYTICS_CONSENT_KEY, newValue: null }),
+    );
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: ANALYTICS_CONSENT_KEY, newValue: grant }),
+    );
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    analytics.trackEvent('tool_start');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('does not send analytics events when only advertising consent is granted', async () => {
     const sendBeacon = vi.fn();
     const fetchMock = vi.fn();
