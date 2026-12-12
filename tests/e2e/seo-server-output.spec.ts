@@ -31,6 +31,26 @@ test('serves one address-tool heading independently of its interactive component
   expect(headings[0]?.[1]).toBe('تبدیل آدرس فارسی به انگلیسی');
 });
 
+test.describe('Text tools guidance without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('describes the digit converter on the category page', async ({ page, baseURL }) => {
+    const origin = new URL('/text-tools', baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    const response = await page.goto('/text-tools', { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      /تبدیل رقم‌های فارسی، انگلیسی و عربی/,
+    );
+    const converter = page.locator('a[href="/text-tools/number-converter"]');
+    await expect(converter).toBeVisible();
+    await expect(converter).toContainText('تبدیل رقم‌ها بین فارسی، انگلیسی و عربی');
+  });
+});
+
 test.describe('Structured breadcrumbs without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
