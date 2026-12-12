@@ -35,6 +35,7 @@ test.describe('Tool content without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   for (const path of [
+    '/career-tools/work-certificate',
     '/date-tools',
     '/date-tools/shamsi-gregorian',
     '/text-tools/address-fa-to-en',
