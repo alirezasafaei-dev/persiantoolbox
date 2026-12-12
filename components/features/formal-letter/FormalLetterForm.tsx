@@ -65,6 +65,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<FormalLetterData>(INITIAL_DATA);
+  const [draftReady, setDraftReady] = useState(false);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -95,6 +96,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
       setData(latest.data);
       setSelectedPremiumParagraphs(latest.selectedPremiumParagraphs);
     }
+    setDraftReady(true);
   }, []);
 
   const draft: FormalLetterDraft = useMemo(
@@ -271,9 +273,19 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
   const isTemplateLocked = (id: LetterTemplateId) => !featureGate.availableTemplates.includes(id);
 
   return (
-    <div className="space-y-8">
+    <fieldset
+      className="w-full min-w-0 space-y-8"
+      aria-labelledby="formal-letter-title"
+      aria-busy={!draftReady}
+      disabled={!draftReady}
+    >
       <div className="space-y-3">
-        <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">نامه اداری</h1>
+        <h1
+          id="formal-letter-title"
+          className="text-2xl md:text-3xl font-bold text-(--text-primary)"
+        >
+          نامه اداری
+        </h1>
         <p className="text-sm text-(--text-muted)">
           ساخت نامه اداری رسمی با قالب‌های حرفه‌ای — بدون نیاز به سرور
         </p>
@@ -696,7 +708,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
           }}
         />
       ) : null}
-    </div>
+    </fieldset>
   );
 }
 
