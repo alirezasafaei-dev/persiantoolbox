@@ -1,4 +1,5 @@
 import ButtonLink from '@/shared/ui/ButtonLink';
+import { getButtonClasses } from '@/shared/ui/buttonStyles';
 import { getHomeHeroCopy } from '@/lib/home-copy';
 import { IconCheck } from '@/shared/ui/icons';
 import HeroQuickLinks from '@/components/home/HeroQuickLinks';
@@ -53,9 +54,12 @@ export default function HomeHero({ toolCount }: Props) {
           <ButtonLink href="/search" size="lg" className="px-8">
             {hero.primaryCta} ←
           </ButtonLink>
-          <ButtonLink href="#popular-tools-heading" variant="secondary" size="lg" className="px-8">
+          <a
+            href="#popular-tools-heading"
+            className={getButtonClasses({ variant: 'secondary', size: 'lg', className: 'px-8' })}
+          >
             {hero.secondaryCtaLabel}
-          </ButtonLink>
+          </a>
         </div>
 
         <div
