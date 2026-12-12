@@ -4,7 +4,8 @@ import Link from 'next/link';
 import ToolsHubStructuredData from '@/components/seo/ToolsHubStructuredData';
 import ToolTrustBlock from '@/components/ui/ToolTrustBlock';
 import { buildMetadata } from '@/lib/seo';
-import { getToolByPathOrThrow } from '@/lib/tools-registry';
+import { getIndexableTools, getToolByPathOrThrow } from '@/lib/tools-registry';
+import PageHero from '@/shared/ui/PageHero';
 
 function ToolsDashboardFallback() {
   return (
@@ -15,20 +16,17 @@ function ToolsDashboardFallback() {
   );
 }
 
-const ToolsDashboardPage = dynamic(
-  () =>
-    import('@/components/features/tools-dashboard/ToolsDashboardPage').then(
-      (module) => module.default,
-    ),
-  {
-    loading: ToolsDashboardFallback,
-  },
+const ToolsDashboardPage = dynamic(() =>
+  import('@/components/features/tools-dashboard/ToolsDashboardPage').then(
+    (module) => module.default,
+  ),
 );
 
 const tool = getToolByPathOrThrow('/tools');
 const toolsHubTitle = 'همه ابزارهای آنلاین رایگان فارسی';
 const toolsHubDescription =
   'فهرست کامل ابزارهای آنلاین رایگان فارسی برای PDF، متن، تصویر، تاریخ، محاسبات مالی، اعتبارسنجی و اسناد؛ بدون نصب نرم‌افزار.';
+const toolCount = getIndexableTools().filter((entry) => entry.kind === 'tool').length;
 
 export const metadata = buildMetadata({
   title: 'ابزار آنلاین رایگان فارسی | PDF، متن، تصویر، تاریخ و محاسبه',
@@ -88,7 +86,17 @@ export default function ToolsDashboardRoute() {
   return (
     <div className="space-y-12">
       <ToolsHubStructuredData title={toolsHubTitle} description={toolsHubDescription} />
-      <div className="min-h-screen">
+      <div className="min-h-screen min-w-0 space-y-10 overflow-x-hidden">
+        <PageHero
+          title={toolsHubTitle}
+          description="ابزارهای PDF، متن، تصویر، تاریخ، محاسبات مالی، اعتبارسنجی و اسناد؛ بدون نصب نرم‌افزار و با دسترسی مستقیم."
+          gradient="primary"
+          badges={[
+            { text: `${toolCount} ابزار قابل استفاده`, color: 'primary' },
+            { text: 'بدون ثبت‌نام اجباری', color: 'success' },
+            { text: 'پردازش محلی در ابزارهای پشتیبانی‌شده', color: 'info' },
+          ]}
+        />
         <Suspense fallback={<ToolsDashboardFallback />}>
           <ToolsDashboardPage />
         </Suspense>

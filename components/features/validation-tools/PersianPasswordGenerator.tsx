@@ -103,7 +103,7 @@ export default function PersianPasswordGenerator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-6">
-        <h2 className="text-2xl font-bold text-(--text-primary)">تولید رمز عبور قوی</h2>
+        <h1 className="text-2xl font-bold text-(--text-primary)">تولید رمز عبور قوی</h1>
         <p className="text-sm text-(--text-muted)">
           رمز عبور قوی با کاراکترهای فارسی و انگلیسی تولید کنید. تمام پردازش‌ها محلی است.
         </p>
@@ -159,7 +159,7 @@ export default function PersianPasswordGenerator() {
       {password ? (
         <Card className="p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-(--text-primary)">رمز عبور تولید شده</h3>
+            <h2 className="text-lg font-bold text-(--text-primary)">رمز عبور تولید شده</h2>
             <Button variant="secondary" onClick={copyToClipboard}>
               کپی
             </Button>
