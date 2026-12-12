@@ -4,9 +4,13 @@ test.describe('Discover catalog before hydration', () => {
   test.use({ javaScriptEnabled: false });
 
   for (const width of [390, 1440]) {
-    test(`serves the catalog and its guide at ${width}px`, async ({ page, request }) => {
+    test(`serves the catalog and its guide at ${width}px`, async ({ page, request, baseURL }) => {
       await page.setViewportSize({ width, height: 900 });
-      const response = await page.goto('/ai');
+      const origin = new URL('/ai', baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto('/ai', { waitUntil: 'domcontentloaded' });
       expect(response?.status()).toBe(200);
       expect(response?.headers()['x-robots-tag'] ?? '').not.toContain('noindex');
       await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
