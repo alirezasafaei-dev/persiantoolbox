@@ -186,7 +186,10 @@ export default function AgeCalculatorPage() {
             {result.years} سال و {result.months} ماه و {result.days} روز
           </div>
           <div className="text-sm text-(--text-muted) mt-2">
-            معادل شمسی: {result.persian.year}/{String(result.persian.month).padStart(2, '0')}/
+            سال، ماه و روز بر پایهٔ تقویم میلادی محاسبه شده‌اند.
+          </div>
+          <div className="text-sm text-(--text-muted) mt-2">
+            تاریخ تولد شمسی: {result.persian.year}/{String(result.persian.month).padStart(2, '0')}/
             {String(result.persian.day).padStart(2, '0')}
           </div>
         </Card>

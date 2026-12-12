@@ -44,15 +44,6 @@ export default function SalaryHub() {
 
   return (
     <div className="space-y-6">
-      <div className="text-center">
-        <h1 className="text-3xl font-bold text-(--text-primary) mb-2">
-          محاسبه حقوق خالص و ناخالص ۱۴۰۵
-        </h1>
-        <p className="text-lg text-(--text-secondary)">
-          تبدیل حقوق ناخالص به خالص و خالص به ناخالص، همراه با محاسبه بیمه، مالیات و جزئیات دریافتی
-        </p>
-      </div>
-
       <Card className="p-2">
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="ابزارهای حقوق">
           {tabs.map((tab) => (
@@ -79,6 +70,16 @@ export default function SalaryHub() {
       </Card>
 
       <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
+        <h1 className="text-2xl font-bold text-(--text-primary)">
+          {activeTab === 'salary'
+            ? 'محاسبه حقوق خالص و ناخالص ۱۴۰۵'
+            : tabs.find((tab) => tab.id === activeTab)?.label}
+        </h1>
+        {activeTab === 'salary' ? (
+          <p className="mt-1 text-sm text-(--text-secondary)">
+            برآورد ماهانه برای تبدیل حقوق ناخالص به خالص و خالص به ناخالص
+          </p>
+        ) : null}
         <Suspense fallback={<TabFallback />}>
           {activeTab === 'salary' && <SalaryPage />}
           {activeTab === 'bonus' && <BonusCalculator />}

@@ -5,16 +5,8 @@ import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
-const RealPurchasingPower = dynamic(
-  () => import('@/components/features/finance/RealPurchasingPower').then((m) => m.default),
-  {
-    loading: () => (
-      <div className="flex flex-col gap-6 animate-pulse">
-        <div className="h-8 w-48 rounded-lg bg-(--surface-2)" />
-        <div className="h-64 rounded-lg bg-(--surface-2)" />
-      </div>
-    ),
-  },
+const RealPurchasingPower = dynamic(() =>
+  import('@/components/features/finance/RealPurchasingPower').then((m) => m.default),
 );
 
 const tool = getToolByPathOrThrow('/tools/real-purchasing-power');

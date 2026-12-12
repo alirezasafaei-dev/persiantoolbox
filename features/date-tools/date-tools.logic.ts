@@ -1,4 +1,5 @@
 import { fail, ok, type ToolResult } from '@/shared/utils/result';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 
 export type CalendarType = 'jalali' | 'gregorian' | 'islamic';
 
@@ -7,6 +8,18 @@ export type DateParts = {
   month: number;
   day: number;
 };
+
+export type DatePartsInput = { year: string; month: string; day: string };
+
+export function parseDatePartsInput(value: DatePartsInput): DateParts | null {
+  const parts = [value.year, value.month, value.day].map((part) => toEnglishDigits(part).trim());
+  if (parts.some((part) => !/^[0-9]+$/.test(part))) {
+    return null;
+  }
+
+  const [year = NaN, month = NaN, day = NaN] = parts.map(Number);
+  return [year, month, day].every(Number.isSafeInteger) ? { year, month, day } : null;
+}
 
 const JALALI_YEAR_MIN = 1;
 const JALALI_YEAR_MAX = 3177;

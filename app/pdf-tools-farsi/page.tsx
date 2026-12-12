@@ -43,6 +43,12 @@ export default function PdfToolsFarsiPage() {
           <p className="text-(--text-secondary) leading-7">
             مجموعه کامل ابزارهای آنلاین PDF به زبان فارسی. تمام پردازش‌ها در مرورگر انجام می‌شود.
           </p>
+          <Link
+            href="/pdf-tools/uses"
+            className="inline-block text-sm font-bold text-(--text-primary) underline underline-offset-4"
+          >
+            راهنمای PDF برای کارهای اداری و استخدامی
+          </Link>
         </section>
 
         <section className="grid gap-4 md:grid-cols-2">
