@@ -83,19 +83,19 @@ export default function DateDifferenceRoute() {
               تعداد دقیق روزهای بین دو تاریخ، هفته‌های کامل و روزهای باقی‌مانده را ببینید. معادل ماه
               و سال تقریبی است. همه محاسبات در مرورگر شما انجام می‌شود.
             </p>
+            <p className="text-sm leading-7 text-(--text-secondary)">
+              برای ثبت مدت پروژه یا سابقهٔ همکاری، نمونه‌های{' '}
+              <Link
+                href="/blog/calculate-date-difference-for-projects-and-hr"
+                className="font-semibold text-primary underline underline-offset-4"
+              >
+                شمارش روزهای تقویمی و کاری
+              </Link>{' '}
+              را ببینید.
+            </p>
           </div>
         </header>
         <DateDifferencePage />
-        <p className="text-sm leading-7 text-(--text-secondary)">
-          برای ثبت مدت پروژه یا سابقهٔ همکاری، نمونه‌های{' '}
-          <Link
-            href="/blog/calculate-date-difference-for-projects-and-hr"
-            className="font-semibold text-primary underline underline-offset-4"
-          >
-            شمارش روزهای تقویمی و کاری
-          </Link>{' '}
-          را ببینید.
-        </p>
       </div>
     </ToolPageShell>
   );
