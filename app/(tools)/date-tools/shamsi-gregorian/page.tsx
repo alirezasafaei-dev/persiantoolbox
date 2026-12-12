@@ -1,4 +1,3 @@
-import Script from 'next/script';
 import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -17,7 +16,23 @@ const DateConverterPage = dynamic(
   },
 );
 
-const tool = getToolByPathOrThrow('/date-tools/shamsi-gregorian');
+const tool = {
+  ...getToolByPathOrThrow('/date-tools/shamsi-gregorian'),
+  content: {
+    intro: 'تاریخ شمسی را به میلادی یا تاریخ میلادی را به شمسی تبدیل کنید.',
+    sections: [
+      {
+        heading: 'نمونه تبدیل تاریخ',
+        paragraphs: ['۱ فروردین ۱۴۰۳ برابر با ۲۰ مارس ۲۰۲۴ است.'],
+      },
+    ],
+    steps: [
+      'جهت تبدیل «شمسی به میلادی» یا «میلادی به شمسی» را انتخاب کنید.',
+      'سال، ماه و روز را در سه کادر وارد کنید. شماره ماه را از ۱ تا ۱۲ بنویسید.',
+      'معادل تاریخ بلافاصله نمایش داده می‌شود. برای برداشتن خروجی عددی، دکمهٔ «کپی» را بزنید.',
+    ],
+  },
+};
 
 export const metadata = buildMetadata({
   title: tool.title,
@@ -35,36 +50,6 @@ export default function DateConverterRoute() {
           { name: 'ابزارهای تاریخ', url: `${siteUrl}/date-tools` },
           { name: 'تبدیل تاریخ شمسی به میلادی' },
         ]}
-      />
-      <Script
-        id="shamsi-gregorian-howto"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'HowTo',
-            name: 'نحوه تبدیل تاریخ شمسی به میلادی',
-            description: 'راهنمای گام به گام تبدیل تاریخ شمسی به میلادی با جعبه ابزار فارسی',
-            step: [
-              {
-                '@type': 'HowToStep',
-                name: 'انتخاب تاریخ شمسی',
-                text: 'تاریخ شمسی مورد نظر خود را با استفاده از تقویم انتخاب کنید',
-              },
-              {
-                '@type': 'HowToStep',
-                name: 'مشاهده تاریخ میلادی',
-                text: 'معادل میلادی تاریخ انتخابی بلافاصله نمایش داده می‌شود',
-              },
-            ],
-            tool: {
-              '@type': 'HowToTool',
-              name: 'تبدیل تاریخ شمسی به میلادی',
-              url: `${siteUrl}/date-tools/shamsi-gregorian`,
-            },
-          }),
-        }}
       />
       <DateConverterPage />
     </ToolPageShell>
