@@ -63,7 +63,7 @@ export default function PersianCalendarRoute() {
           }),
         }}
       />
-      <PersianCalendarPage />
+      <PersianCalendarPage initialDate={new Date().toISOString().slice(0, 10)} />
     </ToolPageShell>
   );
 }

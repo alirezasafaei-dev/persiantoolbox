@@ -10,7 +10,7 @@ afterEach(() => {
 it('aligns the first day of Aban and Azar 1405 with the correct weekday headers', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-03T12:00:00Z'));
-  render(<PersianCalendar />);
+  render(<PersianCalendar initialDate="2026-12-03" />);
 
   const firstDayHeader = () => {
     const firstDay = screen.getByText('۱', { exact: true });

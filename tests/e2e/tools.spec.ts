@@ -37,6 +37,12 @@ test.describe('Tool flows', () => {
     );
     await page.setViewportSize({ width: 390, height: 900 });
     await page.clock.setFixedTime(new Date('2026-12-03T12:00:00Z'));
+    const hydrationErrors: string[] = [];
+    page.on('pageerror', (error) => {
+      if (/hydrat|#418|#423|#425/i.test(error.message)) {
+        hydrationErrors.push(error.message);
+      }
+    });
     await page.goto(path, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
     const firstDay = page.getByText('۱', { exact: true });
@@ -51,6 +57,7 @@ test.describe('Tool flows', () => {
     await expect.poll(firstDayWeekday).toBe('جمعه');
     await page.getByRole('button', { name: 'امروز', exact: true }).click();
     await expect.poll(firstDayWeekday).toBe('یکشنبه');
+    expect(hydrationErrors).toEqual([]);
   });
 
   for (const width of [1440, 390]) {

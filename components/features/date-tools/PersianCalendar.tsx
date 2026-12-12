@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useSyncExternalStore } from 'react';
 import { Card } from '@/components/ui';
 import {
   createUtcDate,
@@ -39,15 +39,21 @@ function getFirstDayOfWeek(year: number, month: number): number {
   return (weekday + 1) % 7;
 }
 
-function getTodayPersian(): { year: number; month: number; day: number } {
+const subscribeToLocalDate = () => () => {};
+
+function getLocalDate(): string {
   const now = new Date();
-  return gregorianToJalali(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
 }
 
-export default function PersianCalendarPage() {
-  const today = useMemo(() => getTodayPersian(), []);
-  const [selectedYear, setSelectedYear] = useState(today.year);
-  const [selectedMonth, setSelectedMonth] = useState(today.month);
+export default function PersianCalendarPage({ initialDate }: { initialDate: string }) {
+  const date = useSyncExternalStore(subscribeToLocalDate, getLocalDate, () => initialDate);
+  const today = useMemo(() => {
+    const [year = 0, month = 0, day = 0] = date.split('-').map(Number);
+    return gregorianToJalali(year, month, day);
+  }, [date]);
+  const [selected, setSelected] = useState<{ year: number; month: number } | null>(null);
+  const { year: selectedYear, month: selectedMonth } = selected ?? today;
 
   const calendar = useMemo(() => {
     const daysInMonth = getDaysInPersianMonth(selectedYear, selectedMonth);
@@ -85,10 +91,9 @@ export default function PersianCalendarPage() {
           type="button"
           onClick={() => {
             if (selectedMonth === 1) {
-              setSelectedMonth(12);
-              setSelectedYear(selectedYear - 1);
+              setSelected({ year: selectedYear - 1, month: 12 });
             } else {
-              setSelectedMonth(selectedMonth - 1);
+              setSelected({ year: selectedYear, month: selectedMonth - 1 });
             }
           }}
           className="px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle)"
@@ -103,10 +108,9 @@ export default function PersianCalendarPage() {
           type="button"
           onClick={() => {
             if (selectedMonth === 12) {
-              setSelectedMonth(1);
-              setSelectedYear(selectedYear + 1);
+              setSelected({ year: selectedYear + 1, month: 1 });
             } else {
-              setSelectedMonth(selectedMonth + 1);
+              setSelected({ year: selectedYear, month: selectedMonth + 1 });
             }
           }}
           className="px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle)"
@@ -116,10 +120,7 @@ export default function PersianCalendarPage() {
         </button>
         <button
           type="button"
-          onClick={() => {
-            setSelectedYear(today.year);
-            setSelectedMonth(today.month);
-          }}
+          onClick={() => setSelected(null)}
           className="px-3 py-1 rounded-full bg-primary text-(--text-inverted) text-sm font-semibold"
         >
           امروز
