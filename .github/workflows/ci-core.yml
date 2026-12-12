@@ -10,6 +10,10 @@ concurrency:
   group: ci-core-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # Do not let the Sentry CLI installer contact its CDN on pull requests.
+  SENTRYCLI_SKIP_DOWNLOAD: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+
 jobs:
   licensing-docs:
     runs-on: ubuntu-latest

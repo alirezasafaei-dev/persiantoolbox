@@ -45,12 +45,16 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Test (CI)
         run: pnpm test:ci
 
       - name: Build
         run: pnpm build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Lighthouse CI handled by dedicated workflow
         run: echo "Skipping lighthouse in deploy-gate; use lighthouse-ci workflow for performance audits."

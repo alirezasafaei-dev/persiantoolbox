@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
@@ -29,6 +29,12 @@ type DateInputsProps = {
 };
 
 const EMPTY_DATE: DateInputState = { year: '', month: '', day: '' };
+
+function readDateInputs(root: HTMLDivElement, target: DateInputsProps['target']): DateInputState {
+  const read = (field: keyof DateInputState) =>
+    root.querySelector<HTMLInputElement>(`#${target}-${field}`)?.value ?? '';
+  return { year: read('year'), month: read('month'), day: read('day') };
+}
 
 const parseDate = (value: DateInputState): DateParts | null => {
   const parts = [value.year, value.month, value.day].map((part) => toEnglishDigits(part).trim());
@@ -120,6 +126,15 @@ export default function DateDifferencePage() {
   const [calendar, setCalendar] = useState<SupportedCalendar>('jalali');
   const [startDate, setStartDate] = useState<DateInputState>(EMPTY_DATE);
   const [endDate, setEndDate] = useState<DateInputState>(EMPTY_DATE);
+  const dateInputsRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const root = dateInputsRef.current;
+    if (root) {
+      setStartDate(readDateInputs(root, 'start'));
+      setEndDate(readDateInputs(root, 'end'));
+    }
+  }, []);
 
   const calculation = useMemo(() => {
     const parsedStart = parseDate(startDate);
@@ -174,8 +189,8 @@ export default function DateDifferencePage() {
             محاسبه فاصله بین دو تاریخ شمسی و میلادی
           </h1>
           <p className="max-w-3xl text-base leading-relaxed text-(--text-muted) md:text-lg">
-            تعداد دقیق روزهای بین دو تاریخ را محاسبه کنید و معادل آن را به هفته، ماه و سال تقریبی
-            ببینید. همه محاسبات در مرورگر شما انجام می‌شود.
+            تعداد دقیق روزهای بین دو تاریخ، هفته‌های کامل و روزهای باقی‌مانده را ببینید. معادل ماه و
+            سال تقریبی است. همه محاسبات در مرورگر شما انجام می‌شود.
           </p>
         </div>
       </section>
@@ -208,7 +223,7 @@ export default function DateDifferencePage() {
         </div>
       </section>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div ref={dateInputsRef} className="grid gap-4 md:grid-cols-2">
         <DateInputs
           target="start"
           label="تاریخ شروع"

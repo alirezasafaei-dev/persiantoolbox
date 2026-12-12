@@ -16,6 +16,7 @@ import ShareResult from '@/components/ui/ShareResult';
 import { isFeatureEnabled } from '@/lib/features/availability';
 
 const tierLabels: Record<string, string> = {
+  'Local-Processing': 'پردازش محلی',
   'Offline-Guaranteed': 'پردازش محلی در مرورگر',
   Hybrid: 'ترکیب محلی و آنلاین',
 };
@@ -96,7 +97,7 @@ export default function ToolPageShell({ tool, children, showBreadcrumbs = true }
       </div>
 
       <div className="mx-auto max-w-4xl space-y-10 px-4">
-        {tool.category ? <ToolTrustBlock category={tool.category} /> : null}
+        {tool.category ? <ToolTrustBlock category={tool.category} toolId={tool.id} /> : null}
         {tool.category ? <RelatedTools currentPath={tool.path} category={tool.category} /> : null}
         <ToolBlogCTA tags={tool.keywords ?? []} />
         <PortfolioCTA variant="tool-result" toolId={tool.id} />

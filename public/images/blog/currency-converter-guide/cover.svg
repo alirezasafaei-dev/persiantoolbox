@@ -10,8 +10,8 @@
   <circle cx="1050" cy="120" r="200" fill="#059669" opacity="0.06"/>
   <circle cx="1100" cy="500" r="150" fill="#059669" opacity="0.04"/>
   <text x="80" y="200" font-family="Tahoma,Arial,sans-serif" font-size="42" font-weight="bold" fill="#059669">💰 مالی</text>
-  <text x="80" y="290" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">مبدل ارز فارسی: نرخ</text>
-  <text x="80" y="340" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">لحظه‌ای دلار، یورو و طلا</text>
+  <text x="80" y="290" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">راهنمای مبدل ارز فارسی</text>
+  <text x="80" y="340" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">با نرخ مرجع یا دستی</text>
   <text x="80" y="420" font-family="Tahoma,Arial,sans-serif" font-size="18" fill="#64748b">جعبه ابزار فارسی — ابزار آنلاین رایگان</text>
   <rect x="80" y="460" width="120" height="4" rx="2" fill="#059669"/>
 </svg>

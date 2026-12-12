@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 
 interface MarketData {
   timestamp: number;
@@ -35,37 +35,45 @@ interface UseMarketDataResult {
   refresh: () => Promise<void>;
 }
 
-export function useMarketData(): UseMarketDataResult {
+export function useMarketData(scope: 'full' | 'fx' = 'full'): UseMarketDataResult {
   const [data, setData] = useState<MarketData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const pending = useRef(false);
   const fetchData = useCallback(async () => {
+    if (pending.current) {
+      return;
+    }
+    if (navigator.onLine === false) {
+      setError('برای دریافت نرخ به اینترنت وصل شوید.');
+      setData(null);
+      return;
+    }
+    pending.current = true;
     try {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/market');
+      const response = await fetch(scope === 'fx' ? '/api/market?scope=fx' : '/api/market');
       if (!response.ok) {
         throw new Error('Failed to fetch market data');
       }
 
       const result = await response.json();
-      if (result.ok) {
+      if (result.ok && result.data) {
         setData(result.data);
       } else {
         throw new Error(result.error || 'Unknown error');
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+    } catch {
+      setData(null);
+      setError('دریافت نرخ مرجع ممکن نشد. دوباره تلاش کنید.');
     } finally {
+      pending.current = false;
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  }, [scope]);
 
   return { data, loading, error, refresh: fetchData };
 }

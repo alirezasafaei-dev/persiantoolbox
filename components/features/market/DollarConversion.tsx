@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import Card from '@/shared/ui/Card';
 import Input from '@/shared/ui/Input';
@@ -75,6 +76,13 @@ export default function DollarConversion() {
         و اعتبار زمانی آن به زمان هر دو ورودی بستگی دارد. ارزش محاسباتی طلا ممکن است با مظنهٔ بازار
         ایران فرق داشته باشد.
       </p>
+      <Link
+        href="/tools/currency-converter"
+        prefetch={false}
+        className="inline-block text-sm font-medium text-primary underline underline-offset-4"
+      >
+        مبدل ارز با نرخ مرجع یا دستی
+      </Link>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
           label="نرخ هر دلار (ریال)"
