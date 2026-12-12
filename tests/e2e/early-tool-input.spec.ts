@@ -22,6 +22,21 @@ test.describe('Date difference without JavaScript', () => {
     await expect(
       page.getByText('معادل ماه و سال تقریبی است.', { exact: false }).first(),
     ).toBeVisible();
+
+    const guide = page.getByRole('link', { name: 'شمارش روزهای تقویمی و کاری', exact: true });
+    await expect(guide).toHaveAttribute(
+      'href',
+      '/blog/calculate-date-difference-for-projects-and-hr',
+    );
+    await guide.click();
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: 'محاسبه فاصله بین دو تاریخ برای پروژه و منابع انسانی',
+      }),
+    ).toBeVisible();
+    await page.getByRole('link', { name: 'محاسبه اختلاف دو تاریخ', exact: true }).first().click();
+    await expect(page).toHaveURL(/\/date-tools\/date-difference$/);
   });
 });
 
