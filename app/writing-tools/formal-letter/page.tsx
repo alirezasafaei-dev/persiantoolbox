@@ -54,8 +54,8 @@ export default function FormalLetterPage() {
             <h3 className="font-semibold text-(--text-primary)">چه خروجی‌هایی در دسترس است؟</h3>
             <p className="leading-7 text-(--text-secondary)">
               پس از تأیید پیش‌نمایش و شرایط استفاده، می‌توانید نامه را رایگان چاپ کنید یا فایل HTML
-              بگیرید. در حالت رایگان واترمارک روی خروجی قرار می‌گیرد. دکمه‌های دانلود PDF و Word به
-              دسترسی پریمیوم وابسته‌اند. گزینه‌ها و قیمت روز در{' '}
+              بگیرید. فایل HTML رایگان واترمارک دارد. دکمه‌های دانلود PDF و Word به دسترسی پریمیوم
+              وابسته‌اند. گزینه‌ها و قیمت روز در{' '}
               <Link href="/pricing" className="font-medium text-primary underline">
                 صفحه قیمت‌ها
               </Link>{' '}
