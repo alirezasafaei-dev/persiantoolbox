@@ -54,6 +54,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<WorkCertificateData>(INITIAL_DATA);
+  const [draftReady, setDraftReady] = useState(false);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -82,6 +83,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
     if (latest) {
       setData(latest.data);
     }
+    setDraftReady(true);
   }, []);
 
   const draft: WorkCertificateDraft = useMemo(
@@ -249,6 +251,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
           <button
             key={tab}
             type="button"
+            disabled={!draftReady}
             onClick={() => {
               if (tab === 'preview' || tab === 'export') {
                 const errs = validateCertificate(data);
@@ -259,7 +262,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
               }
               setActiveTab(tab);
             }}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
+            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors disabled:opacity-50 ${
               activeTab === tab
                 ? 'bg-primary text-(--text-inverted)'
                 : 'text-(--text-muted) hover:text-(--text-primary)'
@@ -308,7 +311,12 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
 
       <Card className="p-6">
         {activeTab === 'form' && (
-          <div className="space-y-6">
+          <fieldset
+            disabled={!draftReady}
+            aria-busy={!draftReady}
+            aria-label="فرم گواهی سابقه کار"
+            className="min-w-0 space-y-6"
+          >
             <div className="space-y-4">
               <h2 className="text-lg font-bold text-(--text-primary)">اطلاعات کارمند</h2>
               <div className="grid gap-4 md:grid-cols-2">
@@ -580,7 +588,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
             <div className="flex justify-center">
               <Button onClick={handleSubmit}>مشاهده پیش‌نمایش</Button>
             </div>
-          </div>
+          </fieldset>
         )}
 
         {activeTab === 'preview' && (
