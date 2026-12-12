@@ -3,6 +3,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import ButtonLink from '@/shared/ui/ButtonLink';
 import HomeHero from '@/components/home/HomeHero';
+import CategoryGrid from '@/components/home/CategoryGrid';
 import PopularToolsSection from '@/components/home/PopularToolsSection';
 import RolePathLink from '@/components/home/RolePathLink';
 import { siteUrl } from '@/lib/seo';
@@ -46,20 +47,6 @@ const LazyTestimonials = dynamic(() => import('@/components/home/TestimonialsSec
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {[1, 2, 3].map((i) => (
         <div key={i} className="h-32 animate-pulse rounded-lg bg-(--surface-1)" />
-      ))}
-    </div>
-  ),
-});
-
-const LazyCategoryGrid = dynamic(() => import('@/components/home/CategoryGrid'), {
-  loading: () => (
-    <div className="space-y-4">
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3].map((j) => (
-            <div key={j} className="h-48 animate-pulse rounded-lg bg-(--surface-1)" />
-          ))}
-        </div>
       ))}
     </div>
   ),
@@ -515,7 +502,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <LazyCategoryGrid />
+      <CategoryGrid />
 
       <PopularToolsSection />
 
