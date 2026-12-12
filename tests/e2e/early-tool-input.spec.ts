@@ -27,6 +27,42 @@ for (const width of [390, 1440]) {
     }
   });
 
+  test(`calculates with dates entered before hydration at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    let release = () => {};
+    const scripts = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
+      await scripts;
+      await route.continue();
+    });
+
+    try {
+      await page.goto('/date-tools/date-difference', { waitUntil: 'commit' });
+      const dates = [
+        ['start-year', '۱۴۰۵'],
+        ['start-month', '۱'],
+        ['start-day', '۱'],
+        ['end-year', '١٤٠٥'],
+        ['end-month', '١'],
+        ['end-day', '١١'],
+      ] as const;
+      for (const [id, value] of dates) {
+        await page.locator(`#${id}`).fill(value);
+      }
+      release();
+      await expect(page.locator('#date-result-heading')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText('معادل هفته:', { exact: false })).toContainText('۱ هفته و ۳ روز');
+
+      await page.getByRole('button', { name: 'تاریخ میلادی', exact: true }).click();
+      await expect(page.locator('#start-year')).toHaveValue('');
+      await expect(page.locator('#date-result-heading')).toHaveCount(0);
+    } finally {
+      release();
+    }
+  });
+
   test(`preserves early salary values including clearing a default at ${width}px`, async ({
     page,
   }) => {
