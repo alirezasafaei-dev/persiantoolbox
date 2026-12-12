@@ -529,7 +529,7 @@ const rawToolsRegistry: RawToolEntry[] = [
       'PDF فارسی',
     ],
     indexable: true,
-    lastModified: '2026-02-04',
+    lastModified: '2026-12-12',
     kind: 'category',
     category: categoryOrThrow('pdf'),
     content: {
@@ -772,7 +772,7 @@ const rawToolsRegistry: RawToolEntry[] = [
       'persian calendar',
     ],
     indexable: true,
-    lastModified: '2026-06-16',
+    lastModified: '2026-12-12',
     kind: 'tool',
     category: categoryOrThrow('date'),
   },
