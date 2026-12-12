@@ -38,7 +38,7 @@ describe('date difference SEO and calendar contract', () => {
 
   it('keeps the established canonical route unchanged', () => {
     const tool = getToolWithMetadataOverride('/date-tools/date-difference');
-    const page = readSource('app/(tools)/date-tools/date-difference/page.tsx');
+    const page = readSource('app/date-tools/date-difference/page.tsx');
 
     expect(tool.path).toBe('/date-tools/date-difference');
     expect(page).toContain("getToolWithMetadataOverride('/date-tools/date-difference')");
