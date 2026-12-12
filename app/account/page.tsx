@@ -9,7 +9,11 @@ export const metadata = featurePageMetadata('account', {
   robots: { index: false, follow: false },
 });
 
-export default function AccountRoute() {
+export default async function AccountRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
   if (!isFeatureEnabled('account')) {
     return (
       <SiteShell>
@@ -18,9 +22,10 @@ export default function AccountRoute() {
     );
   }
 
+  const { from } = await searchParams;
   return (
     <SiteShell>
-      <AccountPage />
+      <AccountPage fromPricing={from === 'pricing'} />
     </SiteShell>
   );
 }
