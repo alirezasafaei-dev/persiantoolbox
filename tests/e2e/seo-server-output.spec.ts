@@ -45,6 +45,7 @@ test('makes the formal letter guide available and emits one breadcrumb', async (
     page.getByRole('heading', { name: 'راهنمای نوشتن و دریافت نامه اداری' }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'چه خروجی‌هایی در دسترس است؟' })).toBeVisible();
+  await expect(page.getByText('فایل HTML رایگان واترمارک دارد.', { exact: false })).toBeVisible();
   const schemas = await page
     .locator('script[type="application/ld+json"]')
     .evaluateAll((scripts) => scripts.map((script) => JSON.parse(script.textContent ?? '{}')));
