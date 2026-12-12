@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import Link from 'next/link';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscriptionPlans';
 
 interface UpgradeModalProps {
@@ -17,6 +18,7 @@ export default function UpgradeModal({
   resetTime,
 }: UpgradeModalProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const [paymentFollowup, setPaymentFollowup] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -32,7 +34,7 @@ export default function UpgradeModal({
       }
       if (e.key === 'Tab' && dialogRef.current) {
         const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+          'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
         );
         if (focusable.length === 0) {
           return;
@@ -77,6 +79,11 @@ export default function UpgradeModal({
       const data = await response.json();
       if (data.ok && data.payUrl) {
         window.location.href = data.payUrl;
+      } else if (
+        data.code === 'PAYMENT_FOLLOWUP_REQUIRED' ||
+        data.code === 'PAYMENT_STATUS_UNAVAILABLE'
+      ) {
+        setPaymentFollowup(data.errors?.[0] || 'وضعیت پرداخت را در حساب پیگیری کنید.');
       }
     } catch {
       // Checkout errors are surfaced by staying on the modal and allowing a retry.
@@ -149,7 +156,7 @@ export default function UpgradeModal({
             <button
               type="button"
               onClick={() => handleUpgrade(basicPlan.id)}
-              disabled={isLoading}
+              disabled={isLoading || Boolean(paymentFollowup)}
               className="w-full rounded-lg bg-primary py-3 px-6 font-semibold text-(--text-inverted) transition hover:bg-(--color-primary-hover) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
               {isLoading
@@ -161,7 +168,7 @@ export default function UpgradeModal({
             <button
               type="button"
               onClick={() => handleUpgrade(proPlan.id)}
-              disabled={isLoading}
+              disabled={isLoading || Boolean(paymentFollowup)}
               className="w-full rounded-lg border border-(--border-light) bg-(--surface-2) py-3 px-6 font-semibold text-(--text-primary) transition hover:bg-(--surface-3) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
               {isLoading
@@ -170,6 +177,17 @@ export default function UpgradeModal({
             </button>
           ) : null}
         </div>
+
+        {paymentFollowup ? (
+          <div className="mb-4 space-y-2 text-sm">
+            <p role="alert" className="text-danger">
+              {paymentFollowup}
+            </p>
+            <Link href="/account" className="text-primary underline">
+              پیگیری پرداخت در حساب کاربری
+            </Link>
+          </div>
+        ) : null}
 
         <div className="text-center">
           <button

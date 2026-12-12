@@ -41,6 +41,7 @@ type PaymentRow = {
   user_id: string;
   amount: number | string;
   currency: string;
+  method: string;
   status: string;
   metadata: string | Record<string, unknown> | null;
   completed_at: number | string | null;
@@ -58,7 +59,7 @@ type TransactionQueryFn = <R extends QueryResultRow = QueryResultRow>(
 ) => Promise<QueryResult<R>>;
 
 const PAYMENT_SELECT =
-  'id, user_id, amount, currency, status, metadata, completed_at, gateway_amount_irr, ' +
+  'id, user_id, amount, currency, method, status, metadata, completed_at, gateway_amount_irr, ' +
   'gateway_authority, gateway_ref_id, gateway_name, failure_code, failure_message';
 
 function parseMetadata(value: PaymentRow['metadata']): Record<string, unknown> | undefined {
@@ -113,15 +114,41 @@ function rowAuthority(row: PaymentRow): string | undefined {
     row.gateway_authority ??
     (typeof metadataAuthority === 'string' ? metadataAuthority : undefined) ??
     (typeof metadataReference === 'string' ? metadataReference : undefined);
-  return candidate ? normalizeZarinpalAuthority(candidate) : undefined;
+  if (!candidate) {
+    return undefined;
+  }
+  const authority = normalizeZarinpalAuthority(candidate);
+  return [metadataAuthority, metadataReference].every(
+    (value) =>
+      value === undefined ||
+      (typeof value === 'string' && normalizeZarinpalAuthority(value) === authority),
+  )
+    ? authority
+    : undefined;
 }
 
 function isZarinpalPayment(row: PaymentRow): boolean {
-  return !row.gateway_name || row.gateway_name === 'zarinpal';
+  const mode = parseMetadata(row.metadata)?.['authorityMode'];
+  const environment = process.env['ZARINPAL_MODE'] === 'sandbox' ? 'sandbox' : 'production';
+  return (
+    row.method === 'zarinpal' &&
+    row.currency === 'TOMAN' &&
+    (!row.gateway_name || row.gateway_name === 'zarinpal') &&
+    (!mode || mode === environment || (mode === 'mock' && !process.env['ZARINPAL_MERCHANT_ID']))
+  );
 }
 
 function resolveGatewayAmountIrr(row: PaymentRow): number {
   const derivedAmount = tomanToRial(Number(row.amount));
+  const metadata = parseMetadata(row.metadata);
+  const storedRial = metadata?.['gatewayAmountRial'];
+  const storedToman = metadata?.['amountToman'];
+  if (
+    (storedRial !== undefined && storedRial !== derivedAmount) ||
+    (storedToman !== undefined && storedToman !== Number(row.amount))
+  ) {
+    throw new Error('PAYMENT_AMOUNT_MISMATCH');
+  }
   if (row.gateway_amount_irr === null) {
     return derivedAmount;
   }
@@ -165,10 +192,10 @@ async function findPaymentByAuthority(authority: string): Promise<PaymentRow | u
         OR metadata->>'gatewayAuthority' = $1
         OR metadata->>'gatewayRef' = $1
         OR metadata->>'gatewayRef' = $2
-     LIMIT 1`,
+     LIMIT 2`,
     [authority, `zarinpal_${authority}`],
   );
-  return result.rows[0];
+  return result.rows.length === 1 ? result.rows[0] : undefined;
 }
 
 async function getFulfillment(
@@ -176,7 +203,15 @@ async function getFulfillment(
   paymentId: string,
 ): Promise<{ subscription_id: string | null } | undefined> {
   const result = await txQuery<{ subscription_id: string | null }>(
-    'SELECT subscription_id FROM payment_fulfillments WHERE payment_id = $1 LIMIT 1',
+    `SELECT s.id AS subscription_id
+     FROM payment_fulfillments f
+     JOIN payments p ON p.id = f.payment_id
+     JOIN subscriptions s ON s.id = f.subscription_id
+     WHERE f.payment_id = $1 AND s.user_id = p.user_id AND s.plan_id = p.metadata->>'planId'
+     UNION
+     SELECT s.id FROM subscriptions s JOIN payments p ON p.id = s.payment_id
+     WHERE p.id = $1 AND s.user_id = p.user_id AND s.plan_id = p.metadata->>'planId'
+     LIMIT 1`,
     [paymentId],
   );
   return result.rows[0];
@@ -212,9 +247,18 @@ async function fulfillSubscription(
   }
 
   const existingFulfillment = await getFulfillment(txQuery, row.id);
-  if (existingFulfillment) {
-    return existingFulfillment.subscription_id ?? undefined;
+  if (existingFulfillment?.subscription_id) {
+    return existingFulfillment.subscription_id;
   }
+  const conflictingDelivery = await txQuery(
+    `SELECT payment_id FROM payment_fulfillments WHERE payment_id = $1
+     UNION SELECT payment_id FROM subscriptions WHERE payment_id = $1`,
+    [row.id],
+  );
+  if (conflictingDelivery.rows.length > 0) {
+    throw new Error('PAYMENT_DELIVERY_CONFLICT');
+  }
+  await txQuery('SELECT id FROM users WHERE id = $1 FOR UPDATE', [row.user_id]);
 
   const now = Date.now();
   const durationMs = periodDays * 24 * 60 * 60 * 1000;
@@ -326,6 +370,13 @@ async function finalizeSuccessfulVerification(
         return { success: false, error: 'Payment not found' };
       }
 
+      if (
+        row.user_id !== initialRow.user_id ||
+        JSON.stringify(row.metadata) !== JSON.stringify(initialRow.metadata)
+      ) {
+        return { success: false, error: 'Payment order changed during verification' };
+      }
+
       if (row.status === 'completed' || row.status === 'reconciliation_required') {
         const fulfillment = await getFulfillment(txQuery, row.id);
         if (row.status === 'completed' && (fulfillment ?? !paymentPlan(row).planId)) {
@@ -427,15 +478,15 @@ async function finalizeSuccessfulVerification(
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown fulfillment error';
-    await withTransaction((txQuery) =>
-      markReconciliationRequired(
-        txQuery,
-        initialRow.id,
-        'FULFILLMENT_TRANSACTION_FAILED',
-        message,
-        refId,
-        amountIrr,
-      ),
+    if (message !== 'PAYMENT_DELIVERY_CONFLICT') {
+      // Completion and entitlement share a transaction. A later Verify 101
+      // can retry either a rolled-back delivery or an already recorded one.
+      return { success: false, error: 'Payment pending' };
+    }
+    await query(
+      `UPDATE payments SET status = 'reconciliation_required', failure_code = $1
+       WHERE id = $2 AND status = 'pending'`,
+      [message, initialRow.id],
     );
     return {
       success: false,
@@ -507,11 +558,15 @@ export async function verifyPaymentCallback(
   gatewayRef: string,
   payload: Record<string, string | undefined>,
   headers?: Record<string, string | undefined>,
+  expected?: { id: string; userId: string },
 ): Promise<PaymentVerificationResponse> {
   const authority = normalizeZarinpalAuthority(gatewayRef);
   try {
     const initialRow = await findPaymentByAuthority(authority);
-    if (!initialRow) {
+    if (
+      !initialRow ||
+      (expected && (initialRow.id !== expected.id || initialRow.user_id !== expected.userId))
+    ) {
       return { success: false, error: 'Payment not found' };
     }
 

@@ -43,7 +43,7 @@ async function postJson(
     throw new Error(`Zarinpal returned invalid JSON (${response.status})`);
   }
 
-  if (!response.ok && !payload.data?.code) {
+  if (!response.ok) {
     throw new Error(payload.errors?.message ?? `Zarinpal HTTP ${response.status}`);
   }
   return payload;
@@ -55,6 +55,32 @@ export function createZarinpalAdapter(config: PaymentConfig): PaymentGatewayAdap
   const baseUrl = config.sandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
 
   return {
+    async inquirePayment(authority) {
+      const response = await postJson(baseUrl, '/pg/v4/payment/inquiry.json', {
+        merchant_id: config.merchantId,
+        authority,
+      });
+      if (response.data?.code !== 100) {
+        return undefined;
+      }
+      if (
+        response.errors !== undefined &&
+        !(Array.isArray(response.errors) && response.errors.length === 0)
+      ) {
+        return undefined;
+      }
+      const status = response.data['status'];
+      switch (status) {
+        case 'IN_BANK':
+        case 'FAILED':
+        case 'PAID':
+        case 'VERIFIED':
+        case 'REVERSED':
+          return status;
+        default:
+          return undefined;
+      }
+    },
     async createPayment(
       amount: number,
       description: string,
@@ -102,6 +128,7 @@ export function createZarinpalAdapter(config: PaymentConfig): PaymentGatewayAdap
         amount: request.amount,
         description: request.description,
         callback_url: request.callbackUrl,
+        metadata: { order_id: request.paymentId },
       });
       if (response.data?.code === 100 && typeof response.data.authority === 'string') {
         return {
@@ -115,37 +142,38 @@ export function createZarinpalAdapter(config: PaymentConfig): PaymentGatewayAdap
     async verifyCallback(request: CallbackRequest): Promise<CallbackResult> {
       const authority = request.payload['Authority'];
       const status = request.payload['Status'];
-      if (!authority) {
-        return { result: 'failed', raw: { error: 'Missing Authority in callback' } };
-      }
-      if (status !== 'OK') {
-        return { result: 'failed', raw: { error: `Payment status: ${status ?? 'missing'}` } };
+      if (!authority || status !== 'OK') {
+        return { result: 'pending' };
       }
 
       const amount = Number(request.payload['Amount']);
       if (!Number.isSafeInteger(amount) || amount <= 0) {
-        return { result: 'failed', raw: { error: 'Invalid server-resolved amount' } };
+        return { result: 'pending', raw: { error: 'Invalid server-resolved amount' } };
       }
 
       const response = await postJson(baseUrl, '/pg/v4/payment/verify.json', {
         merchant_id: config.merchantId,
         amount,
         authority,
-      });
-      if (response.data?.code === 100 || response.data?.code === 101) {
+      }).catch(() => undefined);
+      if (
+        (response?.data?.code === 100 || response?.data?.code === 101) &&
+        (response.data.amount === undefined || response.data.amount === amount) &&
+        ((response.data.code === 101 && response.data.ref_id === undefined) ||
+          (typeof response.data.ref_id === 'number' &&
+            Number.isSafeInteger(response.data.ref_id) &&
+            response.data.ref_id > 0) ||
+          (typeof response.data.ref_id === 'string' && response.data.ref_id.trim().length > 0))
+      ) {
         return {
           result: 'succeeded',
           paidAt: new Date().toISOString(),
           raw: response.data,
         };
       }
-      return {
-        result: 'failed',
-        raw: {
-          error: response.errors?.message ?? 'Zarinpal verification failed',
-          ...(response.data ?? {}),
-        },
-      };
+      // Rejected or unavailable verification leaves the authority unresolved.
+      // Even -51 does not establish that the same authority cannot be paid later.
+      return { result: 'pending' };
     },
   };
 }

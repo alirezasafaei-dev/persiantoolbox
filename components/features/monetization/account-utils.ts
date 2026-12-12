@@ -37,6 +37,8 @@ export type PaymentEntry = {
   method: string;
   status: string;
   createdAt: number;
+  expiresAt?: number;
+  resumeUrl?: string;
 };
 
 export type NotificationPrefs = {

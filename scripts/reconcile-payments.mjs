@@ -16,7 +16,9 @@ import { Client } from 'pg';
 
 const APPLY = process.argv.includes('--apply');
 const CONFIRMED_MISSING = process.argv.includes('--confirm-entitlement-missing');
-const TARGET_PAYMENT_ID = process.argv.find((arg) => arg.startsWith('--payment-id='))?.split('=')[1];
+const TARGET_PAYMENT_ID = process.argv
+  .find((arg) => arg.startsWith('--payment-id='))
+  ?.split('=')[1];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function log(level, message, data = {}) {
@@ -43,7 +45,7 @@ async function repairOne(client, paymentId) {
   await client.query('BEGIN');
   try {
     const paymentResult = await client.query(
-      `SELECT id, user_id, status, metadata, completed_at, gateway_ref_id
+      `SELECT id, user_id, status, metadata, completed_at, gateway_ref_id, failure_code
        FROM payments WHERE id = $1 FOR UPDATE`,
       [paymentId],
     );
@@ -53,13 +55,21 @@ async function repairOne(client, paymentId) {
       throw new Error(`Payment state ${payment.status} is not eligible for fulfillment repair`);
     }
 
+    if (payment.failure_code === 'ZARINPAL_REVERSED') {
+      throw new Error('Reversed payment is not eligible for fulfillment repair');
+    }
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [payment.user_id]);
     const fulfillmentResult = await client.query(
-      'SELECT payment_id, subscription_id FROM payment_fulfillments WHERE payment_id = $1',
+      `SELECT payment_id, subscription_id FROM payment_fulfillments WHERE payment_id = $1
+       UNION SELECT payment_id, id FROM subscriptions WHERE payment_id = $1`,
       [paymentId],
     );
     if (fulfillmentResult.rows.length > 0) {
       await client.query('ROLLBACK');
-      return { outcome: 'already_fulfilled', subscriptionId: fulfillmentResult.rows[0].subscription_id };
+      return {
+        outcome: 'already_fulfilled',
+        subscriptionId: fulfillmentResult.rows[0].subscription_id,
+      };
     }
 
     const metadata = parseMetadata(payment.metadata);
