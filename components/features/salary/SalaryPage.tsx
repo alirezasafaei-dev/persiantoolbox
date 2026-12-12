@@ -6,12 +6,10 @@ import { useSearchParams } from 'next/navigation';
 import SavedFinanceCalculations from '@/components/features/finance/SavedFinanceCalculations';
 import { formatMoneyFa, parseLooseNumber } from '@/shared/utils/numbers';
 import { saveFinanceCalculation } from '@/shared/analytics/financeSaved';
-import { getSessionJson, setSessionJson } from '@/shared/storage/sessionStorage';
 import {
   calculateSalary,
   calculateMinimumWage,
   calculateGrossFromNet,
-  getSalaryLaws,
 } from '@/features/salary/index';
 import type { SalaryInput, SalaryOutput, MinimumWageOutput } from '@/features/salary/salary.types';
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/shared/analytics/events';
@@ -21,23 +19,8 @@ import NumericInput, { normalizeNumeric } from '@/shared/ui/NumericInput';
 import { useToast } from '@/shared/ui/toast-context';
 import AsyncState from '@/shared/ui/AsyncState';
 import ShareResult from '@/components/ui/ShareResult';
-import DataVersionBadge from '@/components/features/finance/DataVersionBadge';
-import { getFinanceDataVersion } from '@/lib/finance-data-version';
-import salaryLawsData from '@/data/salary-laws/v1.json';
 
 type CalculationMode = 'gross-to-net' | 'net-to-gross' | 'minimum-wage';
-type SalaryLawsFeed = {
-  version: string;
-  updatedAt: string;
-  source: string;
-  region: string;
-  years: Record<string, unknown>;
-};
-type CachedSalaryLawsFeed = {
-  etag: string;
-  payload: SalaryLawsFeed;
-};
-
 type SalaryFormState = {
   mode: CalculationMode;
   baseSalaryText: string;
@@ -58,7 +41,6 @@ type SalaryFormState = {
   isDevelopmentZone: boolean;
 };
 
-const salaryLawsCacheKey = 'salary.laws.feed.cache.v1';
 const defaultForm: SalaryFormState = {
   mode: 'gross-to-net',
   baseSalaryText: '15000000',
@@ -82,12 +64,6 @@ const defaultForm: SalaryFormState = {
 export default function SalaryPage() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
-  const salaryDataVersion = getFinanceDataVersion('salary') ?? {
-    tool: 'salary',
-    source: 'formula-static' as const,
-    version: salaryLawsData.version,
-    updatedAt: salaryLawsData.updatedAt,
-  };
   const [form, setForm] = useState<SalaryFormState>(defaultForm);
   const formRootRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -126,16 +102,11 @@ export default function SalaryPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SalaryOutput | null>(null);
   const [minimumWageResult, setMinimumWageResult] = useState<MinimumWageOutput | null>(null);
-  const [lawsFeed, setLawsFeed] = useState<SalaryLawsFeed | null>(null);
-  const [lawsFeedStatus, setLawsFeedStatus] = useState<'loading' | 'ready' | 'stale' | 'disabled'>(
-    'loading',
-  );
   const [showDetails, setShowDetails] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [isClientReady, setIsClientReady] = useState(false);
   const initialRef = useMemo(() => JSON.stringify(defaultForm), []);
-  const isLawsFeedSettled = lawsFeedStatus !== 'loading';
 
   const advancedSummary = [
     form.isMarried ? 'متاهل' : null,
@@ -291,8 +262,6 @@ export default function SalaryPage() {
     }
   }, [form]);
 
-  const laws = getSalaryLaws();
-  const lawsDisplayYear = new Intl.NumberFormat('fa-IR').format(laws.year - 621);
   const getFieldError = (label: string, value: string) => {
     if (!value.trim()) {
       return undefined;
@@ -316,179 +285,9 @@ export default function SalaryPage() {
     }
   }, [hasInteracted, result, minimumWageResult, form.mode]);
 
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    const loadLawsFeed = async () => {
-      const cached = getSessionJson<CachedSalaryLawsFeed>(salaryLawsCacheKey);
-      try {
-        const requestHeaders = new Headers();
-        if (cached?.etag) {
-          requestHeaders.set('If-None-Match', cached.etag);
-        }
-        const response = await fetch('/api/data/salary-laws', {
-          cache: 'default',
-          headers: requestHeaders,
-          signal: controller.signal,
-        });
-        if (response.status === 304 && cached?.payload) {
-          if (!active) {
-            return;
-          }
-          setLawsFeed(cached.payload);
-          const updated = new Date(cached.payload.updatedAt);
-          const ageMs = Date.now() - updated.getTime();
-          const maxFreshMs = 1000 * 60 * 60 * 24 * 90;
-          setLawsFeedStatus(Number.isFinite(ageMs) && ageMs > maxFreshMs ? 'stale' : 'ready');
-          return;
-        }
-        if (!response.ok) {
-          throw new Error('salary-laws feed unavailable');
-        }
-        const payload = (await response.json()) as SalaryLawsFeed;
-        const etag = response.headers.get('etag');
-        if (!active) {
-          return;
-        }
-        if (etag) {
-          setSessionJson<CachedSalaryLawsFeed>(salaryLawsCacheKey, { etag, payload });
-        }
-        setLawsFeed(payload);
-        const updated = new Date(payload.updatedAt);
-        const ageMs = Date.now() - updated.getTime();
-        const maxFreshMs = 1000 * 60 * 60 * 24 * 90;
-        setLawsFeedStatus(Number.isFinite(ageMs) && ageMs > maxFreshMs ? 'stale' : 'ready');
-      } catch {
-        if (!active) {
-          return;
-        }
-        setLawsFeedStatus('disabled');
-      }
-    };
-
-    loadLawsFeed();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, []);
-
   return (
     <div ref={formRootRef} className="min-h-screen">
       <div className="space-y-8 p-6">
-        {/* Header */}
-        <FadeIn delay={0}>
-          <div className="text-center max-w-4xl mx-auto">
-            <motion.div className="financial-bg inline-flex items-center justify-center w-16 h-16 rounded-full text-white shadow-strong mb-6">
-              <svg
-                className="w-8 h-8"
-                aria-hidden="true"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </motion.div>
-            <h2 className="text-4xl font-black text-(--text-primary) mb-4">
-              محاسبه‌گر حقوق و دستمزد پیشرفته
-            </h2>
-            <p className="text-lg text-(--text-secondary) leading-relaxed">
-              {'برآورد حقوق و کسورات با داده‌های نسخه محلی سال '}
-              {lawsDisplayYear}
-              {
-                '؛ بازبینی مالیات، بیمه و شرایط استحقاق مزایا کامل نشده است. این خروجی مبنای قطعی پرداخت نیست.'
-              }
-            </p>
-            <div className="mt-4 text-sm text-(--text-muted)">
-              حداقل دستمزد: {formatMoneyFa(laws.minimumWage)} تومان | معافیت مالیات:{' '}
-              {formatMoneyFa(laws.taxExemption)} تومان ماهانه
-            </div>
-            <div className="mt-3">
-              <DataVersionBadge data={salaryDataVersion} />
-            </div>
-            <div
-              className="mt-3 space-y-2 text-sm text-(--text-muted)"
-              data-testid="salary-partial-review"
-            >
-              <p>
-                بازبینی {salaryLawsData.review.reviewedAt}: حداقل مزد و مزایای مشخص، پله‌های مالیات
-                ماهانه، سقف بیمه و تفکیک اقلام بررسی شده‌اند؛ تأیید کامل همهٔ حالت‌های حقوق و دستمزد
-                انجام نشده است.
-              </p>
-              <p>
-                این ابزار برآورد ماهانهٔ کارگر مشمول تأمین اجتماعی در سال ۱۴۰۵ است. بیمهٔ سهم کارگر
-                ۷٪ اقلام مشمول، با سقف روزانهٔ ۷ برابر حداقل مزد است؛ حق اولاد و مأموریت بیمه
-                ندارند. مسکن، بن و حق اولاد مصوب و مأموریت از پایهٔ مالیات جدا می‌شوند. سایر مزایا
-                فعلاً مشمول بیمه و مالیات فرض می‌شوند.
-              </p>
-              <p>
-                محاسبهٔ تجمعی حین سال برای گروه‌های عادی، هیئت علمی/قضات و قرارداد پژوهشی، به‌همراه
-                برآورد کل سال، در ابزار مالیات در دسترس است. معافیت‌های شخصی و جغرافیایی و احراز
-                مدارک استحقاق پوشش داده نمی‌شوند. ضرایب اضافه‌کاری و گزینهٔ منطقه هنوز بازبینی کامل
-                نشده‌اند؛ مأموریت با فرض احراز شرایط مادهٔ ۴۶ محاسبه می‌شود.
-              </p>
-              <p>
-                منابع:{' '}
-                <a
-                  href={salaryLawsData.review.sourceUrl}
-                  className="underline"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  بخشنامهٔ مزد
-                </a>
-                {'، '}
-                <a
-                  href={salaryLawsData.review.deductions.taxBrackets.sourceUrl}
-                  className="underline"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  جدول رسمی مالیات ۱۴۰۵
-                </a>
-                {'، '}
-                <a
-                  href={salaryLawsData.review.deductions.approvedWelfareTaxExclusions.sourceUrl}
-                  className="underline"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  اصلاحیهٔ معافیت مزایا
-                </a>
-              </p>
-            </div>
-            <div className="mt-3" data-testid="salary-laws-status" data-status={lawsFeedStatus}>
-              {lawsFeedStatus === 'loading' && (
-                <div className="inline-flex items-center rounded-full border border-(--border-medium) bg-(--surface-2) px-3 py-1 text-xs font-semibold text-(--text-primary)">
-                  در حال بررسی نسخه قوانین حقوق...
-                </div>
-              )}
-              {lawsFeedStatus === 'ready' && lawsFeed ? (
-                <div className="inline-flex items-center rounded-full border border-[rgb(var(--color-success-rgb)/0.45)] bg-[rgb(var(--color-success-rgb)/0.18)] px-3 py-1 text-xs font-semibold text-(--text-primary)">
-                  آخرین بروزرسانی قوانین: {lawsFeed.updatedAt} | {lawsFeed.version}
-                </div>
-              ) : null}
-              {lawsFeedStatus === 'stale' && lawsFeed ? (
-                <div className="inline-flex items-center rounded-full border border-[rgb(var(--color-warning-rgb)/0.4)] bg-[rgb(var(--color-warning-rgb)/0.18)] px-3 py-1 text-xs font-semibold text-(--text-primary)">
-                  هشدار: داده قوانین قدیمی است ({lawsFeed.updatedAt}) و نیاز به بازبینی دارد.
-                </div>
-              ) : null}
-              {lawsFeedStatus === 'disabled' && (
-                <div className="inline-flex items-center rounded-full border border-[rgb(var(--color-danger-rgb)/0.4)] bg-[rgb(var(--color-danger-rgb)/0.16)] px-3 py-1 text-xs font-semibold text-(--text-primary)">
-                  سرویس قوانین داخلی موقتا در دسترس نیست. محاسبه با قوانین نسخه محلی انجام می‌شود.
-                </div>
-              )}
-            </div>
-          </div>
-        </FadeIn>
-
         {error ? (
           <div className="max-w-4xl mx-auto">
             <AsyncState
@@ -508,7 +307,6 @@ export default function SalaryPage() {
                 className="grid gap-4 md:grid-cols-3"
                 data-testid="salary-mode-switcher"
                 data-client-ready={isClientReady}
-                aria-busy={!isLawsFeedSettled}
               >
                 {(['gross-to-net', 'net-to-gross', 'minimum-wage'] as CalculationMode[]).map(
                   (mode) => (

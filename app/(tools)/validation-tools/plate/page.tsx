@@ -5,16 +5,8 @@ import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
-const PlateValidator = dynamic(
-  () => import('@/components/features/validation-tools/PlateValidator').then((m) => m.default),
-  {
-    loading: () => (
-      <div className="flex flex-col gap-6 animate-pulse">
-        <div className="h-8 w-48 rounded-lg bg-(--surface-2)" />
-        <div className="h-64 rounded-lg bg-(--surface-2)" />
-      </div>
-    ),
-  },
+const PlateValidator = dynamic(() =>
+  import('@/components/features/validation-tools/PlateValidator').then((m) => m.default),
 );
 
 const tool = getToolByPathOrThrow('/validation-tools/plate');
