@@ -55,7 +55,10 @@ export default function PopularToolsSection() {
   return (
     <section className="space-y-6" aria-labelledby="popular-tools-heading">
       <div className="flex flex-col gap-2 text-center">
-        <h3 id="popular-tools-heading" className="text-2xl font-black text-(--text-primary)">
+        <h3
+          id="popular-tools-heading"
+          className="scroll-mt-28 text-2xl font-black text-(--text-primary)"
+        >
           {sections.popular.title}
         </h3>
         <p className="text-sm text-(--text-muted)">{sections.popular.subtitle}</p>
