@@ -3,6 +3,24 @@ import { expect, test } from '@playwright/test';
 test.describe('Date difference without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
+  test('links the date tools category to a calculator for both calendars', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL('/date-tools', baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    const response = await page.goto('/date-tools', { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    const card = page.getByRole('link', { name: 'شروع محاسبه اختلاف تاریخ', exact: true });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('محاسبه تعداد روزها بین دو تاریخ شمسی یا میلادی');
+    await expect(card).toHaveAttribute('href', '/date-tools/date-difference');
+    await card.click();
+    await expect(page).toHaveURL(new URL('/date-tools/date-difference', origin).href);
+  });
+
   test('shows the date-difference heading and method', async ({ page, baseURL }) => {
     const path = '/date-tools/date-difference';
     const origin = new URL(path, baseURL).origin;
