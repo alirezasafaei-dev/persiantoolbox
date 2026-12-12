@@ -36,6 +36,17 @@ export default function FormalLetterPage() {
         ]}
       />
       <div className="mx-auto max-w-3xl space-y-8">
+        <header className="space-y-3">
+          <h1
+            id="formal-letter-title"
+            className="text-2xl md:text-3xl font-bold text-(--text-primary)"
+          >
+            نامه اداری
+          </h1>
+          <p className="text-sm text-(--text-muted)">
+            ساخت نامه اداری رسمی با قالب‌های حرفه‌ای — بدون نیاز به سرور
+          </p>
+        </header>
         <FormalLetterForm />
         <section
           className="space-y-4 rounded-xl border border-(--border-light) bg-(--surface-1) p-5"
