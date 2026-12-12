@@ -5,8 +5,7 @@ import SiteShell from '@/components/ui/SiteShell';
 
 export const metadata = buildMetadata({
   title: 'داشبورد بازار - جعبه ابزار فارسی',
-  description:
-    'نمای زنده از نرخ ارزها، طلا، سکه و ارزهای دیجیتال. اطلاعات بازار برای تصمیم‌گیری مالی.',
+  description: 'نرخ مرجع ارز و ابزارهای شبیه‌سازی و تبدیل ارز.',
   path: '/market',
   keywords: ['نرخ ارز', 'قیمت طلا', 'بازار مالی', 'ارز دیجیتال', 'نرخ دلار'],
 });
@@ -22,8 +21,8 @@ export default function MarketPage() {
           __html: JSON.stringify({
             '@context': 'https://schema.org',
             '@type': 'ItemList',
-            name: 'بازار - قیمت لحظه‌ای طلا و ارز',
-            description: 'مشاهده قیمت لحظه‌ای طلا، سکه، ارز و ارزهای دیجیتال',
+            name: 'داشبورد نرخ‌های مرجع و ابزارهای بازار',
+            description: 'نرخ مرجع ارز و ابزارهای تبدیل ارز',
             itemListElement: [
               {
                 '@type': 'ListItem',

@@ -21,7 +21,7 @@ test.describe('Developer tools', () => {
   test('hash generator produces output', async ({ page }) => {
     await page.goto('/tools/hash-generator');
     await expect(
-      page.getByRole('heading', { level: 2, name: 'تولید هش', exact: true }),
+      page.getByRole('heading', { level: 1, name: 'تولید هش', exact: true }),
     ).toBeVisible();
 
     const textarea = page.locator('textarea').first();

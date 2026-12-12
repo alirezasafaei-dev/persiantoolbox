@@ -40,7 +40,9 @@ function calculateBonus(
   };
 }
 
-export default function BonusCalculator() {
+export default function BonusCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
   const [salary, setSalary] = useState('');
   const [benefits, setBenefits] = useState('');
   const [years, setYears] = useState('');
@@ -53,7 +55,7 @@ export default function BonusCalculator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-lg font-bold text-(--text-primary)">محاسبه عیدانه و پاداش</h2>
+        <Heading className="text-lg font-bold text-(--text-primary)">محاسبه عیدانه و پاداش</Heading>
         <div className="grid gap-4 md:grid-cols-3">
           <div>
             <label
@@ -118,7 +120,9 @@ export default function BonusCalculator() {
           aria-live="polite"
         >
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">عیدانه و پاداش سالانه</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              عیدانه و پاداش سالانه
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)">عیدانه (یک ماه حقوق)</span>
@@ -142,7 +146,9 @@ export default function BonusCalculator() {
           </Card>
 
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">سایر مزایا</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              سایر مزایا
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)"> حق غذا (ماهانه)</span>

@@ -8,16 +8,8 @@ import { getCategoryContent, getToolByPathOrThrow } from '@/lib/tools-registry';
 
 export const revalidate = 0;
 
-const ImageToolsPage = dynamic(
-  () => import('@/features/image-tools/image-tools').then((module) => module.default),
-  {
-    loading: () => (
-      <div className="flex flex-col gap-6 animate-pulse">
-        <div className="h-8 w-48 rounded-lg bg-(--surface-2)" />
-        <div className="h-64 rounded-lg bg-(--surface-2)" />
-      </div>
-    ),
-  },
+const ImageToolsPage = dynamic(() =>
+  import('@/features/image-tools/image-tools').then((module) => module.default),
 );
 
 const tool = getToolByPathOrThrow('/image-tools');

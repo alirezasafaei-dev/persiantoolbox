@@ -50,27 +50,35 @@ describe('production audit evidence', () => {
     expect(() => assertAuditReport(report)).toThrow();
   });
 
-  it.each([
-    'request failed: socket hang up',
-    JSON.stringify({ error: { code: 'ECONNRESET' } }),
-    JSON.stringify(valid),
+  const withFinding = (level: 'moderate' | 'high' | 'critical') =>
     JSON.stringify({
       metadata: {
         ...valid.metadata,
-        vulnerabilities: { ...valid.metadata.vulnerabilities, high: 1 },
+        vulnerabilities: { ...valid.metadata.vulnerabilities, [level]: 1 },
       },
-    }),
-  ])('returns a real CLI failure for unusable registry responses %#', (input) => {
+    });
+
+  it.each([
+    ['malformed report', 'request failed: socket hang up', '1', 1],
+    ['registry error', JSON.stringify({ error: { code: 'ECONNRESET' } }), '1', 1],
+    ['clean report', JSON.stringify(valid), '0', 0],
+    ['moderate-only report', withFinding('moderate'), '1', 0],
+    ['high finding', withFinding('high'), '1', 1],
+    ['critical finding', withFinding('critical'), '1', 1],
+    ['findings with an unexpected zero status', withFinding('moderate'), '0', 1],
+    ['clean report with an unexplained failure', JSON.stringify(valid), '1', 1],
+    ['interrupted process', withFinding('moderate'), '130', 1],
+  ])('enforces the audit threshold with %s', (_case, input, auditExit, expected) => {
     const directory = mkdtempSync(path.join(tmpdir(), 'pt-audit-report-'));
     temporary.push(directory);
     const fixture = path.join(directory, 'audit.json');
     writeFileSync(fixture, input);
     const result = spawnSync(
       process.execPath,
-      [path.resolve('scripts/security/assert-audit-report.mjs'), fixture],
+      [path.resolve('scripts/security/assert-audit-report.mjs'), fixture, auditExit],
       { encoding: 'utf8' },
     );
-    expect(result.status).toBe(input === JSON.stringify(valid) ? 0 : 1);
+    expect(result.status).toBe(expected);
   });
 
   it('keeps local and hosted auditing strict and validates the hosted report', () => {
@@ -78,6 +86,9 @@ describe('production audit evidence', () => {
     const workflow = readFileSync('.github/workflows/ci-core.yml', 'utf8');
     expect(pkg.scripts['security:scan']).not.toContain('--ignore-registry-errors');
     expect(workflow).not.toContain('--ignore-registry-errors');
-    expect(workflow).toContain('node scripts/security/assert-audit-report.mjs pnpm-audit.json');
+    expect(workflow).toContain(
+      'node scripts/security/assert-audit-report.mjs pnpm-audit.json "$AUDIT_EXIT"',
+    );
+    expect(workflow).not.toContain('exit "$AUDIT_EXIT"');
   });
 });

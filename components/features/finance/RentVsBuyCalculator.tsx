@@ -134,7 +134,7 @@ export default function RentVsBuyCalculator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-2xl font-bold text-(--text-primary)">مقایسه اجاره و خرید مسکن</h2>
+        <h1 className="text-2xl font-bold text-(--text-primary)">مقایسه اجاره و خرید مسکن</h1>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[
@@ -245,7 +245,7 @@ export default function RentVsBuyCalculator() {
 
           {result.yearByYear.length > 0 && (
             <Card className="p-6">
-              <h3 className="font-bold text-(--text-primary) mb-3">مقایسه سالانه</h3>
+              <h2 className="font-bold text-(--text-primary) mb-3">مقایسه سالانه</h2>
               <div className="space-y-2">
                 {result.yearByYear.map((item) => (
                   <div key={item.year} className="grid grid-cols-4 gap-2 text-sm">
