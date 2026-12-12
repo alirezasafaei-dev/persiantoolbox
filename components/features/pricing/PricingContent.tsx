@@ -172,43 +172,6 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
         {error ? <p className="text-sm text-danger">{error}</p> : null}
       </section>
 
-      {trial?.status === 'logged-out' ? (
-        <section className="rounded-lg border-2 border-success bg-success/5 p-6 text-center space-y-3">
-          <h2 className="text-lg font-bold text-(--text-primary)">هدیه ثبت‌نام</h2>
-          <p className="text-sm text-(--text-secondary)">
-            با ساخت حساب، یک خروجی حرفه‌ای هدیه می‌گیرید که ۷ روز اعتبار دارد.
-          </p>
-          <a
-            href="/account"
-            className="inline-flex items-center justify-center rounded-md bg-success px-6 py-3 text-sm font-bold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            ساخت حساب و دریافت هدیه
-          </a>
-        </section>
-      ) : null}
-
-      {trial?.status === 'available' ? (
-        <section className="rounded-lg border border-success bg-success/5 p-4 text-center">
-          <p className="text-sm text-success font-semibold">
-            یک خروجی حرفه‌ای هدیه آماده استفاده است — {trial.remainingDays} روز باقی‌مانده
-          </p>
-        </section>
-      ) : null}
-
-      {trial?.status === 'consumed' ? (
-        <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4 text-center">
-          <p className="text-sm text-(--text-secondary)">خروجی حرفه‌ای هدیه شما استفاده شده است.</p>
-        </section>
-      ) : null}
-
-      {trial?.status === 'expired' ? (
-        <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4 text-center">
-          <p className="text-sm text-(--text-secondary)">
-            اعتبار ۷ روزه هدیه شما به پایان رسیده است.
-          </p>
-        </section>
-      ) : null}
-
       <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-6 space-y-4">
         <h2 className="text-lg font-bold text-(--text-primary)">مقایسه نسخه رایگان و حرفه‌ای</h2>
         <div className="grid gap-4 md:grid-cols-2 text-sm">
@@ -414,6 +377,43 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
           ))}
         </div>
       </section>
+
+      {trial?.status === 'logged-out' ? (
+        <section className="rounded-lg border-2 border-success bg-success/5 p-6 text-center space-y-3">
+          <h2 className="text-lg font-bold text-(--text-primary)">هدیه ثبت‌نام</h2>
+          <p className="text-sm text-(--text-secondary)">
+            با ساخت حساب، یک خروجی حرفه‌ای هدیه می‌گیرید که ۷ روز اعتبار دارد.
+          </p>
+          <a
+            href="/account"
+            className="inline-flex items-center justify-center rounded-md bg-success px-6 py-3 text-sm font-bold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            ساخت حساب و دریافت هدیه
+          </a>
+        </section>
+      ) : null}
+
+      {trial?.status === 'available' ? (
+        <section className="rounded-lg border border-success bg-success/5 p-4 text-center">
+          <p className="text-sm text-success font-semibold">
+            یک خروجی حرفه‌ای هدیه آماده استفاده است — {trial.remainingDays} روز باقی‌مانده
+          </p>
+        </section>
+      ) : null}
+
+      {trial?.status === 'consumed' ? (
+        <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4 text-center">
+          <p className="text-sm text-(--text-secondary)">خروجی حرفه‌ای هدیه شما استفاده شده است.</p>
+        </section>
+      ) : null}
+
+      {trial?.status === 'expired' ? (
+        <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4 text-center">
+          <p className="text-sm text-(--text-secondary)">
+            اعتبار ۷ روزه هدیه شما به پایان رسیده است.
+          </p>
+        </section>
+      ) : null}
 
       <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-6 space-y-4">
         <h2 className="text-xl font-bold text-(--text-primary)">سؤالات متداول</h2>
