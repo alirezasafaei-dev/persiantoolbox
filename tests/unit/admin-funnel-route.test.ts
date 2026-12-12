@@ -1,102 +1,60 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET } from '@/app/api/admin/funnel/route';
 
-const requireAdminFromRequest = vi.fn();
-const logApiEvent = vi.fn();
-const getLatestFunnelSnapshot = vi.fn();
-const getFunnelHistory = vi.fn();
-const saveFunnelSnapshot = vi.fn();
-const query = vi.fn();
+const { authorize, query } = vi.hoisted(() => ({ authorize: vi.fn(), query: vi.fn() }));
+vi.mock('@/lib/server/adminAuth', () => ({ requireAdminFromRequest: authorize }));
+vi.mock('@/lib/server/db', () => ({ query }));
 
-vi.mock('@/lib/server/adminAuth', () => ({
-  requireAdminFromRequest,
-}));
+const request = new Request('https://tools.example.test/api/admin/funnel');
 
-vi.mock('@/lib/server/request-observability', () => ({
-  logApiEvent,
-}));
-
-vi.mock('@/lib/server/funnelStorage', () => ({
-  getLatestFunnelSnapshot,
-  getFunnelHistory,
-  saveFunnelSnapshot,
-}));
-
-vi.mock('@/lib/server/db', () => ({
-  query,
-}));
-
-describe('admin funnel route', () => {
+describe('admin funnel event report', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    requireAdminFromRequest.mockResolvedValue({ ok: true, status: 200 });
-    getLatestFunnelSnapshot.mockResolvedValue(null);
-    getFunnelHistory.mockResolvedValue([]);
-    query.mockImplementation(async (sql: string) => {
-      if (sql.includes("kind = 'path'")) {
-        return {
-          rows: [
-            { key: '/', count: '100' },
-            { key: '/business-tools/document-studio', count: '40' },
-            { key: '/writing-tools/persian-writing-studio', count: '25' },
-          ],
-        };
-      }
-      if (sql.includes("kind = 'event'")) {
-        return {
-          rows: [
-            { key: 'role_path_click', count: '18' },
-            { key: 'upgrade_prompt_view', count: '7' },
-            { key: 'checkout_start', count: '5' },
-            { key: 'checkout_complete', count: '2' },
-          ],
-        };
-      }
-      return { rows: [] };
-    });
-    saveFunnelSnapshot.mockImplementation(async (snapshot) => ({
-      id: 'snapshot-1',
-      recordedAt: 1_720_000_000_000,
-      ...snapshot,
-    }));
+    vi.resetAllMocks();
+    authorize.mockResolvedValue({ ok: true });
   });
 
-  it('computes funnel stages from lowercase analytics event names', async () => {
-    const { GET } = await import('@/app/api/admin/funnel/route');
-    const response = await GET(new Request('https://persiantoolbox.ir/api/admin/funnel'));
-    const json = (await response.json()) as {
-      ok: boolean;
-      data: {
-        snapshot: {
-          totalVisits: number;
-          totalConversions: number;
-          stages: Array<{ stage: string; users: number }>;
-          cohorts: Array<{ month: string; users: number; retention90: number }>;
-          monthlyVisits: Array<{ label: string; value: number }>;
-        };
-      };
-    };
-
-    expect(response.status).toBe(200);
-    expect(json.ok).toBe(true);
-    expect(json.data.snapshot.totalVisits).toBe(165);
-    expect(json.data.snapshot.totalConversions).toBe(2);
-    expect(json.data.snapshot.stages).toEqual([
-      { stage: 'بازدید', users: 165 },
-      { stage: 'استفاده از ابزار', users: 65 },
-      { stage: 'بررسی ارتقا', users: 30 },
-      { stage: 'شروع پرداخت', users: 5 },
-      { stage: 'تکمیل پرداخت', users: 2 },
-    ]);
-    expect(json.data.snapshot.cohorts[0]).toMatchObject({
-      month: 'همه‌زمان',
-      users: 18,
-      retention90: 27.8,
+  it('separates recorded traffic, completion events, and missing counters', async () => {
+    query.mockResolvedValue({
+      rows: [
+        { key: 'page_view', count: '120', last_updated: 1720000000000 },
+        { key: 'tool_start', count: '20' },
+        { key: 'tool_complete', count: '0' },
+        { key: 'checkout_start', count: '2' },
+        { key: 'checkout_complete', count: null },
+      ],
     });
-    expect(json.data.snapshot.monthlyVisits).toEqual([
-      { label: 'بازدید', value: 165 },
-      { label: 'مسیر نقش‌محور', value: 18 },
-      { label: 'شروع پرداخت', value: 5 },
-      { label: 'پرداخت موفق', value: 2 },
+    const response = await GET(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({
+      ok: true,
+      data: {
+        source: 'analytics_counters',
+        range: 'all-time',
+        lastUpdated: new Date(1720000000000).toISOString(),
+        pageViews: 120,
+        toolStarts: 20,
+        toolCompletions: 0,
+        checkoutStarts: 2,
+        checkoutCompleteEvents: null,
+      },
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledWith(expect.stringMatching(/^SELECT /), [
+      ['page_view', 'tool_start', 'tool_complete', 'checkout_start', 'checkout_complete'],
     ]);
+  });
+
+  it.each([401, 403])('denies access (%s) before querying counters', async (status) => {
+    authorize.mockResolvedValue({ ok: false, status });
+    expect((await GET(request)).status).toBe(status);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('returns unavailable instead of replacing a failed query with zero', async () => {
+    query.mockRejectedValue(new Error('synthetic offline database'));
+    const response = await GET(request);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ ok: false, reason: 'COUNTERS_UNAVAILABLE' });
   });
 });

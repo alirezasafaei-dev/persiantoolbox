@@ -5,16 +5,8 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
-const NumberConverterPage = dynamic(
-  () => import('@/components/features/text-tools/NumberConverter').then((m) => m.default),
-  {
-    loading: () => (
-      <div className="flex flex-col gap-6 animate-pulse">
-        <div className="h-8 w-48 rounded-lg bg-(--surface-2)" />
-        <div className="h-64 rounded-lg bg-(--surface-2)" />
-      </div>
-    ),
-  },
+const NumberConverterPage = dynamic(() =>
+  import('@/components/features/text-tools/NumberConverter').then((m) => m.default),
 );
 
 const tool = getToolByPathOrThrow('/text-tools/number-converter');

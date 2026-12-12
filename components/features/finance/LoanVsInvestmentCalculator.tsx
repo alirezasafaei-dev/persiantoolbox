@@ -109,7 +109,7 @@ export default function LoanVsInvestmentCalculator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-2xl font-bold text-(--text-primary)">مقایسه وام با سرمایه‌گذاری</h2>
+        <h1 className="text-2xl font-bold text-(--text-primary)">مقایسه وام با سرمایه‌گذاری</h1>
         <p className="text-sm text-(--text-muted)">
           آیا گرفتن وام و سرمایه‌گذاری آن منطقی است؟ هزینه وام را با بازده سرمایه‌گذاری مقایسه کنید.
         </p>
@@ -240,7 +240,7 @@ export default function LoanVsInvestmentCalculator() {
 
           {result.monthlyBreakdown.length > 0 && (
             <Card className="p-6">
-              <h3 className="font-bold text-(--text-primary) mb-3">رشد سالانه</h3>
+              <h2 className="font-bold text-(--text-primary) mb-3">رشد سالانه</h2>
               <div className="space-y-2">
                 {result.monthlyBreakdown.map((item) => (
                   <div key={item.month} className="grid grid-cols-3 gap-2 text-sm">

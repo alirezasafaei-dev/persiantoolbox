@@ -63,7 +63,7 @@ export default function RealPurchasingPowerPage() {
   return (
     <div className="space-y-8">
       <Card className="p-6 space-y-6">
-        <h2 className="text-2xl font-bold text-(--text-primary)">محاسبه قدرت خرید واقعی</h2>
+        <h1 className="text-2xl font-bold text-(--text-primary)">محاسبه قدرت خرید واقعی</h1>
         <p className="text-sm text-(--text-muted)">
           ببینید حقوق شما بعد از تورم چقدر ارزش واقعی دارد و برای حفظ قدرت خرید به چه افزایش حقوقی
           نیاز دارید.
@@ -157,9 +157,9 @@ export default function RealPurchasingPowerPage() {
 
           {result.history.length > 0 && (
             <Card className="p-6">
-              <h3 className="text-lg font-bold text-(--text-primary) mb-4">
+              <h2 className="text-lg font-bold text-(--text-primary) mb-4">
                 مقایسه حقوق اسمی و واقعی
-              </h3>
+              </h2>
               <div className="space-y-3">
                 {result.history.map((item) => (
                   <div key={item.year} className="flex items-center gap-4">

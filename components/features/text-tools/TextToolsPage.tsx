@@ -17,7 +17,7 @@ const textTools = [
   {
     id: 'number-converter',
     title: 'تبدیل اعداد',
-    description: 'تبدیل اعداد فارسی به انگلیسی و بالعکس',
+    description: 'تبدیل رقم‌ها بین فارسی، انگلیسی و عربی',
     icon: '🔢',
     path: '/text-tools/number-converter',
     category: 'convert',
