@@ -208,6 +208,7 @@ The following are prohibited:
 ## Required deployment sequence
 
 1. Confirm current public health and exact known current SHA.
+   The workflow also requires at least 4 GiB free on the release filesystem before writing a backup. The production engine checks again under its deployment lock, before copying or building the release. Successful retained builds measured about 2.4 GiB. Additional space covers the temporary source copy and build output.
 2. Create and verify a fresh compressed PostgreSQL backup in `/home/ubuntu/backups`.
 3. Acquire the production lock.
 4. Bootstrap canonical state from nginx and PM2 when state is absent.
