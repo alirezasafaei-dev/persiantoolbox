@@ -35,12 +35,17 @@ test.describe('Tool content without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   for (const path of [
+    '/date-tools',
     '/date-tools/shamsi-gregorian',
     '/text-tools/address-fa-to-en',
+    '/tools',
+    '/tools/bonus-calculator',
+    '/tools/hash-generator',
     '/tools/invoice-generator',
     '/tools/persian-ocr',
     '/tools/base64-tool',
     '/tools/json-formatter',
+    '/validation-tools/bank-card',
   ]) {
     test(`shows the tool heading on ${path}`, async ({ page, baseURL }) => {
       const origin = new URL(path, baseURL).origin;
