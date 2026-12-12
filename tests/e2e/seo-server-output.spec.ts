@@ -31,6 +31,34 @@ test('serves one address-tool heading independently of its interactive component
   expect(headings[0]?.[1]).toBe('تبدیل آدرس فارسی به انگلیسی');
 });
 
+for (const [path, category] of [
+  ['/date-tools/date-difference', '/date-tools'],
+  ['/date-tools/shamsi-gregorian', '/date-tools'],
+  ['/pdf-tools/compress/compress-pdf', '/pdf-tools'],
+  ['/tools/persian-ocr', '/image-tools'],
+] as const) {
+  test(`serves one structured breadcrumb trail for ${path}`, async ({ request }) => {
+    const response = await request.get(path);
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    const nodes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((match) => /\btype="application\/ld\+json"/.test(match[1] ?? ''))
+      .flatMap((match) => {
+        const document = JSON.parse(match[2] ?? '{}');
+        return document['@graph'] ?? [document];
+      });
+    const trails = nodes.filter((node) => node['@type'] === 'BreadcrumbList');
+    expect(trails).toHaveLength(1);
+    const items = trails[0].itemListElement as Array<{ item: string; position: number }>;
+    expect(items.map(({ item, position }) => [new URL(item).pathname, position])).toEqual([
+      ['/', 1],
+      [category, 2],
+      [path, 3],
+    ]);
+    expect(nodes.some((node) => node['@type'] === 'SoftwareApplication')).toBe(true);
+  });
+}
+
 test.describe('Tool content without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
