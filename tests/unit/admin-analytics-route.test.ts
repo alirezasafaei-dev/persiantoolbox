@@ -44,6 +44,8 @@ describe('admin analytics route', () => {
           rows: [
             { key: 'address-fa-to-en:tool_start', count: 20 },
             { key: 'address-fa-to-en:tool_complete', count: 12 },
+            { key: 'address-fa-to-en:tool_output_copy', count: 7 },
+            { key: 'date-difference:tool_complete', count: 2 },
           ],
         };
       }
@@ -82,6 +84,7 @@ describe('admin analytics route', () => {
         starts: number;
         completions: number;
         completionRate: number | null;
+        outputCopies: number | null;
       }>;
     };
 
@@ -90,7 +93,20 @@ describe('admin analytics route', () => {
     expect(json.totalPageViews).toBe(15);
     expect(json.rangeSupported).toBe(true);
     expect(json.toolFunnel).toEqual([
-      { toolId: 'address-fa-to-en', starts: 20, completions: 12, completionRate: 0.6 },
+      {
+        toolId: 'address-fa-to-en',
+        starts: 20,
+        completions: 12,
+        completionRate: 0.6,
+        outputCopies: 7,
+      },
+      {
+        toolId: 'date-difference',
+        starts: null,
+        completions: 2,
+        completionRate: null,
+        outputCopies: null,
+      },
     ]);
     expect(query.mock.calls).toContainEqual([expect.stringContaining("kind = 'tool_event'"), [7]]);
     expect(json.rolePathBreakdown.tracks).toEqual([{ label: 'حسابدار', count: 3 }]);

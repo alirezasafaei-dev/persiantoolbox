@@ -16,27 +16,30 @@ describe('tool funnel aggregate storage', () => {
     txQuery.mockResolvedValue({ rows: [], rowCount: 1 });
   });
 
-  it('stores only a safe per-tool daily counter for start and completion', async () => {
-    const { ingestAnalyticsEvents } = await import('@/lib/analyticsStore');
+  it.each(['tool_start', 'tool_complete', 'tool_output_copy'])(
+    'stores a safe per-tool daily counter for %s',
+    async (event) => {
+      const { ingestAnalyticsEvents } = await import('@/lib/analyticsStore');
 
-    await ingestAnalyticsEvents([
-      {
-        event: 'tool_start',
-        timestamp: Date.now(),
-        path: '/text-tools/address-fa-to-en?utm_campaign=test',
-        metadata: {
-          consentGranted: true,
-          tool_id: 'address-fa-to-en',
-          category: 'text-tools',
-          address: 'خیابان خصوصی کاربر',
+      await ingestAnalyticsEvents([
+        {
+          event,
+          timestamp: Date.now(),
+          path: '/text-tools/address-fa-to-en?utm_campaign=test',
+          metadata: {
+            consentGranted: true,
+            tool_id: 'address-fa-to-en',
+            category: 'text-tools',
+            address: 'خیابان خصوصی کاربر',
+          },
         },
-      },
-    ]);
+      ]);
 
-    const calls = JSON.stringify(txQuery.mock.calls);
-    expect(calls).toContain('tool_event');
-    expect(calls).toContain('address-fa-to-en:tool_start');
-    expect(calls).not.toContain('خیابان خصوصی کاربر');
-    expect(calls).not.toContain('utm_campaign=test');
-  });
+      const calls = JSON.stringify(txQuery.mock.calls);
+      expect(calls).toContain('tool_event');
+      expect(calls).toContain(`address-fa-to-en:${event}`);
+      expect(calls).not.toContain('خیابان خصوصی کاربر');
+      expect(calls).not.toContain('utm_campaign=test');
+    },
+  );
 });
