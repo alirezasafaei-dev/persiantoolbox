@@ -31,6 +31,25 @@ test('serves one address-tool heading independently of its interactive component
   expect(headings[0]?.[1]).toBe('تبدیل آدرس فارسی به انگلیسی');
 });
 
+test.describe('PDF navigation without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('links the PDF tools hub to the administrative guide', async ({ page }) => {
+    const response = await page.goto('/pdf-tools');
+    expect(response?.status()).toBe(200);
+    const guide = page.getByRole('link', { name: 'راهنمای PDF برای کارهای اداری و استخدامی' });
+    await expect(guide).toHaveAttribute('href', '/pdf-tools/uses');
+    await guide.click();
+    await expect(page).toHaveURL(/\/pdf-tools\/uses$/);
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: 'ابزارهای PDF برای کارهای اداری و استخدامی',
+      }),
+    ).toBeVisible();
+  });
+});
+
 test('makes the formal letter guide available and emits one breadcrumb', async ({
   request,
   page,
