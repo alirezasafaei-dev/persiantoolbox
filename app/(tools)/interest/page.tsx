@@ -5,9 +5,7 @@ import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
-const InterestPage = dynamic(() => import('@/components/features/interest/InterestPage'), {
-  loading: () => <div className="animate-pulse h-96 bg-(--surface-1) rounded-lg" />,
-});
+const InterestPage = dynamic(() => import('@/components/features/interest/InterestPage'));
 
 const tool = getToolByPathOrThrow('/interest');
 

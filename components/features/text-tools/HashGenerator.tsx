@@ -48,7 +48,7 @@ export default function HashGenerator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-2xl font-bold text-(--text-primary)">تولید هش</h2>
+        <h1 className="text-2xl font-bold text-(--text-primary)">تولید هش</h1>
         <p className="text-sm text-(--text-muted)">
           متن خود را با الگوریتم‌های مختلف هش رمزگذاری کنید. تمام پردازش‌ها محلی است.
         </p>
@@ -68,7 +68,7 @@ export default function HashGenerator() {
 
       {Object.keys(results).length > 0 && (
         <Card className="p-6 space-y-4">
-          <h3 className="text-lg font-bold text-(--text-primary)">نتایج هش</h3>
+          <h2 className="text-lg font-bold text-(--text-primary)">نتایج هش</h2>
           <div className="space-y-3">
             {ALGORITHMS.map((algo) => (
               <div key={algo.id} className="flex items-center gap-2">
