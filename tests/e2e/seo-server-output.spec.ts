@@ -83,7 +83,9 @@ test.describe('Blog categories without JavaScript', () => {
       const source = `/blog/category/${encodeURIComponent(alias)}`;
       const redirect = await request.get(source, { maxRedirects: 0 });
       expect(redirect.status()).toBe(308);
-      expect(new URL(redirect.headers().location, redirect.url()).pathname).toBe(primary);
+      const location = redirect.headers()['location'];
+      expect(location).toBeTruthy();
+      expect(new URL(location ?? '', redirect.url()).pathname).toBe(primary);
 
       const response = await page.goto(source, { waitUntil: 'domcontentloaded' });
       expect(response?.status()).toBe(200);
