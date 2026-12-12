@@ -1,5 +1,30 @@
 import { expect, test } from '@playwright/test';
 
+test.describe('Date difference without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('shows the date-difference heading and method', async ({ page, baseURL }) => {
+    const path = '/date-tools/date-difference';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: 'محاسبه فاصله بین دو تاریخ شمسی و میلادی',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('معادل ماه و سال تقریبی است.', { exact: false }).first(),
+    ).toBeVisible();
+  });
+});
+
 for (const width of [390, 1440]) {
   test(`preserves early Base64 input at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });

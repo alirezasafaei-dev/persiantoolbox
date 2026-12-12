@@ -279,18 +279,6 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
       aria-busy={!draftReady}
       disabled={!draftReady}
     >
-      <div className="space-y-3">
-        <h1
-          id="formal-letter-title"
-          className="text-2xl md:text-3xl font-bold text-(--text-primary)"
-        >
-          نامه اداری
-        </h1>
-        <p className="text-sm text-(--text-muted)">
-          ساخت نامه اداری رسمی با قالب‌های حرفه‌ای — بدون نیاز به سرور
-        </p>
-      </div>
-
       <div className="flex gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button

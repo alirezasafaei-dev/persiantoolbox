@@ -7,6 +7,7 @@ import {
   gregorianToJalali,
   isValidJalaliDate,
   isValidGregorianDate,
+  parseDatePartsInput,
 } from '@/features/date-tools/date-tools.logic';
 import { useToast } from '@/shared/ui/toast-context';
 
@@ -55,17 +56,12 @@ export default function DateConverterPage() {
 
   const result = useMemo(() => {
     if (mode === 'shamsi-to-gregorian') {
-      const y = parseInt(shamsiYear);
-      const m = parseInt(shamsiMonth);
-      const d = parseInt(shamsiDay);
-      if (isNaN(y) || isNaN(m) || isNaN(d)) {
-        return null;
-      }
-      if (!isValidJalaliDate({ year: y, month: m, day: d })) {
+      const date = parseDatePartsInput({ year: shamsiYear, month: shamsiMonth, day: shamsiDay });
+      if (!date || !isValidJalaliDate(date)) {
         return null;
       }
       try {
-        const g = jalaliToGregorian(y, m, d);
+        const g = jalaliToGregorian(date.year, date.month, date.day);
         return {
           title: 'تاریخ میلادی',
           date: `${gregorianMonths[g.month - 1]} ${g.day}, ${g.year}`,
@@ -75,17 +71,16 @@ export default function DateConverterPage() {
         return null;
       }
     } else {
-      const y = parseInt(gregorianYear);
-      const m = parseInt(gregorianMonth);
-      const d = parseInt(gregorianDay);
-      if (isNaN(y) || isNaN(m) || isNaN(d)) {
-        return null;
-      }
-      if (!isValidGregorianDate({ year: y, month: m, day: d })) {
+      const date = parseDatePartsInput({
+        year: gregorianYear,
+        month: gregorianMonth,
+        day: gregorianDay,
+      });
+      if (!date || !isValidGregorianDate(date)) {
         return null;
       }
       try {
-        const p = gregorianToJalali(y, m, d);
+        const p = gregorianToJalali(date.year, date.month, date.day);
         return {
           title: 'تاریخ شمسی',
           date: `${p.day} ${persianMonths[p.month - 1]} ${p.year}`,
@@ -96,6 +91,12 @@ export default function DateConverterPage() {
       }
     }
   }, [mode, shamsiYear, shamsiMonth, shamsiDay, gregorianYear, gregorianMonth, gregorianDay]);
+
+  const activeInputs =
+    mode === 'shamsi-to-gregorian'
+      ? [shamsiYear, shamsiMonth, shamsiDay]
+      : [gregorianYear, gregorianMonth, gregorianDay];
+  const invalidDate = !result && activeInputs.every((part) => part.trim());
 
   return (
     <div className="space-y-8">
@@ -142,7 +143,8 @@ export default function DateConverterPage() {
               </label>
               <input
                 id="shamsi-year"
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={shamsiYear}
                 onChange={(e) => setShamsiYear(e.target.value)}
                 placeholder="۱۴۰۵"
@@ -156,12 +158,11 @@ export default function DateConverterPage() {
               </label>
               <input
                 id="shamsi-month"
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={shamsiMonth}
                 onChange={(e) => setShamsiMonth(e.target.value)}
                 placeholder="۳"
-                min="1"
-                max="12"
                 className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                 aria-label="ماه شمسی"
               />
@@ -172,12 +173,11 @@ export default function DateConverterPage() {
               </label>
               <input
                 id="shamsi-day"
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={shamsiDay}
                 onChange={(e) => setShamsiDay(e.target.value)}
                 placeholder="۲۶"
-                min="1"
-                max="31"
                 className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                 aria-label="روز شمسی"
               />
@@ -194,7 +194,8 @@ export default function DateConverterPage() {
               </label>
               <input
                 id="greg-year"
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={gregorianYear}
                 onChange={(e) => setGregorianYear(e.target.value)}
                 placeholder="2026"
@@ -208,12 +209,11 @@ export default function DateConverterPage() {
               </label>
               <input
                 id="greg-month"
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={gregorianMonth}
                 onChange={(e) => setGregorianMonth(e.target.value)}
                 placeholder="6"
-                min="1"
-                max="12"
                 className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                 aria-label="ماه میلادی"
               />
@@ -224,12 +224,11 @@ export default function DateConverterPage() {
               </label>
               <input
                 id="greg-day"
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={gregorianDay}
                 onChange={(e) => setGregorianDay(e.target.value)}
                 placeholder="16"
-                min="1"
-                max="31"
                 className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                 aria-label="روز میلادی"
               />
@@ -237,6 +236,16 @@ export default function DateConverterPage() {
           </div>
         </Card>
       )}
+
+      {invalidDate ? (
+        <p
+          role="alert"
+          className="rounded-md border border-danger/30 bg-[rgb(var(--color-danger-rgb)/0.08)] px-4 py-3 text-sm text-danger"
+        >
+          تاریخ واردشده معتبر نیست. سال، ماه و روز را با عدد صحیح وارد کنید و تعداد روزهای ماه را
+          بررسی کنید.
+        </p>
+      ) : null}
 
       {result ? (
         <Card className="p-6 space-y-3 border-success/30 bg-[rgb(var(--color-success-rgb)/0.05)]">

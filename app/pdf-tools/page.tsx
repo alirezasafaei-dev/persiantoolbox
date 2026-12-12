@@ -57,6 +57,12 @@ export default function PdfToolsRoute() {
       ) : null}
 
       <section className="mx-auto max-w-4xl px-4">
+        <Link
+          href="/pdf-tools/uses"
+          className="mb-4 inline-block text-sm font-semibold text-primary underline underline-offset-4"
+        >
+          راهنمای PDF برای کارهای اداری و استخدامی
+        </Link>
         <div className="rounded-md border border-(--border-light) bg-(--surface-1) p-5 text-sm leading-7 text-(--text-muted)">
           <h2 className="mb-2 text-lg font-bold text-(--text-primary)">
             پردازش محلی و محدودیت فایل

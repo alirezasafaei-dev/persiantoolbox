@@ -3,23 +3,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import { useToolFunnel } from '@/shared/analytics/useToolFunnel';
-import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
   differenceInDays,
   isValidGregorianDate,
   isValidJalaliDate,
   jalaliToGregorian,
+  parseDatePartsInput,
   type CalendarType,
   type DateParts,
+  type DatePartsInput,
 } from '@/features/date-tools/date-tools.logic';
 
 type SupportedCalendar = Extract<CalendarType, 'jalali' | 'gregorian'>;
 
-type DateInputState = {
-  year: string;
-  month: string;
-  day: string;
-};
+type DateInputState = DatePartsInput;
 
 type DateInputsProps = {
   target: 'start' | 'end';
@@ -37,22 +34,6 @@ function readDateInputs(root: HTMLDivElement, target: DateInputsProps['target'])
     root.querySelector<HTMLInputElement>(`#${target}-${field}`)?.value ?? '';
   return { year: read('year'), month: read('month'), day: read('day') };
 }
-
-const parseDate = (value: DateInputState): DateParts | null => {
-  const parts = [value.year, value.month, value.day].map((part) => toEnglishDigits(part).trim());
-  // Date parts are whole decimal digits, never loose numbers or exponent notation.
-  if (parts.some((part) => !/^[0-9]+$/.test(part))) {
-    return null;
-  }
-
-  const [year = NaN, month = NaN, day = NaN] = parts.map(Number);
-
-  if ([year, month, day].some((part) => !Number.isInteger(part))) {
-    return null;
-  }
-
-  return { year, month, day };
-};
 
 const isComplete = (value: DateInputState) => Boolean(value.year && value.month && value.day);
 
@@ -147,8 +128,8 @@ export default function DateDifferencePage() {
   }, []);
 
   const calculation = useMemo(() => {
-    const parsedStart = parseDate(startDate);
-    const parsedEnd = parseDate(endDate);
+    const parsedStart = parseDatePartsInput(startDate);
+    const parsedEnd = parseDatePartsInput(endDate);
     const hasCompleteInput = isComplete(startDate) && isComplete(endDate);
 
     if (!parsedStart || !parsedEnd) {
@@ -201,19 +182,6 @@ export default function DateDifferencePage() {
 
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden section-surface p-6 md:p-10">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-primary-rgb)/0.15),transparent_55%)]" />
-        <div className="relative space-y-4">
-          <h1 className="text-3xl font-bold text-(--text-primary) md:text-4xl">
-            محاسبه فاصله بین دو تاریخ شمسی و میلادی
-          </h1>
-          <p className="max-w-3xl text-base leading-relaxed text-(--text-muted) md:text-lg">
-            تعداد دقیق روزهای بین دو تاریخ، هفته‌های کامل و روزهای باقی‌مانده را ببینید. معادل ماه و
-            سال تقریبی است. همه محاسبات در مرورگر شما انجام می‌شود.
-          </p>
-        </div>
-      </section>
-
       <section className="space-y-3" aria-labelledby="calendar-type-heading">
         <h2 id="calendar-type-heading" className="text-base font-bold text-(--text-primary)">
           نوع تقویم را انتخاب کنید
