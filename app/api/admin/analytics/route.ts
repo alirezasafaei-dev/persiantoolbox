@@ -10,6 +10,9 @@ type CategoryMeta = { id: string; name: string; path: string };
 type CounterRow = { key: string; count: string | number };
 
 function rangeToDays(range: string): number | null {
+  if (range === 'today') {
+    return 1;
+  }
   if (range === '7d') {
     return 7;
   }
@@ -97,7 +100,9 @@ async function getAnalyticsSummary(range: string) {
       rangeDays
         ? query<CounterRow>(
             `SELECT key, SUM(count) AS count FROM analytics_daily
-           WHERE kind = 'tool_event' AND date::date >= (NOW() AT TIME ZONE 'UTC')::date - ($1::int - 1)
+           WHERE kind = 'tool_event'
+             AND date::date BETWEEN (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - ($1::int - 1)
+                                AND (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date
            GROUP BY key ORDER BY count DESC`,
             [rangeDays],
           )
@@ -105,18 +110,27 @@ async function getAnalyticsSummary(range: string) {
             "SELECT key, count FROM analytics_counters WHERE kind = 'tool_event' ORDER BY count DESC",
           )
     ).catch(() => null);
-    const toolCounts = new Map<string, { starts: number | null; completions: number | null }>();
+    const toolCounts = new Map<
+      string,
+      { starts: number | null; completions: number | null; outputCopies: number | null }
+    >();
     for (const row of toolEventResult?.rows ?? []) {
-      const match = row.key.match(/^([a-z0-9-]+):(tool_start|tool_complete)$/);
+      const match = row.key.match(/^([a-z0-9-]+):(tool_start|tool_complete|tool_output_copy)$/);
       if (!match) {
         continue;
       }
       const toolId = match[1] as string;
-      const counts = toolCounts.get(toolId) ?? { starts: null, completions: null };
+      const counts = toolCounts.get(toolId) ?? {
+        starts: null,
+        completions: null,
+        outputCopies: null,
+      };
       if (match[2] === 'tool_start') {
         counts.starts = Number(row.count);
-      } else {
+      } else if (match[2] === 'tool_complete') {
         counts.completions = Number(row.count);
+      } else {
+        counts.outputCopies = Number(row.count);
       }
       toolCounts.set(toolId, counts);
     }
