@@ -74,3 +74,27 @@ test('makes the formal letter guide available and emits one breadcrumb', async (
     .evaluateAll((scripts) => scripts.map((script) => JSON.parse(script.textContent ?? '{}')));
   expect(schemas.filter((schema) => schema['@type'] === 'BreadcrumbList')).toHaveLength(1);
 });
+
+test.describe('Formal letter without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('shows the formal letter heading and guide while the form loads', async ({
+    page,
+    baseURL,
+  }) => {
+    const path = '/writing-tools/formal-letter';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'نامه اداری', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'راهنمای نوشتن و دریافت نامه اداری' }),
+    ).toBeVisible();
+  });
+});
