@@ -29,6 +29,10 @@ concurrency:
   group: ai-chat-workspace-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  # Do not let the Sentry CLI installer contact its CDN on pull requests.
+  SENTRYCLI_SKIP_DOWNLOAD: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+
 jobs:
   enabled-chat-browser:
     runs-on: ubuntu-latest

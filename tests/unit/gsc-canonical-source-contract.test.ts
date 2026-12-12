@@ -101,7 +101,7 @@ describe('GSC canonical source contracts', () => {
   });
 
   it('uses ImageResponse-supported display values in the nested blog Open Graph route', () => {
-    const source = readSource('app/blog/[slug]/opengraph-image.tsx');
+    const source = readSource('app/(blog-articles)/blog/[slug]/opengraph-image.tsx');
 
     expect(source).not.toContain("display: 'inline-flex'");
     expect(source).toContain("display: 'flex'");
