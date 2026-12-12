@@ -6,7 +6,14 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: '/',
+        // Permit the public fonts identified by the smartphone rendering test.
+        allow: [
+          '/',
+          '/fonts/Vazirmatn-Regular.woff2$',
+          '/fonts/Vazirmatn-Bold.woff2$',
+          '/fonts/Vazirmatn-SemiBold.woff2$',
+          '/fonts/NotoSans-Regular.woff2$',
+        ],
         disallow: [
           '/admin/',
           '/auth/',

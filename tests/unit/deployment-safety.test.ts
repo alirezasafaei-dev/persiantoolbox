@@ -273,7 +273,7 @@ describe('production deployment safety contracts', () => {
   });
 
   it('fails production readiness when immutable release identity is missing', () => {
-    for (const path of ['app/api/health/route.ts', 'app/api/ready/route.ts']) {
+    for (const path of ['app/api/health/route.ts', 'lib/server/serviceReadiness.ts']) {
       const route = source(path);
       expect(route).toContain("error: 'RELEASE_GIT_SHA is missing'");
       expect(route).toContain('releaseIdentity.ok');
@@ -322,7 +322,7 @@ describe('production deployment safety contracts', () => {
 
   it('treats Redis as optional unless REDIS_REQUIRED is explicitly true', () => {
     const health = source('app/api/health/route.ts');
-    const readiness = source('app/api/ready/route.ts');
+    const readiness = source('lib/server/serviceReadiness.ts');
 
     for (const route of [health, readiness]) {
       expect(route).toContain("process.env['REDIS_REQUIRED'] === 'true'");

@@ -6,16 +6,8 @@ import ToolPageShell from '@/components/ui/ToolPageShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import FinancialTransparencyBox from '@/components/finance/FinancialTransparencyBox';
 
-const BonusCalculator = dynamic(
-  () => import('@/components/features/finance/BonusCalculator').then((m) => m.default),
-  {
-    loading: () => (
-      <div className="flex flex-col gap-6 animate-pulse">
-        <div className="h-8 w-48 rounded-lg bg-(--surface-2)" />
-        <div className="h-64 rounded-lg bg-(--surface-2)" />
-      </div>
-    ),
-  },
+const BonusCalculator = dynamic(() =>
+  import('@/components/features/finance/BonusCalculator').then((m) => m.default),
 );
 
 const tool = getToolByPathOrThrow('/tools/bonus-calculator');
@@ -77,7 +69,7 @@ export default function BonusCalculatorPage() {
           }),
         }}
       />
-      <BonusCalculator />
+      <BonusCalculator headingLevel={1} />
       <FinancialTransparencyBox
         calculationName="محاسبه‌گر عیدی"
         formulaSummary="حداقل ۲ برابر حقوق پایه (سقف ۹۰ روز حداقل حقوق)"

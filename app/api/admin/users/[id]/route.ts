@@ -25,8 +25,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const { query } = await import('@/lib/server/db');
 
+    // Reading the optional key works with both supported users schemas.
     const userResult = await query(
-      'SELECT id, email, created_at, role, banned FROM users WHERE id = $1 LIMIT 1',
+      "SELECT u.id, u.email, u.created_at, u.role, (to_jsonb(u)->>'banned')::boolean AS banned FROM users u WHERE u.id = $1 LIMIT 1",
       [id],
     );
     if (userResult.rows.length === 0) {
@@ -34,6 +35,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
     const row = userResult.rows[0] as Record<string, unknown>;
 
+    const unavailable = new Set<string>();
     let subscriptionPlan = '';
     let subscriptionStatus = '';
     let subscriptionExpires = '';
@@ -51,7 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           : '';
       }
     } catch {
-      // ignore
+      unavailable.add('subscription');
     }
 
     let totalPayments = 0;
@@ -66,7 +68,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         totalPaidAmount = Number((payResult.rows[0] as Record<string, unknown>)['total'] ?? 0);
       }
     } catch {
-      // ignore
+      unavailable.add('payments');
     }
 
     let usageCount = 0;
@@ -82,7 +84,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       );
       toolsUsed = usageResult.rows.map((r: Record<string, unknown>) => String(r['tool'] ?? ''));
     } catch {
-      // ignore
+      unavailable.add('usage');
     }
 
     let sessionCount = 0;
@@ -94,7 +96,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         sessionCount = Number((sessResult.rows[0] as Record<string, unknown>)['cnt'] ?? 0);
       }
     } catch {
-      // ignore
+      unavailable.add('sessions');
     }
 
     let recentHistory: Array<{ tool: string; inputSummary: string; createdAt: string }> = [];
@@ -111,7 +113,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           : '—',
       }));
     } catch {
-      // ignore
+      unavailable.add('history');
     }
 
     return NextResponse.json({
@@ -122,17 +124,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           ? new Date(Number(row['created_at'])).toLocaleDateString('fa-IR')
           : '—',
         role: String(row['role'] ?? 'user'),
-        banned: Boolean(row['banned']),
+        banned: typeof row['banned'] === 'boolean' ? row['banned'] : null,
       },
-      subscription: {
-        plan: subscriptionPlan,
-        status: subscriptionStatus,
-        expires: subscriptionExpires,
-      },
-      payments: { count: totalPayments, totalPaid: totalPaidAmount },
-      usage: { count: usageCount, tools: toolsUsed },
-      sessions: sessionCount,
-      recentHistory,
+      subscription: unavailable.has('subscription')
+        ? null
+        : {
+            plan: subscriptionPlan,
+            status: subscriptionStatus,
+            expires: subscriptionExpires,
+          },
+      payments: unavailable.has('payments')
+        ? null
+        : { count: totalPayments, totalPaid: totalPaidAmount },
+      usage: unavailable.has('usage') ? null : { count: usageCount, tools: toolsUsed },
+      sessions: unavailable.has('sessions') ? null : sessionCount,
+      recentHistory: unavailable.has('history') ? null : recentHistory,
     });
   } catch {
     return NextResponse.json({ error: 'server error' }, { status: 500 });
@@ -175,24 +181,43 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'invalid body' }, { status: 400 });
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'invalid body' }, { status: 400 });
+  }
   const { role, banned } = body;
+  if (role !== undefined && !['admin', 'editor', 'user'].includes(role)) {
+    return NextResponse.json({ error: 'invalid role' }, { status: 400 });
+  }
+  if (banned !== undefined && typeof banned !== 'boolean') {
+    return NextResponse.json({ error: 'invalid banned value' }, { status: 400 });
+  }
+  if (role === undefined && banned === undefined) {
+    return NextResponse.json({ error: 'no changes provided' }, { status: 400 });
+  }
 
   try {
     const { query } = await import('@/lib/server/db');
-
-    if (role !== undefined) {
-      if (!['admin', 'editor', 'user'].includes(role)) {
-        return NextResponse.json({ error: 'invalid role' }, { status: 400 });
-      }
-      await query('UPDATE users SET role = $1 WHERE id = $2', [role, id]);
+    const result =
+      banned === undefined
+        ? await query('UPDATE users SET role = $1 WHERE id = $2 RETURNING id', [role, id])
+        : await query(
+            'UPDATE users SET role = COALESCE($1, role), banned = $2 WHERE id = $3 RETURNING id',
+            [role ?? null, banned, id],
+          );
+    if (result.rows.length === 0) {
+      return NextResponse.json({ error: 'user not found' }, { status: 404 });
     }
-
-    if (banned !== undefined) {
-      await query('UPDATE users SET banned = $1 WHERE id = $2', [banned, id]);
-    }
-
     return NextResponse.json({ ok: true });
-  } catch {
+  } catch (error) {
+    if (
+      banned !== undefined &&
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === '42703'
+    ) {
+      return NextResponse.json({ error: 'ban status unavailable' }, { status: 409 });
+    }
     return NextResponse.json({ error: 'server error' }, { status: 500 });
   }
 }
