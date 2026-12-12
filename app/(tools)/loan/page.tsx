@@ -4,9 +4,7 @@ import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
-const LoanPage = dynamic(() => import('@/components/features/loan/LoanPage'), {
-  loading: () => <div className="animate-pulse h-96 bg-(--surface-1) rounded-lg" />,
-});
+const LoanPage = dynamic(() => import('@/components/features/loan/LoanPage'));
 
 const tool = getToolByPathOrThrow('/loan');
 

@@ -5,9 +5,7 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
-const SalaryHub = dynamic(() => import('@/components/features/salary/SalaryHub'), {
-  loading: () => <div className="animate-pulse h-96 bg-(--surface-1) rounded-lg" />,
-});
+const SalaryHub = dynamic(() => import('@/components/features/salary/SalaryHub'));
 
 const tool = getToolByPathOrThrow('/salary');
 

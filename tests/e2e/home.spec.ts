@@ -6,6 +6,32 @@ async function waitForHomepageHydration(page: Page) {
   });
 }
 
+test.describe('Home page without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('the popular-tools link scrolls to the visible heading', async ({ page, baseURL }) => {
+    const origin = new URL('/', baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('#quick-tools-heading')).toBeVisible();
+    await page.locator('a[href="#popular-tools-heading"]').click();
+    await expect(page).toHaveURL(/\/#popular-tools-heading$/);
+    const heading = page.locator('#popular-tools-heading');
+    await expect(heading).toBeInViewport();
+    await expect
+      .poll(() =>
+        heading.evaluate((target) => {
+          const nav = document.querySelector('header.sticky');
+          return target.getBoundingClientRect().top - (nav?.getBoundingClientRect().bottom ?? 0);
+        }),
+      )
+      .toBeGreaterThanOrEqual(0);
+  });
+});
+
 test.describe('Home Page', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {

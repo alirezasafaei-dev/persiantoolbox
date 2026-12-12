@@ -88,6 +88,9 @@ export default async function WorkCertificatePage() {
         }}
       />
       <div className="max-w-3xl mx-auto">
+        <h1 className="mb-4 text-2xl font-bold text-(--text-primary) md:text-3xl">
+          گواهی سابقه کار حرفه‌ای
+        </h1>
         <section
           aria-labelledby="work-certificate-intro"
           className="mb-6 space-y-3 rounded-lg border border-(--border-light) bg-(--surface-1) p-5"

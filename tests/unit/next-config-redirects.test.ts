@@ -48,6 +48,8 @@ describe('next config redirects', () => {
       const redirects = await (await loadNextConfig(flag)).redirects();
       for (const [alias, primary] of [
         ['نگارش', 'متن'],
+        ['متنی', 'متن'],
+        ['ابزارها', 'ابزار'],
         ['راهنماها', 'راهنما'],
         ['آموزش', 'آموزشی'],
       ]) {
@@ -64,7 +66,7 @@ describe('next config redirects', () => {
     const config = await loadNextConfig('0');
     const redirects = await config.redirects();
 
-    expect(redirects).toHaveLength(54);
+    expect(redirects).toHaveLength(56);
     expect(redirects).toContainEqual({
       source: '/plans',
       destination: '/pricing',
@@ -230,7 +232,7 @@ describe('next config redirects', () => {
     const config = await loadNextConfig('1');
     const redirects = await config.redirects();
 
-    expect(redirects).toHaveLength(57);
+    expect(redirects).toHaveLength(59);
     expect(redirects).toEqual(
       expect.arrayContaining([
         {
