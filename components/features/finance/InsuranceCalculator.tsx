@@ -59,7 +59,9 @@ function calculateInsurance(grossSalary: number, benefits: number): InsuranceRes
   };
 }
 
-export default function InsuranceCalculator() {
+export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
   const [salary, setSalary] = useState('');
   const [benefits, setBenefits] = useState('');
 
@@ -70,7 +72,7 @@ export default function InsuranceCalculator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-lg font-bold text-(--text-primary)">محاسبه بیمه</h2>
+        <Heading className="text-lg font-bold text-(--text-primary)">محاسبه بیمه</Heading>
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label
@@ -119,7 +121,9 @@ export default function InsuranceCalculator() {
           aria-live="polite"
         >
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">سهم کارگر</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              سهم کارگر
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)">بیمه تأمین اجتماعی (۲۳٪)</span>
@@ -143,7 +147,9 @@ export default function InsuranceCalculator() {
           </Card>
 
           <Card className="p-6 space-y-3">
-            <h3 className="text-base font-bold text-(--text-primary)">سهم کارفرما</h3>
+            <SectionHeading className="text-base font-bold text-(--text-primary)">
+              سهم کارفرما
+            </SectionHeading>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-(--text-muted)">بیمه تأمین اجتماعی (۲۳٪)</span>

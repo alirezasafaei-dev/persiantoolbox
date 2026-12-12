@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, EmptyState } from '@/components/ui';
-import PageHero from '@/shared/ui/PageHero';
 import { getCategories, getIndexableTools, getToolByPathOrThrow } from '@/lib/tools-registry';
 import { specialistNavItems } from '@/lib/navigation';
 import { searchTools } from '@/lib/tool-search';
@@ -76,17 +75,6 @@ export default function ToolsDashboardPage() {
 
   return (
     <div className="min-w-0 space-y-10 overflow-x-hidden">
-      <PageHero
-        title="همه ابزارهای آنلاین رایگان فارسی"
-        description="ابزارهای PDF، متن، تصویر، تاریخ، محاسبات مالی، اعتبارسنجی و اسناد؛ بدون نصب نرم‌افزار و با دسترسی مستقیم."
-        gradient="primary"
-        badges={[
-          { text: `${allTools.length} ابزار قابل استفاده`, color: 'primary' },
-          { text: 'بدون ثبت‌نام اجباری', color: 'success' },
-          { text: 'پردازش محلی در ابزارهای پشتیبانی‌شده', color: 'info' },
-        ]}
-      />
-
       <section className="min-w-0 rounded-lg border border-(--border-light) bg-(--surface-1) p-5">
         <label
           htmlFor="tools-search"
