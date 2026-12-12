@@ -31,6 +31,38 @@ test('serves one address-tool heading independently of its interactive component
   expect(headings[0]?.[1]).toBe('تبدیل آدرس فارسی به انگلیسی');
 });
 
+test.describe('Tool content without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const path of [
+    '/date-tools',
+    '/date-tools/shamsi-gregorian',
+    '/text-tools/address-fa-to-en',
+    '/tools',
+    '/tools/bonus-calculator',
+    '/tools/hash-generator',
+    '/tools/invoice-generator',
+    '/tools/persian-ocr',
+    '/tools/base64-tool',
+    '/tools/json-formatter',
+    '/validation-tools/bank-card',
+  ]) {
+    test(`shows the tool heading on ${path}`, async ({ page, baseURL }) => {
+      const origin = new URL(path, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status()).toBe(200);
+      const headings = page.locator('h1');
+      await expect(headings).toHaveCount(1);
+      await expect(headings).toBeVisible();
+      await expect(headings).toHaveText(/\S/);
+      await expect(page.getByRole('status', { name: 'در حال بارگذاری' })).toHaveCount(0);
+    });
+  }
+});
+
 test.describe('PDF navigation without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 

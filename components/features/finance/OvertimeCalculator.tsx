@@ -28,7 +28,9 @@ type OvertimeEntry = {
   hours: number;
 };
 
-export default function OvertimeCalculator() {
+export default function OvertimeCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
   const [monthlySalary, setMonthlySalary] = useState('10000000');
   const [entries, setEntries] = useState<OvertimeEntry[]>([
     { type: 'weekday_normal', hours: 0 },
@@ -73,7 +75,7 @@ export default function OvertimeCalculator() {
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
-        <h2 className="text-2xl font-bold text-(--text-primary)">محاسبه اضافه‌کاری</h2>
+        <Heading className="text-2xl font-bold text-(--text-primary)">محاسبه اضافه‌کاری</Heading>
         <p className="text-sm text-(--text-muted)">
           طبق قانون کار ایران، نرخ اضافه‌کاری بر اساس نوع روز و ساعت کاری متفاوت است.
         </p>
@@ -151,7 +153,7 @@ export default function OvertimeCalculator() {
 
       {result.breakdown.some((b) => b.hours > 0) && (
         <Card className="p-6">
-          <h3 className="font-bold text-(--text-primary) mb-3">جزئیات</h3>
+          <SectionHeading className="font-bold text-(--text-primary) mb-3">جزئیات</SectionHeading>
           <div className="space-y-2">
             {result.breakdown
               .filter((b) => b.hours > 0)
