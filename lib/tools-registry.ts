@@ -3955,8 +3955,8 @@ function resolveToolTier(entry: RawToolEntry): ToolTier {
 }
 
 /**
- * SEO depth factory: tools without hand-written content get a unique, honest
- * default block (intro + steps + tips + FAQ). Prefer curated content when present.
+ * SEO depth factory: tools without hand-written content get a concise, honest
+ * default block with steps only for known workflows. Prefer curated content when present.
  */
 export function buildDefaultToolContent(
   entry: Pick<ToolEntry, 'title' | 'description' | 'category' | 'tier' | 'kind'>,
@@ -3973,48 +3973,19 @@ export function buildDefaultToolContent(
   };
   const defaultTierDescription = 'این ابزار برای نتیجه کامل به ارتباط شبکه/سرویس آنلاین نیاز دارد.';
 
+  const processing = tierDescriptions[entry.tier ?? ''] ?? defaultTierDescription;
+  const steps =
+    entry.category?.id === 'date-tools'
+      ? ['تاریخ موردنظر را مشخص کنید.', 'سال، ماه و روز را با تقویم موردنظر تطبیق دهید.']
+      : entry.category?.id === 'pdf-tools'
+        ? ['فایل موردنظر را انتخاب کنید.', 'نتیجه را با فایل اصلی مقایسه کنید.']
+        : [];
   return {
-    intro: `${shortTitle} بخشی از ${categoryName} در جعبه ابزار فارسی است. ${entry.description} ${tierDescriptions[entry.tier ?? ''] ?? defaultTierDescription} استفاده پایه رایگان است.`,
-    sections: [
-      {
-        heading: `چرا از ${shortTitle} استفاده کنیم؟`,
-        paragraphs: [
-          `اگر به ${shortTitle} برای کار روزمره نیاز دارید، این صفحه مسیر مستقیم و بدون نصب نرم‌افزار را فراهم می‌کند.`,
-          'ورودی را وارد کنید، نتیجه را همان صفحه ببینید و در صورت نیاز خروجی را کپی یا دانلود کنید. برای مقایسه با ابزارهای مرتبط از بخش «ابزارهای مرتبط» استفاده کنید.',
-        ],
-      },
-      {
-        heading: 'نکات کیفیت و دقت',
-        paragraphs: [
-          'برای نتیجه بهتر، ورودی‌های استاندارد و کامل وارد کنید. در ابزارهای فایل، حجم و فرمت ورودی روی سرعت و کیفیت اثر دارد.',
-          'اگر نتیجه غیرمنتظره بود، یک‌بار ورودی را بررسی کنید و در صورت نیاز از نسخه دسکتاپ مرورگر استفاده کنید.',
-        ],
-      },
-    ],
-    steps: [
-      `صفحه ${shortTitle} را باز کنید.`,
-      'ورودی لازم (متن، عدد یا فایل) را وارد کنید.',
-      'نتیجه را بررسی و در صورت نیاز کپی یا دانلود کنید.',
-    ],
-    tips: [
-      'برای حریم خصوصی، ادعاهای مطلق را با صفحه شفافیت فنی (/trust) چک کنید.',
-      'در موبایل از مرورگر به‌روز استفاده کنید تا عملکرد بهتری بگیرید.',
-    ],
+    intro: `${shortTitle} بخشی از ${categoryName} در جعبه ابزار فارسی است. ${entry.description} ${processing}`,
+    steps,
     faq: [
-      {
-        question: `${shortTitle} رایگان است؟`,
-        answer:
-          'استفاده پایه از ابزار رایگان است. برخی خروجی‌های حرفه‌ای (مثل قالب بدون واترمارک) ممکن است اختیاری و ارتقایی باشند.',
-      },
-      {
-        question: 'آیا داده من به سرور ارسال می‌شود؟',
-        answer: `${tierDescriptions[entry.tier ?? ''] ?? defaultTierDescription} جزئیات رویدادهای تحلیلی و خطا در /trust آمده است.`,
-      },
-      {
-        question: `چطور بهترین نتیجه را از ${shortTitle} بگیرم؟`,
-        answer:
-          'ورودی را کامل و استاندارد وارد کنید، یک‌بار پیش‌نمایش/خروجی را بررسی کنید و از ابزارهای مرتبط همان دسته برای تکمیل کار استفاده کنید.',
-      },
+      { question: 'این ابزار چه کاربردی دارد؟', answer: entry.description },
+      { question: 'برای استفاده از این ابزار به اینترنت نیاز دارم؟', answer: processing },
     ],
   };
 }
