@@ -82,6 +82,27 @@ const tools = [
     source: 'https://play.google.com/store/apps/details?gl=IN&id=vsin.t16_funny_photo',
     reviewedOn: '2026-12-13',
   },
+  {
+    id: '1xai',
+    name: '1xAi',
+    category: 'دستیار هوشمند',
+    description: 'برای پرسش کوتاه یا تهیهٔ پیش‌نویس به فارسی، از چت وب 1xAi استفاده کنید.',
+    plan: 'صفحهٔ رسمی برای چت مهمان ۳ پیام رایگان در روز اعلام می‌کند. پلن حساب‌دار هر ۳۰ روز ۱۰۰ هزار تومان اعتبار چت با سقف هفتگی ۳۰ هزار تومان دارد و به ایمیل، شمارهٔ همراه و کد ملی نیاز دارد. برای این پلن کارت بانکی لازم نیست.',
+    url: 'https://1xai.ir/',
+    source: 'https://1xai.ir/chat-bedoone-sabtenam',
+    reviewedOn: '2026-12-13',
+  },
+  {
+    id: 'dreamina',
+    name: 'Dreamina',
+    category: 'ساخت ویدیو و تصویر',
+    description:
+      'با متن و تصویر مرجع، کلیپ کوتاه بسازید و حرکت سوژه و دوربین را در دستور مشخص کنید.',
+    plan: 'Dreamina برای آزمایش Seedance 2.5 اعتبار روزانه معرفی کرده است. ورود لازم است و فعال بودن مدل و اعتبار به حساب و منطقه بستگی دارد. سقف قطعی و نیاز به کارت برای این دسترسی در منابع بررسی‌شده مشخص نیست.',
+    url: 'https://dreamina.capcut.com/',
+    source: 'https://dreamina.capcut.com/seedance/seedance-2-5',
+    reviewedOn: '2026-12-13',
+  },
 ] as const;
 
 export default function AiHubPage() {
