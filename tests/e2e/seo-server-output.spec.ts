@@ -88,6 +88,18 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
   }
 });
 
+test.describe('Blog listings without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  for (const path of ['/blog', '/blog/tag/PDF']) {
+    test(`shows articles on ${path} without a loading boundary`, async ({ page }) => {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('article a[href^="/blog/"]:visible').first()).toBeVisible();
+    });
+  }
+});
+
 test.describe('Blog categories without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
