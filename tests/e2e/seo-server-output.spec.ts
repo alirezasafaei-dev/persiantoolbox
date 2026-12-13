@@ -232,8 +232,13 @@ test.describe('Contextual next steps without JavaScript', () => {
     ],
     ['/career-tools/work-certificate', '/writing-tools/formal-letter', 'نوشتن درخواست صدور گواهی'],
   ] as const) {
-    test(`links from ${source} to ${target}`, async ({ page, request }) => {
-      await page.goto(source);
+    test(`links from ${source} to ${target}`, async ({ page, baseURL, request }) => {
+      const origin = new URL(source, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(source, { waitUntil: 'domcontentloaded' });
+      expect(response?.status()).toBe(200);
       const link = page.getByRole('link', { name: label, exact: true });
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', target);
