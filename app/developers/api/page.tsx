@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import SiteShell from '@/components/ui/SiteShell';
 import { buildMetadata } from '@/lib/seo';
+import { getAllPosts, getAllPostSlugs } from '@/lib/blog';
 import { developerApiProducts } from '@/lib/developer-api-catalog';
 
 export const metadata = buildMetadata({
@@ -93,7 +94,15 @@ const externalAiProviders = [
 
 const baseUrl = process.env['NEXT_PUBLIC_SITE_URL'] ?? 'https://persiantoolbox.ir';
 
+const aiApiGuideSlugs = ['free-llm-api', 'api-key-security', 'llm-api-rate-limit-429'];
+
 export default function ApiDocsPage() {
+  const availableSlugs = new Set(getAllPostSlugs());
+  const postsBySlug = new Map(getAllPosts().map((post) => [post.slug, post]));
+  const aiApiGuides = aiApiGuideSlugs.flatMap((slug) => {
+    const post = postsBySlug.get(slug);
+    return post && availableSlugs.has(slug) ? [post] : [];
+  });
   return (
     <SiteShell containerClassName="py-10">
       <div className="space-y-12">
@@ -267,6 +276,17 @@ const data = await response.json();`}
             ))}
           </div>
         </section>
+
+        <nav aria-label="راهنماها و ابزارهای هوش مصنوعی" className="flex flex-wrap gap-4 text-sm">
+          {aiApiGuides.map((guide) => (
+            <Link key={guide.slug} href={`/blog/${guide.slug}`} className="text-primary underline">
+              {guide.title}
+            </Link>
+          ))}
+          <Link href="/ai" className="text-primary underline">
+            کاتالوگ ابزارهای هوش مصنوعی
+          </Link>
+        </nav>
 
         <section className="rounded-lg border border-warning bg-[rgb(var(--color-warning-rgb)/0.08)] p-6">
           <h2 className="mb-3 text-xl font-black text-(--text-primary)">قواعد مصرف مسئولانه</h2>
