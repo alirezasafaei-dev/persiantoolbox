@@ -34,7 +34,7 @@ describe('homepage SEO helpers', () => {
     );
   });
 
-  it('dates SEO-updated routes for the next sitemap crawl', () => {
+  it('dates SEO-updated routes for the next sitemap crawl', async () => {
     const changedRoutes = [
       '/tools/check-penalty',
       '/validation-tools/national-id',
@@ -52,7 +52,7 @@ describe('homepage SEO helpers', () => {
       '/pdf-tools/edit/add-page-numbers',
       '/pdf-tools/extract/extract-pages',
     ];
-    const sitemapEntries = sitemap();
+    const sitemapEntries = await sitemap();
     for (const route of pdfRoutes) {
       expect(getToolByPathOrThrow(route).lastModified).toBe('2026-11-26');
       expect(
@@ -61,7 +61,7 @@ describe('homepage SEO helpers', () => {
       ).toBe('2026-11-26');
     }
     expect(
-      sitemap().find((entry) => entry.url === 'https://persiantoolbox.ir/')?.lastModified,
+      (await sitemap()).find((entry) => entry.url === 'https://persiantoolbox.ir/')?.lastModified,
     ).toBe('2026-09-13');
   });
 });

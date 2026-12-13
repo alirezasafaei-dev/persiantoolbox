@@ -1,0 +1,43 @@
+import { validatedCatalogSeed } from './catalog-card';
+
+export const discoverCatalogSeed = validatedCatalogSeed([
+  {
+    id: 'qwen',
+    access: 'free',
+    name: 'Qwen',
+    status: 'published',
+    reviewedOn: '2026-12-12',
+    guideSlug: null,
+    category: 'دستیار هوشمند',
+    description: 'برای گفت‌وگو، پیش‌نویس متن و جست‌وجوی وب از دستیار Qwen استفاده کنید.',
+    plan: 'رابط وب رایگان اعلام شده است. سقف مصرف، شرایط حساب و نیاز به کارت در منبع بررسی‌شده مشخص نیست.',
+    url: 'https://chat.qwen.ai/',
+    source: 'https://qwen.ai/qwenchat',
+  },
+  {
+    id: 'mistral-vibe',
+    access: 'limited-free',
+    name: 'Mistral Vibe',
+    status: 'published',
+    reviewedOn: '2026-12-12',
+    guideSlug: null,
+    category: 'دستیار هوشمند',
+    description: 'برای گفت‌وگو، جست‌وجو و تهیهٔ پیش‌نویس از دستیار میسترال استفاده کنید.',
+    plan: 'پلن رایگان محدود با حساب شخصی و بدون کارت بانکی. API شرایط و قیمت جداگانه دارد.',
+    url: 'https://chat.mistral.ai/',
+    source: 'https://docs.mistral.ai/resources/glossary',
+  },
+  {
+    id: 'capcut',
+    access: 'limited-free',
+    name: 'CapCut',
+    status: 'published',
+    reviewedOn: '2026-12-12',
+    guideSlug: null,
+    category: 'ویرایش ویدیو',
+    description: 'کلیپ‌ها را برش بزنید و برای ویدیوهای کوتاه متن، جلوه و گذار اضافه کنید.',
+    plan: 'تدوین پایه در پلن رایگان است. خروجی بعضی قابلیت‌های هوش مصنوعی به Pro نیاز دارد. شرایط حساب و کارت تأیید نشده است.',
+    url: 'https://www.capcut.com/',
+    source: 'https://www.capcut.com/pricing',
+  },
+]);

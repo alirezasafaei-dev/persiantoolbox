@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 import { siteUrl } from '@/lib/seo';
 import { getCategories, getIndexableTools } from '@/lib/tools-registry';
 import { guidePages } from '@/lib/guide-pages';
+import { getPublicDiscoverCatalog } from '@/lib/server/publicDiscoverCatalog';
 import {
   getAllPosts,
   getAllCategories as getBlogCategories,
@@ -9,7 +10,7 @@ import {
   normalizeCategoryLabel,
 } from '@/lib/blog';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
 
 const REDIRECTED_TOPIC_CATEGORY_IDS = new Set([
   'pdf-tools',
@@ -27,7 +28,9 @@ const latestDate = (values: Array<string | undefined>): string | undefined =>
 
 const HOMEPAGE_LAST_MODIFIED = '2026-09-13';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const catalog = await getPublicDiscoverCatalog();
+  const catalogDate = latestDate(catalog?.map((card) => card.reviewedOn) ?? []);
   const blogPosts = getAllPosts();
   const blogCategories = getBlogCategories();
   const blogTags = getBlogTags();
@@ -36,7 +39,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const blogTagRoutes = blogTags.map((tag) => `/blog/tag/${tag}`);
   const staticRoutes = [
     '/',
-    '/ai',
+    ...(catalogDate ? ['/ai'] : []),
     // The chat workspace has its own availability gate.
     ...(process.env['FEATURE_AI_CHAT_ENABLED'] === 'true' &&
     process.env['AI_CLOUDFLARE_FREE_PLAN_CONFIRMED'] === 'true'
@@ -243,6 +246,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       blogCategoryLastModified.get(route) ??
       blogTagLastModified.get(route) ??
       categoryLastModified.get(route) ??
+      (route === '/ai' ? catalogDate : undefined) ??
       (route === '/' ? HOMEPAGE_LAST_MODIFIED : undefined) ??
       (route === '/blog' ? blogIndexLastModified : undefined);
 

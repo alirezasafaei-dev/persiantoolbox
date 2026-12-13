@@ -28,6 +28,16 @@ test.describe('Discover catalog before hydration', () => {
           /^https:\/\//,
         );
       }
+      const categories = page.getByRole('navigation', { name: 'دسته‌های ابزار هوش مصنوعی' });
+      await expect(categories.getByRole('link')).toHaveCount(2);
+      await expect(
+        page.getByRole('region', { name: 'دستیار هوشمند' }).getByRole('article'),
+      ).toHaveCount(2);
+      await categories.getByRole('link', { name: 'ویرایش ویدیو' }).press('Enter');
+      await expect(page.getByRole('region', { name: 'ویرایش ویدیو' })).toBeFocused();
+      const videoRegion = page.getByRole('region', { name: 'ویرایش ویدیو' });
+      expect(new URL(page.url()).hash).toBe(`#${await videoRegion.getAttribute('id')}`);
+      await expect(page.locator('#capcut')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
@@ -35,7 +45,9 @@ test.describe('Discover catalog before hydration', () => {
       expect(sitemap).toContain('<loc>https://persiantoolbox.ir/ai</loc>');
       expect(sitemap).toContain('<loc>https://persiantoolbox.ir/blog/api-key-security</loc>');
 
-      await page.getByRole('link', { name: 'راهنمای حفاظت از کلید API', exact: true }).click();
+      await page
+        .getByRole('link', { name: 'راهنمای حفاظت از کلید API', exact: true })
+        .press('Enter');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
         'حفاظت از کلید API در پروژه‌های هوش مصنوعی',
       );
