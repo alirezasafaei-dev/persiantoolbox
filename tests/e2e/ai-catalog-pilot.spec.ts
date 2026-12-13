@@ -21,13 +21,36 @@ test.describe('Discover catalog before hydration', () => {
       const heading = page.getByRole('heading', { name: 'کاتالوگ ابزارهای هوش مصنوعی', level: 1 });
       await expect(heading).toBeVisible();
       await expect(heading.locator('xpath=ancestor::div[@dir="rtl"][1]')).toBeVisible();
-      for (const name of ['Qwen', 'Mistral Vibe', 'CapCut']) {
+      for (const name of [
+        'Qwen',
+        'Mistral Vibe',
+        'CapCut',
+        'Google Flow',
+        'AI Hub',
+        'Picsart',
+        'Photo Lab',
+        '1xAi',
+        'Dreamina',
+      ]) {
         await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: `منبع رسمی ${name}` })).toHaveAttribute(
           'href',
           /^https:\/\//,
         );
       }
+      await expect(page.locator('#picsart')).toContainText('هنگام ذخیره اشتراک بخواهد');
+      await expect(page.locator('#photo-lab')).toContainText(
+        'بعضی افکت‌های هوش مصنوعی اشتراک می‌خواهند',
+      );
+      await expect(page.locator('#photo-lab time')).toHaveAttribute('datetime', '2026-12-13');
+      await expect(page.locator('#google-flow')).toContainText(
+        'ایران در فهرست رسمی مناطق پشتیبانی‌شده نیست',
+      );
+      await expect(page.locator('#ai-hub')).toContainText(
+        'ورود، سهمیه، هزینه و دسترسی منطقه‌ای را هر دستیار تعیین می‌کند',
+      );
+      await expect(page.locator('[id="1xai"]')).toContainText('۳ پیام رایگان در روز');
+      await expect(page.locator('#dreamina')).toContainText('به حساب و منطقه بستگی دارد');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
@@ -35,7 +58,9 @@ test.describe('Discover catalog before hydration', () => {
       expect(sitemap).toContain('<loc>https://persiantoolbox.ir/ai</loc>');
       expect(sitemap).toContain('<loc>https://persiantoolbox.ir/blog/api-key-security</loc>');
 
-      await page.getByRole('link', { name: 'راهنمای حفاظت از کلید API', exact: true }).click();
+      await page
+        .getByRole('link', { name: 'راهنمای حفاظت از کلید API', exact: true })
+        .press('Enter');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
         'حفاظت از کلید API در پروژه‌های هوش مصنوعی',
       );
