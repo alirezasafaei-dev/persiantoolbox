@@ -91,8 +91,13 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
 test.describe('Blog listings without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   for (const path of ['/blog', '/blog/tag/PDF']) {
-    test(`shows articles on ${path} without a loading boundary`, async ({ page }) => {
-      const response = await page.goto(path);
+    test(`shows articles on ${path} without a loading boundary`, async ({ page, baseURL }) => {
+      const origin = new URL(path, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+
       expect(response?.status()).toBe(200);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('article a[href^="/blog/"]:visible').first()).toBeVisible();
