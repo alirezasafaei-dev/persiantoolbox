@@ -84,6 +84,10 @@ test.describe('Discover catalog before hydration', () => {
       await expect(
         page.getByRole('heading', { name: 'مثال عملی برای یک ابزار تولید متن' }),
       ).toBeVisible();
+      await expect(page.getByText('راهنمای اولیهٔ حفاظت از کلید API در Discover')).toBeVisible();
+      await expect(
+        page.locator('a[href^="https://llm.persiantoolbox.ir/guides/api-key-security"]'),
+      ).toHaveCount(0);
       const image = await request.get('/images/blog/api-key-security/cover.png');
       expect(image.status()).toBe(200);
       expect(image.headers()['content-type']).toContain('image/png');
