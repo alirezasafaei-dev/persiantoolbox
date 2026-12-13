@@ -177,6 +177,7 @@ const links: SidebarLink[] = [
   { href: '/admin', label: 'داشبورد', icon: <IconDashboard /> },
   { href: '/admin/analytics', label: 'آمار و تحلیل', icon: <IconAnalytics /> },
   { href: '/admin/content', label: 'مدیریت محتوا', icon: <IconContent /> },
+  { href: '/admin/discover-catalog', label: 'کاتالوگ هوش مصنوعی', icon: <IconTools /> },
   { href: '/admin/tools', label: 'مدیریت ابزارها', icon: <IconTools /> },
   { href: '/admin/users', label: 'مدیریت کاربران', icon: <IconUsers /> },
   { href: '/admin/site-settings', label: 'تنظیمات سایت', icon: <IconSettings /> },
@@ -194,6 +195,7 @@ type AdminSidebarProps = {
 };
 
 const adminOnlyLinks = [
+  '/admin/discover-catalog',
   '/admin/users',
   '/admin/site-settings',
   '/admin/monetization',

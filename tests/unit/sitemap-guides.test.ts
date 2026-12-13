@@ -3,8 +3,8 @@ import sitemap from '@/app/sitemap';
 import { guidePages } from '@/lib/guide-pages';
 
 describe('sitemap guides coverage', () => {
-  it('includes guides index and guide detail routes', () => {
-    const map = sitemap();
+  it('includes guides index and guide detail routes', async () => {
+    const map = await sitemap();
     const urls = map.map((entry) => entry.url);
 
     expect(urls.some((url) => url.endsWith('/guides'))).toBe(true);

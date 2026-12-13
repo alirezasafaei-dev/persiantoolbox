@@ -12,9 +12,9 @@ afterEach(() => {
 });
 
 describe('sitemap lastModified integrity', () => {
-  it('does not stamp static routes with the build date', () => {
+  it('does not stamp static routes with the build date', async () => {
     process.env['NEXT_PUBLIC_BUILD_DATE'] = '2099-12-31';
-    const entries = sitemap();
+    const entries = await sitemap();
     const staticEntry = entries.find((entry) => entry.url.endsWith('/about'));
     const homeEntry = entries.find((entry) => entry.url.endsWith('/'));
 
@@ -25,8 +25,8 @@ describe('sitemap lastModified integrity', () => {
     expect(String(homeEntry?.lastModified)).not.toBe('2099-12-31');
   });
 
-  it('preserves maintained tool and blog dates', () => {
-    const entries = sitemap();
+  it('preserves maintained tool and blog dates', async () => {
+    const entries = await sitemap();
     const addressTool = entries.find((entry) => entry.url.endsWith('/text-tools/address-fa-to-en'));
     const datedBlogPost = entries.find(
       (entry) => entry.url.includes('/blog/') && entry.lastModified !== undefined,
@@ -36,8 +36,8 @@ describe('sitemap lastModified integrity', () => {
     expect(datedBlogPost?.lastModified).toBeTruthy();
   });
 
-  it('derives blog-index freshness from real post dates', () => {
-    const entries = sitemap();
+  it('derives blog-index freshness from real post dates', async () => {
+    const entries = await sitemap();
     const blogIndex = entries.find((entry) => entry.url.endsWith('/blog'));
 
     expect(blogIndex?.lastModified).toBeTruthy();
@@ -52,14 +52,14 @@ describe('sitemap lastModified integrity', () => {
     ['/date-tools/shamsi-gregorian', '2026-12-12'],
     ['/pdf-tools', '2026-12-12'],
     ['/writing-tools/formal-letter', '2026-12-12'],
-  ])('reports the verified substantive update date for %s', (path, lastModified) => {
-    const entry = sitemap().find(({ url }) => new URL(url).pathname === path);
+  ])('reports the verified substantive update date for %s', async (path, lastModified) => {
+    const entry = (await sitemap()).find(({ url }) => new URL(url).pathname === path);
 
     expect(entry?.lastModified).toBe(lastModified);
   });
 
-  it('does not publish topic aliases that permanently redirect', () => {
-    const urls = new Set(sitemap().map((entry) => entry.url));
+  it('does not publish topic aliases that permanently redirect', async () => {
+    const urls = new Set((await sitemap()).map((entry) => entry.url));
     const redirectedAliases = [
       '/topics/pdf-tools',
       '/topics/image-tools',

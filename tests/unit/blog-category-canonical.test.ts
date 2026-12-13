@@ -74,8 +74,8 @@ describe('duplicate blog category consolidation', () => {
     ).rejects.toThrow(`PERMANENT_REDIRECT:${primaryPath}`);
   });
 
-  it('keeps only primary category URLs in the sitemap with the latest date across aliases', () => {
-    const entries = sitemap();
+  it('keeps only primary category URLs in the sitemap with the latest date across aliases', async () => {
+    const entries = await sitemap();
     for (const [alias, primary] of aliases) {
       expect(
         entries.some((entry) => decodeURI(entry.url).endsWith(`/blog/category/${alias}`)),

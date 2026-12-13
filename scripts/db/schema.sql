@@ -202,3 +202,20 @@ CREATE TABLE IF NOT EXISTS financial_scenarios (
 
 CREATE INDEX IF NOT EXISTS financial_scenarios_user_idx ON financial_scenarios (user_id);
 CREATE INDEX IF NOT EXISTS financial_scenarios_type_idx ON financial_scenarios (scenario_type);
+
+CREATE TABLE IF NOT EXISTS discover_catalog_cards (
+  id TEXT PRIMARY KEY,
+  url_identity TEXT NOT NULL UNIQUE,
+  payload JSONB NOT NULL,
+  version INTEGER NOT NULL CHECK (version > 0),
+  CHECK (payload->>'id' IS NOT DISTINCT FROM id)
+);
+
+CREATE TABLE IF NOT EXISTS discover_catalog_revisions (
+  card_id TEXT NOT NULL REFERENCES discover_catalog_cards(id),
+  version INTEGER NOT NULL CHECK (version > 0),
+  actor_id TEXT NOT NULL,
+  payload JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (card_id, version)
+);
