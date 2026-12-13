@@ -48,9 +48,10 @@ difficulty: 'مبتدی'
 
 4. اگر کلید در سابقهٔ Git ثبت شده، اصلاح تاریخچه را با نگهدارندگان مخزن هماهنگ کنید. نسخه‌های کلون‌شده و پشتیبان ممکن است هنوز حاوی مقدار قدیمی باشند.
 
+این مقاله بر پایهٔ راهنمای اولیهٔ حفاظت از کلید API در Discover نوشته شده است.
+
 ## ادامهٔ مطالعه
 
-- [راهنمای اولیهٔ حفاظت از کلید در Discover](https://llm.persiantoolbox.ir/guides/api-key-security/)
 - [راهنمای مدیریت اسرار OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
 - [مستندات اسکن اسرار GitHub](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning)
 - [بخش توسعه‌دهندگان جعبه ابزار فارسی](/developers)
