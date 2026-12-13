@@ -1,24 +1,29 @@
 # Current status
 
-Latest confirmed production: `55373bc4fc0481238a1f48bd5256a88f532a61e0`.
+This is the single SEO execution queue as of 2026-12-13 UTC. The November JSON inventory, earlier opportunity IDs and older release holds are historical. See [December evidence](2026-12-13.md) and [release measurement](RELEASE_MEASUREMENT.md). The owner has authorized draft PRs only for these changes. No merge, release, indexing submission, host change, consent change or financial formula change.
 
-Direct Google Search Console and GA4 reads succeeded. Baseline attribution and technical evidence are recorded in [Latest](LATEST.md). PR #301 remains draft and held. Open items include the remaining technical and competitive review, conversion instrumentation, release-to-route evidence, and follow-up measurements.
+## Queue
 
-## Open PR inventory
+| Work      | State             | Evidence and next decision                                                                                                                                                                                                                                                                                                          |
+| --------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PT-SEO-01 | OPEN_ACTIVE       | #379 scopes fallback guidance and category links. Preserve curated entries. Check the calendar route with #330 before release.                                                                                                                                                                                                      |
+| PT-SEO-02 | OPEN_ACTIVE       | #380 distinguishes local, hybrid and online activity in site notices, document routes and topics. All four work certificate FAQ pairs matched the local rendered schema. The privacy notice already names providers. The tier resolver falls back to local for unclassified tools, so a badge alone does not establish a data flow. |
+| PT-SEO-03 | PARTIALLY_COVERED | #381 corrects tax copy and steps. Keep #343 open. #322 and #323 own penalty FAQs and index inputs, #324 report inputs. Verify authoritative CPI series and special loan conditions before making public accuracy claims.                                                                                                            |
+| PT-SEO-04 | PARTIALLY_COVERED | #377 live, #378 owns reciprocal 429 metadata. Three legacy redirects already exist. Reconcile source sitemap and bilingual links with the other host owner. Retain all other source URLs.                                                                                                                                           |
+| PT-SEO-05 | NEEDS_MEASUREMENT | Freeze date metadata. The observed crawl follows #333 and #365 but predates #377. Keep the two baselines distinct.                                                                                                                                                                                                                  |
+| PT-SEO-06 | PARTIALLY_COVERED | #314 and #320 own national ID guide and input work. Live registry already disclaims official identity verification. Preserve address and invoice snippets. Track penalty, split PDF and market outcomes separately.                                                                                                                 |
+| PT-SEO-07 | OPEN_ACTIVE       | #382 adds market documentation, invoice to receipt and certificate to letter links. Keep scanned PDF and calendar changes with #366, #369 and #330.                                                                                                                                                                                 |
+| PT-SEO-08 | PARTIALLY_COVERED | #383 addresses the shared blog loading boundary. Recheck the remaining nine interactive routes, FAQ differences, two-trail pages and mobile overflow in route-specific batches after overlapping changes settle.                                                                                                                    |
+| PT-SEO-09 | NEEDS_MEASUREMENT | Retain six topic pairs. Missing link authority data and sparse shared queries preclude consolidation. Revisit after a settled window.                                                                                                                                                                                               |
+| PT-SEO-10 | PARTIALLY_COVERED | #381 includes a worked example with the official source. Protect English guides. No refreshed generative feature breakdown or AI referral comparison is available.                                                                                                                                                                  |
+| PT-SEO-11 | BLOCKED           | #321 and #367 overlap consent and instrumentation. #282 overlaps export measurement. Reconcile before changing emitters. Confirm accepted events and aggregate outcomes under existing consent.                                                                                                                                     |
 
-34 open PRs at discovery. Active held, overlapping, and historical work is called out below. The full public-number inventory is in [execution status](execution-status.json). This is a read-only reconciliation and leaves existing branches and PRs available.
+## Baseline reconciliation
 
-- [#301](https://github.com/alirezasafaei-dev/persiantoolbox/pull/301) held. Current PDF candidate, independently gated.
-- [#292](https://github.com/alirezasafaei-dev/persiantoolbox/pull/292) recheck. Localized monetary input patch overlaps the current invoice implementation. Compare exact diff before resuming.
-- [#291](https://github.com/alirezasafaei-dev/persiantoolbox/pull/291) stale. Earlier growth handoff. Reconcile outstanding evidence against this checkpoint rather than merging stale status.
-- [#285](https://github.com/alirezasafaei-dev/persiantoolbox/pull/285) superseded. Integrated by PR #288.
-- [#284](https://github.com/alirezasafaei-dev/persiantoolbox/pull/284) superseded. Integrated by PR #288.
-- [#283](https://github.com/alirezasafaei-dev/persiantoolbox/pull/283) recheck. Footer trust prefetch still needs comparison and a reproduced symptom.
-- [#282](https://github.com/alirezasafaei-dev/persiantoolbox/pull/282) recheck. Export analytics overlaps the funnel work. Compare exact changes before implementing.
-- [#280](https://github.com/alirezasafaei-dev/persiantoolbox/pull/280) superseded. Integrated by PR #281.
-- [#279](https://github.com/alirezasafaei-dev/persiantoolbox/pull/279) superseded. Integrated by PR #281.
-- [#278](https://github.com/alirezasafaei-dev/persiantoolbox/pull/278) superseded. Integrated by PR #281.
-- [#277](https://github.com/alirezasafaei-dev/persiantoolbox/pull/277) superseded. Integrated by PR #281.
-- [#247](https://github.com/alirezasafaei-dev/persiantoolbox/pull/247) recheck. National ID localized input draft intersects the new intent audit. Confirm what current runtime supports.
-- [#246](https://github.com/alirezasafaei-dev/persiantoolbox/pull/246) recheck. Date input draft may overlap the current date implementation.
-- [#208](https://github.com/alirezasafaei-dev/persiantoolbox/pull/208) stale. Earlier SEO evidence. Compare with the current baseline before resuming.
+VERIFIED_LIVE means that the merged commit is an ancestor of the SHA returned by production. It establishes release inclusion only. SUPERSEDED refers to the work, even if a PR remains open.
+
+- VERIFIED_LIVE — #212, #241, #263, #265, #275, #295, #301, #304, #306, #310, #312, #315, #333, #338, #361, #362, #363, #365, #370, #377.
+- SUPERSEDED — #208 conflicts with the later reporting structure. #316 overlaps the live heading work in #362 and #363. #328, #341, #371, #372, #375 and #376 produce the same tree as main in a merge simulation. #247, #248, #249 and #334 are already ancestors.
+- PARTIALLY_COVERED — #373 and #374 conflict with the integrated Discover work. Reconcile any remaining card differences individually. #225, #226 and #343 have evidence for specific paths only.
+- OPEN_ACTIVE — #314, #320, #321, #326, #329, #330, #335, #366, #367, #369, #378 and coordination issue #345. #329 and #330 share the calendar route. The #335 guide still needs a check against #337.
+- NEEDS_MEASUREMENT — #220 needs independent DNS evidence beyond one successful crawl. #227 needs live chat indexing evidence. #228 is SUPERSEDED for coordination by #345.
