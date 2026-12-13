@@ -220,3 +220,24 @@ test.describe('Formal letter without JavaScript', () => {
     ).toBeVisible();
   });
 });
+
+test.describe('Contextual next steps without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  for (const [source, target, label] of [
+    ['/market', '/developers/api/market', 'مستندات API نرخ‌های مرجع'],
+    [
+      '/tools/invoice-generator',
+      '/business-tools/document-studio?type=receipt',
+      'ساخت رسید دریافت وجه',
+    ],
+    ['/career-tools/work-certificate', '/writing-tools/formal-letter', 'نوشتن درخواست صدور گواهی'],
+  ] as const) {
+    test(`links from ${source} to ${target}`, async ({ page, request }) => {
+      await page.goto(source);
+      const link = page.getByRole('link', { name: label, exact: true });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', target);
+      expect((await request.get(target, { maxRedirects: 0 })).status()).toBe(200);
+    });
+  }
+});

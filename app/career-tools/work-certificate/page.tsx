@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import Script from 'next/script';
 import SiteShell from '@/components/ui/SiteShell';
@@ -160,6 +161,13 @@ export default async function WorkCertificatePage() {
               را انتخاب کنید. شرایط نسخه و قالب انتخابی در همان بخش نمایش داده می‌شود.
             </p>
           </div>
+          <p className="text-sm leading-7 text-(--text-secondary)">
+            اگر کارفرما برای صدور گواهی نامهٔ کتبی می‌خواهد، از ابزار نامهٔ اداری برای{' '}
+            <Link className="text-primary underline" href="/writing-tools/formal-letter">
+              نوشتن درخواست صدور گواهی
+            </Link>{' '}
+            استفاده کنید.
+          </p>
         </section>
       </div>
     </SiteShell>
