@@ -27,15 +27,15 @@ const dataClasses = [
     items: ['پیام فعلی', 'بخش محدودی از تاریخچه مکالمه'],
     location: 'Cloudflare Workers AI از طریق سرور ایران',
     sentToServer: true,
+    transfer: 'هنگام ارسال پیام',
     description:
       'متن چت برای ساخت پاسخ ارسال می‌شود؛ سایت تاریخچه پیام‌ها را در دیتابیس ذخیره نمی‌کند و شمارنده سهمیه فاقد متن چت است.',
   },
   {
     category: 'داده‌های محاسباتی',
-    items: [' مقادیر وام', 'نرخ سود', 'تاریخ تبدیل‌شده'],
-    location: 'مرورگر شما',
+    items: ['مقادیر وام', 'نرخ سود', 'تاریخ تبدیل‌شده'],
+    location: 'مرورگر شما، با امکان ذخیرهٔ اختیاری سناریوهای وام و حقوق روی همین دستگاه',
     sentToServer: false,
-    description: 'نتایج محاسبات فقط در حافظه مرورگر ذخیره می‌شوند و قابل بازیابی نیستند.',
   },
   {
     category: 'تاریخچه استفاده',
@@ -50,6 +50,7 @@ const dataClasses = [
     location: 'سرور خودمیزبان',
     sentToServer: true,
     conditional: true,
+    transfer: 'با رضایت',
     description: 'فقط با رضایت صریح شما ارسال می‌شود. بدون محتوای فایل یا اطلاعات شخصی.',
   },
   {
@@ -57,6 +58,7 @@ const dataClasses = [
     items: ['پیام خطا', 'Stack trace', 'آدرس صفحه'],
     location: 'سرور خودمیزبان',
     sentToServer: true,
+    transfer: 'فقط خطاها',
     description: 'فقط در حالت production ارسال می‌شود. بدون اطلاعات شخصی یا محتوای فایل.',
   },
 ];
@@ -197,7 +199,7 @@ export default function TrustPage() {
                     نمونه
                   </th>
                   <th scope="col" className="text-start pb-3 font-bold text-(--text-primary)">
-                    محل ذخیره
+                    محل پردازش یا ذخیره
                   </th>
                   <th scope="col" className="text-start pb-3 font-bold text-(--text-primary)">
                     ارسال به سرور
@@ -222,15 +224,7 @@ export default function TrustPage() {
                           return 'bg-[rgb(var(--color-success-rgb)/0.15)] text-success';
                         })()}`}
                       >
-                        {(() => {
-                          if (row.sentToServer && row.conditional) {
-                            return 'با رضایت';
-                          }
-                          if (row.sentToServer) {
-                            return 'فقط خطاها';
-                          }
-                          return 'خیر';
-                        })()}
+                        {row.transfer ?? 'خیر'}
                       </span>
                     </td>
                   </tr>
