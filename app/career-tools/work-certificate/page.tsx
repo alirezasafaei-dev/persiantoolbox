@@ -33,6 +33,40 @@ export default async function WorkCertificatePage() {
     ' و نیازی به اشتراک ماهانه ندارد. خروجی رایگان با واترمارک نیز موجود است.',
   );
 
+  const questions = [
+    {
+      '@type': 'Question',
+      name: 'آیا گواهی سابقه کار رسمی است؟',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'این گواهی یک پیش‌نویس بر اساس اطلاعات واردشده توسط شماست و جایگزین گواهی رسمی اداره کار یا سازمان اداری و استخدامی نیست.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'محتوای گواهی در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'گواهی دو زبانه چیست؟',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'این پیش‌نویس متن فارسی و انگلیسی دارد. دربارهٔ نیاز به ترجمهٔ رسمی یا مهر کارفرما از دریافت‌کننده بپرسید.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'هزینه خروجی حرفه‌ای چقدر است؟',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: pack3PricingFaq,
+      },
+    },
+  ];
   return (
     <SiteShell containerClassName="py-10">
       <BreadcrumbSchema
@@ -50,40 +84,7 @@ export default async function WorkCertificatePage() {
           __html: JSON.stringify({
             '@context': 'https://schema.org',
             '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا گواهی سابقه کار رسمی است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'این گواهی یک پیش‌نویس بر اساس اطلاعات واردشده توسط شماست و جایگزین گواهی رسمی اداره کار یا سازمان اداری و استخدامی نیست.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'خیر، تمام پردازش‌ها در مرورگر شما انجام می‌شود. اطلاعات هرگز از دستگاه شما خارج نمی‌شود.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'گواهی دو زبانه چیست؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'گواهی دو زبانه هم به فارسی و هم به انگلیسی صادر می‌شود که برای ارائه به سفارت‌ها، بانک‌های بین‌المللی و شرکت‌های خارجی مناسب است.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'هزینه خروجی حرفه‌ای چقدر است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: pack3PricingFaq,
-                },
-              },
-            ],
+            mainEntity: questions,
           }),
         }}
       />
@@ -160,6 +161,17 @@ export default async function WorkCertificatePage() {
               را انتخاب کنید. شرایط نسخه و قالب انتخابی در همان بخش نمایش داده می‌شود.
             </p>
           </div>
+        </section>
+        <section className="mt-8 space-y-3">
+          <h2 className="text-xl font-bold text-(--text-primary)">
+            پرسش‌های متداول گواهی اشتغال به کار
+          </h2>
+          {questions.map(({ name, acceptedAnswer }) => (
+            <details key={name} className="rounded-lg border border-(--border-light) p-4">
+              <summary className="cursor-pointer font-semibold">{name}</summary>
+              <p className="mt-2 leading-7 text-(--text-secondary)">{acceptedAnswer.text}</p>
+            </details>
+          ))}
         </section>
       </div>
     </SiteShell>

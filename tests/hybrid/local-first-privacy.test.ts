@@ -182,11 +182,36 @@ describe('local-first privacy contract', () => {
   });
 });
 
-it.each(['about', 'terms'])('distinguishes local and online processing on /%s', (route) => {
-  const copy = readFileSync(`app/${route}/page.tsx`, 'utf8').replace(/\s+/g, ' ');
-  expect(copy).not.toMatch(/تمام پردازش‌ها|هرگز به سرور|۱۰۰٪.{0,30}پردازش محلی/);
-  expect(copy).toContain('PDF');
-  expect(copy).toContain('مرورگر');
-  expect(copy).toContain('چت هوش مصنوعی');
-  expect(copy).toContain('سرویس ابری');
+it.each(['about', 'terms', 'technical-transparency'])(
+  'distinguishes local and online processing on /%s',
+  (route) => {
+    const copy = readFileSync(`app/${route}/page.tsx`, 'utf8').replace(/\s+/g, ' ');
+    expect(copy).not.toMatch(/تمام پردازش‌ها|هرگز به سرور|۱۰۰٪.{0,30}پردازش محلی/);
+    expect(copy).toContain('PDF');
+    expect(copy).toContain('مرورگر');
+    expect(copy).toContain('چت هوش مصنوعی');
+    expect(copy).toContain('سرویس ابری');
+  },
+);
+
+it.each([
+  'topics',
+  'topics/[category]',
+  'case-studies',
+  'business-tools',
+  'career-tools',
+  'writing-tools',
+  'career-tools/work-certificate',
+  'business-tools/document-studio',
+  'career-tools/resume-builder',
+  'career-tools/employment-contract',
+  'contract-tools/sale-agreement',
+  'contract-tools/lease-agreement',
+  'contract-tools/salon-contract',
+  'contract-tools/vehicle-sale',
+  'writing-tools/persian-writing-studio',
+])('avoids blanket data promises on /%s', (route) => {
+  expect(readFileSync(`app/${route}/page.tsx`, 'utf8').replace(/\s+/g, ' ')).not.toMatch(
+    /تمام پردازش‌ها|هیچ داده‌ای به سرور|هرگز از دستگاه/,
+  );
 });
