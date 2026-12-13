@@ -20,6 +20,7 @@ export const metadata = buildMetadata({
 const externalAiProviders = [
   {
     id: 'groq',
+    reviewedOn: '2026-12-12',
     name: 'GroqCloud',
     description: 'API تولید متن و تبدیل گفتار به متن. سهمیه به مدل و حساب بستگی دارد.',
     quota:
@@ -32,6 +33,7 @@ const externalAiProviders = [
   },
   {
     id: 'cloudflare-workers-ai',
+    reviewedOn: '2026-12-12',
     name: 'Cloudflare Workers AI',
     description: 'API اجرای مدل‌های هوش مصنوعی. نمونهٔ مدل متنی: Llama 3.2 1B Instruct.',
     quota:
@@ -43,6 +45,7 @@ const externalAiProviders = [
   },
   {
     id: 'vercel-ai-gateway',
+    reviewedOn: '2026-12-12',
     name: 'Vercel AI Gateway',
     description:
       'درگاه چند ارائه‌دهنده با API سازگار با OpenAI و Anthropic. فهرست مدل‌های واجد شرایط اعتبار رایگان را Vercel منتشر می‌کند.',
@@ -59,6 +62,30 @@ const externalAiProviders = [
       links: [
         { label: 'شرایط پلن Hobby', url: 'https://vercel.com/legal/terms' },
         { label: 'محدودیت‌های تجاری', url: 'https://vercel.com/legal/ai-product-terms' },
+      ],
+    },
+  },
+  {
+    id: 'google-gemini',
+    reviewedOn: '2026-12-13',
+    name: 'Google Gemini API',
+    description:
+      'API تولید متن و تحلیل ورودی چندرسانه‌ای. Gemini 3.5 Flash-Lite نمونه‌ای از مدل‌های مشمول پلن رایگان است.',
+    quota:
+      'ورودی و خروجی مدل‌های منتخب در پلن رایگان هزینه ندارد. سقف درخواست و توکن به مدل و پروژه بستگی دارد. سهمیهٔ روزانه در نیمه‌شب به وقت اقیانوس آرام بازنشانی می‌شود.',
+    prerequisites:
+      'حساب گوگل، پروژهٔ فعال و کلید API لازم است. بعضی پروژه‌ها به تأیید با دستگاه همراه نیاز دارند. ثبت روش پرداخت در مستندات برای ارتقا به پلن پولی آمده است.',
+    docsUrl: 'https://aistudio.google.com/docs/api-key',
+    limitsUrl: 'https://aistudio.google.com/docs/rate-limits',
+    billingUrl: 'https://aistudio.google.com/docs/billing',
+    usage: {
+      description:
+        'ایران در فهرست رسمی مناطق پشتیبانی‌شده نیست. گوگل برای عرضهٔ برنامه به کاربران منطقهٔ اقتصادی اروپا، بریتانیا یا سوئیس استفاده از سرویس پولی را الزامی می‌داند. سیاست استفاده از دادهٔ پلن رایگان را پیش از ارسال اطلاعات بررسی کنید.',
+      links: [
+        { label: 'قیمت‌گذاری مدل‌ها', url: 'https://aistudio.google.com/docs/pricing' },
+        { label: 'مناطق پشتیبانی‌شده', url: 'https://aistudio.google.com/docs/available-regions' },
+        { label: 'شرایط استفاده و سیاست داده', url: 'https://aistudio.google.com/docs/terms' },
+        { label: 'تأیید پروژه', url: 'https://aistudio.google.com/docs/verification' },
       ],
     },
   },
@@ -191,11 +218,8 @@ const data = await response.json();`}
               حساب، کلید، سهمیه و پشتیبانی هر سرویس به همان ارائه‌دهنده مربوط است. دسترسی مستقیم از
               ایران در این بررسی آزمایش نشده است.
             </p>
-            <p className="text-xs text-(--text-muted)">
-              آخرین بررسی مستندات رسمی <time dateTime="2026-12-12">۱۲ دسامبر ۲۰۲۶</time>
-            </p>
           </div>
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-5 md:grid-cols-2">
             {externalAiProviders.map((provider) => (
               <article
                 key={provider.id}
@@ -233,6 +257,12 @@ const data = await response.json();`}
                     </a>
                   ))}
                 </div>
+                <p className="text-xs text-(--text-muted)">
+                  آخرین بررسی مستندات رسمی{' '}
+                  <time dateTime={provider.reviewedOn}>
+                    <bdi>{provider.reviewedOn}</bdi>
+                  </time>
+                </p>
               </article>
             ))}
           </div>
