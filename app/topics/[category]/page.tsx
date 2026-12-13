@@ -129,13 +129,13 @@ export default async function TopicCategoryPage({ params }: Props) {
 
       <section className="space-y-4">
         <h2 className="text-2xl font-bold text-(--text-primary)">خوشه ابزارها</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {tools.map((tool) => (
             <Link
               key={tool.id}
               href={tool.path}
               prefetch={false}
-              className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 text-(--text-primary) hover:border-(--border-strong)"
+              className="min-w-0 wrap-anywhere rounded-md border border-(--border-light) bg-(--surface-1) p-4 text-(--text-primary) hover:border-(--border-strong)"
             >
               <div className="font-semibold">{tool.title.replace(' - جعبه ابزار فارسی', '')}</div>
               <div className="mt-2 text-sm text-(--text-secondary)">{tool.description}</div>
