@@ -26,6 +26,43 @@ function salaryResultRow(page: Page, label: string) {
 }
 
 test.describe('Tool flows', () => {
+  test('shows the same month-end age for Gregorian and localized Jalali input', async ({
+    page,
+    baseURL,
+  }) => {
+    const path = '/date-tools/age-calculator';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.clock.setFixedTime(new Date('2026-03-01T12:00:00Z'));
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    const gregorian = page.getByRole('button', { name: 'تولد میلادی', exact: true });
+    await gregorian.click();
+    await expect(gregorian).toHaveAttribute('aria-pressed', 'true');
+
+    const year = page.getByLabel('سال تولد', { exact: true });
+    const month = page.getByLabel('ماه تولد', { exact: true });
+    const day = page.getByLabel('روز تولد', { exact: true });
+    await year.fill('2000');
+    await month.fill('1');
+    await day.fill('31');
+    const age = page.getByText('26 سال و 1 ماه و 1 روز', { exact: true });
+    await expect(age).toBeVisible();
+    await expect(page.getByText('۹٬۵۲۶', { exact: true })).toBeVisible();
+    await expect(page.getByText(/بر پایهٔ تقویم میلادی محاسبه شده‌اند/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'تولد شمسی', exact: true }).click();
+    await year.fill('۱۳۷۸');
+    await month.fill('١١');
+    await day.fill('۱۱');
+    await expect(age).toBeVisible();
+    await expect(page.getByText('۹٬۵۲۶', { exact: true })).toBeVisible();
+    await expect(page.getByText(/تاریخ تولد شمسی:\s*1378\/11\/11/)).toBeVisible();
+  });
+
   for (const width of [1440, 390]) {
     test(`salary and tax deductions use verified 1405 rules at width ${width}`, async ({
       page,
