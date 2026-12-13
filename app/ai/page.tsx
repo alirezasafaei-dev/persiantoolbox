@@ -3,6 +3,7 @@ import SiteShell from '@/components/ui/SiteShell';
 import { aiFeatureEnabled } from '@/lib/ai/quota';
 import { buildMetadata } from '@/lib/seo';
 import { getPublicDiscoverCatalog } from '@/lib/server/publicDiscoverCatalog';
+import DiscoverCatalogSections from './DiscoverCatalogSections';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,44 +31,11 @@ export default async function AiHubPage() {
             کاربرد هر ابزار، محدودیت پلن رایگان و منبع رسمی آن را ببینید.
           </p>
         </header>
-        {!cards?.length && (
+        {cards?.length ? (
+          <DiscoverCatalogSections cards={cards} />
+        ) : (
           <p>{cards ? 'در حال حاضر کارتی منتشر نشده است.' : 'کاتالوگ موقتاً در دسترس نیست.'}</p>
         )}
-        <div className="grid gap-5 md:grid-cols-3">
-          {cards?.map((tool) => (
-            <article
-              key={tool.id}
-              id={tool.id}
-              className="space-y-3 rounded-2xl border border-(--border-light) bg-(--surface-1) p-5"
-            >
-              <p className="text-sm font-bold text-primary">{tool.category}</p>
-              <h2 className="text-xl font-black text-(--text-primary)">
-                <bdi>{tool.name}</bdi>
-              </h2>
-              <p className="text-sm leading-7 text-(--text-secondary)">{tool.description}</p>
-              <p className="text-sm leading-7 text-(--text-secondary)">{tool.plan}</p>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <a className="text-primary underline" href={tool.url}>
-                  ورود به <bdi>{tool.name}</bdi>
-                </a>
-                <a className="text-primary underline" href={tool.source}>
-                  منبع رسمی <bdi>{tool.name}</bdi>
-                </a>
-                {tool.guideSlug ? (
-                  <Link className="text-primary underline" href={`/blog/${tool.guideSlug}`}>
-                    راهنمای <bdi>{tool.name}</bdi>
-                  </Link>
-                ) : null}
-              </div>
-              <p className="text-sm text-(--text-muted)">
-                تاریخ بررسی منبع{' '}
-                <time dateTime={tool.reviewedOn}>
-                  <bdi>{tool.reviewedOn}</bdi>
-                </time>
-              </p>
-            </article>
-          ))}
-        </div>
         <nav aria-label="منابع مرتبط با هوش مصنوعی" className="flex flex-wrap gap-4">
           <Link className="text-primary underline" href="/blog/api-key-security">
             راهنمای حفاظت از کلید API
