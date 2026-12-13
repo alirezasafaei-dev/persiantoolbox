@@ -21,13 +21,26 @@ test.describe('Discover catalog before hydration', () => {
       const heading = page.getByRole('heading', { name: 'کاتالوگ ابزارهای هوش مصنوعی', level: 1 });
       await expect(heading).toBeVisible();
       await expect(heading.locator('xpath=ancestor::div[@dir="rtl"][1]')).toBeVisible();
-      for (const name of ['Qwen', 'Mistral Vibe', 'CapCut', 'Google Flow', 'AI Hub']) {
+      for (const name of [
+        'Qwen',
+        'Mistral Vibe',
+        'CapCut',
+        'Google Flow',
+        'AI Hub',
+        'Picsart',
+        'Photo Lab',
+      ]) {
         await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: `منبع رسمی ${name}` })).toHaveAttribute(
           'href',
           /^https:\/\//,
         );
       }
+      await expect(page.locator('#picsart')).toContainText('هنگام ذخیره اشتراک بخواهد');
+      await expect(page.locator('#photo-lab')).toContainText(
+        'بعضی افکت‌های هوش مصنوعی اشتراک می‌خواهند',
+      );
+      await expect(page.locator('#photo-lab time')).toHaveAttribute('datetime', '2026-12-13');
       await expect(page.locator('#google-flow')).toContainText(
         'ایران در فهرست رسمی مناطق پشتیبانی‌شده نیست',
       );

@@ -6,7 +6,7 @@ import { buildMetadata } from '@/lib/seo';
 export const metadata = buildMetadata({
   title: 'کاتالوگ ابزارهای هوش مصنوعی | جعبه ابزار فارسی',
   description:
-    'پلن‌های رایگان و محدودیت‌های ابزارهای گفت‌وگو، ساخت و ویرایش ویدیو و دسترسی به دستیارهای هوش مصنوعی را از منابع رسمی مقایسه کنید.',
+    'پلن‌های رایگان و محدودیت‌های ابزارهای گفت‌وگو، ویرایش عکس و ساخت ویدیو را از منابع رسمی مقایسه کنید.',
   path: '/ai',
 });
 
@@ -60,6 +60,28 @@ const tools = [
     url: 'https://f-droid.org/packages/com.foss.aihub/',
     source: 'https://github.com/SilentCoderHere/aihub',
   },
+  {
+    id: 'picsart',
+    name: 'Picsart',
+    category: 'ویرایش تصویر',
+    description:
+      'عکس را برش بزنید و برای طرح و کاور از فیلتر، متن و دارایی‌های رایگان استفاده کنید.',
+    plan: 'ویرایش پایه رایگان است. استفاده از دارایی یا ابزار پولی ممکن است هنگام ذخیره اشتراک بخواهد. نیاز به حساب برای همهٔ خروجی‌ها و نیاز به کارت در این بررسی تأیید نشد.',
+    url: 'https://picsart.com/photo-editor/',
+    source:
+      'https://support.picsart.com/hc/en-us/articles/40286202600861-Picsart-asks-for-Pro-when-I-export',
+    reviewedOn: '2026-12-13',
+  },
+  {
+    id: 'photo-lab',
+    name: 'Photo Lab',
+    category: 'ویرایش تصویر',
+    description: 'در برنامهٔ اندروید روی عکس پرتره افکت هنری و قالب تصویری اعمال کنید.',
+    plan: 'بخشی از افکت‌ها رایگان است و بعضی افکت‌های هوش مصنوعی اشتراک می‌خواهند. برنامه تبلیغ و خرید درون‌برنامه‌ای دارد. سقف مصرف و نیاز به حساب یا کارت در این بررسی تأیید نشد.',
+    url: 'https://play.google.com/store/apps/details?id=vsin.t16_funny_photo',
+    source: 'https://play.google.com/store/apps/details?gl=IN&id=vsin.t16_funny_photo',
+    reviewedOn: '2026-12-13',
+  },
 ] as const;
 
 export default function AiHubPage() {
@@ -104,12 +126,17 @@ export default function AiHubPage() {
                   منبع رسمی <bdi>{tool.name}</bdi>
                 </a>
               </div>
+              <p className="text-sm text-(--text-muted)">
+                تاریخ بررسی منبع{' '}
+                {'reviewedOn' in tool ? (
+                  <time dateTime={tool.reviewedOn}>۱۳ دسامبر ۲۰۲۶</time>
+                ) : (
+                  <time dateTime="2026-12-12">۱۲ دسامبر ۲۰۲۶</time>
+                )}
+              </p>
             </article>
           ))}
         </div>
-        <p className="text-sm text-(--text-muted)">
-          آخرین بررسی منابع رسمی <time dateTime="2026-12-12">۱۲ دسامبر ۲۰۲۶</time>
-        </p>
         <nav aria-label="منابع مرتبط با هوش مصنوعی" className="flex flex-wrap gap-4">
           <Link className="text-primary underline" href="/blog/api-key-security">
             راهنمای حفاظت از کلید API
