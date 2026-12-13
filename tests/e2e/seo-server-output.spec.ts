@@ -89,6 +89,26 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
   }
 });
 
+test('keeps Persian calendar schema accurate after hydration', async ({ page }) => {
+  await page.goto('/date-tools/persian-calendar', { waitUntil: 'load' });
+  const previous = page.getByRole('button', { name: 'ماه قبل' });
+  const month = previous.locator('xpath=following-sibling::span[1]');
+  const current = await month.innerText();
+  await previous.click();
+  await expect(month).not.toHaveText(current);
+
+  const types = await page.locator('script[type="application/ld+json"]').evaluateAll((scripts) =>
+    scripts.flatMap((script) => {
+      const schema = JSON.parse(script.textContent ?? '{}');
+      return (schema['@graph'] ?? [schema]).flatMap(
+        (node: { '@type': string | string[] }) => node['@type'],
+      );
+    }),
+  );
+  expect(types).not.toContain('HowTo');
+  expect(types.filter((type) => type === 'BreadcrumbList')).toHaveLength(1);
+});
+
 test.describe('Persian calendar navigation without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
