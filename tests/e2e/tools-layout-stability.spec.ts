@@ -44,3 +44,28 @@ for (const viewport of [
     await expect(page.locator('main a[href="/tools/json-formatter"]').first()).toBeVisible();
   });
 }
+
+for (const path of [
+  '/topics/seo-tools',
+  '/developers/api/salary-laws',
+  '/contract-tools/rental-lease',
+  '/contract-tools/construction-contractor',
+]) {
+  test(`${path} fits the viewport without horizontal page scrolling`, async ({ page, baseURL }) => {
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 320, 768, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width);
+    }
+  });
+}

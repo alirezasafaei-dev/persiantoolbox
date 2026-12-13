@@ -40,7 +40,7 @@ export default function SalaryLawsApiDocsPage() {
 
         <section className="space-y-4">
           <h2 className="text-2xl font-black text-(--text-primary)">نمونه استفاده</h2>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {[
               { title: 'cURL', code: 'curl -i https://persiantoolbox.ir/api/data/salary-laws' },
               {
@@ -83,7 +83,7 @@ export default function SalaryLawsApiDocsPage() {
           </p>
         </section>
 
-        <section className="grid gap-4 md:grid-cols-2">
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-6">
             <h2 className="mb-3 text-xl font-black text-(--text-primary)">کش شرطی با ETag</h2>
             <p className="leading-7 text-(--text-secondary)">{product.cachePolicy}</p>
