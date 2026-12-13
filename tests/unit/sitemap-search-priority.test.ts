@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest';
 import sitemap from '@/app/sitemap';
 
 describe('sitemap search and priority', () => {
-  it('includes the canonical brand page instead of its redirect alias', () => {
-    const paths = sitemap().map((entry) => new URL(entry.url).pathname);
+  it('includes the canonical brand page instead of its redirect alias', async () => {
+    const paths = (await sitemap()).map((entry) => new URL(entry.url).pathname);
     expect(paths).toContain('/asdev');
     expect(paths).not.toContain('/brand');
   });
 
-  it('excludes /search route from sitemap', () => {
-    const map = sitemap();
+  it('excludes /search route from sitemap', async () => {
+    const map = await sitemap();
     const urls = map.map((entry) => entry.url);
 
     expect(urls.some((url) => url.endsWith('/search'))).toBe(false);
   });
 
-  it('assigns highest priority to root route', () => {
-    const map = sitemap();
+  it('assigns highest priority to root route', async () => {
+    const map = await sitemap();
     const rootEntry = map.find(
       (entry) => entry.url.replace(/\/$/, '') === '' || entry.url.endsWith('/'),
     );
@@ -25,8 +25,8 @@ describe('sitemap search and priority', () => {
     expect(rootEntry?.priority).toBe(1.0);
   });
 
-  it('assigns proper priority to tool routes', () => {
-    const map = sitemap();
+  it('assigns proper priority to tool routes', async () => {
+    const map = await sitemap();
     const pdfToolsEntry = map.find((entry) => entry.url.endsWith('/pdf-tools'));
 
     expect(pdfToolsEntry).toBeDefined();
@@ -34,8 +34,8 @@ describe('sitemap search and priority', () => {
     expect(['daily', 'weekly', 'monthly']).toContain(pdfToolsEntry?.changeFrequency);
   });
 
-  it('includes priority and changeFrequency for all routes', () => {
-    const map = sitemap();
+  it('includes priority and changeFrequency for all routes', async () => {
+    const map = await sitemap();
 
     for (const entry of map) {
       expect(entry.priority).toBeDefined();

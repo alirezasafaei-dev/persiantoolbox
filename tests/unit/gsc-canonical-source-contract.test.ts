@@ -50,8 +50,8 @@ describe('GSC canonical source contracts', () => {
     expect(routeSource).toContain('encodeURIComponent(tag)');
   });
 
-  it('excludes permanent redirect sources from the sitemap', () => {
-    const urls = new Set(sitemap().map((entry) => entry.url));
+  it('excludes permanent redirect sources from the sitemap', async () => {
+    const urls = new Set((await sitemap()).map((entry) => entry.url));
     const redirectedAliases = [
       '/topics/pdf-tools',
       '/topics/image-tools',
