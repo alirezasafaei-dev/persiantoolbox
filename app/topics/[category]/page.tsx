@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: Props) {
     .join('، ');
   return buildMetadata({
     title: `${category.name} — ${tools.length} ابزار رایگان فارسی | جعبه ابزار فارسی`,
-    description: `${category.name}: ${toolNames} و ${tools.length - 5 > 0 ? `${tools.length - 5} ابزار دیگر` : 'بیشتر'}. تمام پردازش‌ها محلی و بدون ثبت‌نام.`,
+    description: `${category.name}: ${toolNames} و ${tools.length - 5 > 0 ? `${tools.length - 5} ابزار دیگر` : 'بیشتر'}.`,
     keywords: content?.keywords,
     path: `/topics/${category.id}`,
   });
@@ -58,7 +58,7 @@ export default async function TopicCategoryPage({ params }: Props) {
     .join('، ');
   const jsonLd = buildPillarJsonLd({
     title: `${category.name} — ${tools.length} ابزار رایگان فارسی | جعبه ابزار فارسی`,
-    description: `${category.name}: ${toolNames} و ${tools.length - 5 > 0 ? `${tools.length - 5} ابزار دیگر` : 'بیشتر'}. تمام پردازش‌ها محلی و بدون ثبت‌نام.`,
+    description: `${category.name}: ${toolNames} و ${tools.length - 5 > 0 ? `${tools.length - 5} ابزار دیگر` : 'بیشتر'}.`,
     path: `/topics/${category.id}`,
     category: {
       name: category.name,

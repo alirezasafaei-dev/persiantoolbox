@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test';
 
+test('trust table distinguishes messages, errors and saved calculations', async ({ request }) => {
+  const response = await request.get('/trust');
+  expect(response.status()).toBe(200);
+  const rows = (await response.text()).match(/<tr\b[^>]*>[\s\S]*?<\/tr>/g) ?? [];
+  const row = (label: string) => rows.find((html) => html.includes(label)) ?? '';
+  expect(row('گفت‌وگوی هوش مصنوعی')).toContain('هنگام ارسال پیام');
+  expect(row('خطاها</td>')).toContain('فقط خطاها');
+  expect(row('داده‌های محاسباتی')).toContain('ذخیرهٔ اختیاری');
+});
+
 test('serves homepage identity and page schema before JavaScript runs', async ({ request }) => {
   const response = await request.get('/');
   expect(response.status()).toBe(200);

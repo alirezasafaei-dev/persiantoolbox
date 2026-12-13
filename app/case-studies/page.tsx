@@ -251,8 +251,7 @@ export default function CaseStudiesPage() {
         <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-6 text-center space-y-4">
           <h2 className="text-lg font-black text-(--text-primary)">آماده شروع هستید؟</h2>
           <p className="text-sm text-(--text-muted)">
-            تمام ابزارها رایگان و بدون ثبت‌نام قابل استفاده هستند. هیچ داده‌ای به سرور ارسال
-            نمی‌شود.
+            پیش از شروع، روش پردازش داده و شرایط خروجی را در صفحهٔ ابزار بررسی کنید.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link
