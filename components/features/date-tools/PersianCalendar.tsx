@@ -39,7 +39,25 @@ function getFirstDayOfWeek(year: number, month: number): number {
   return (weekday + 1) % 7;
 }
 
-const subscribeToLocalDate = () => () => {};
+function subscribeToLocalDate(onChange: () => void) {
+  let timer: number;
+  function scheduleMidnight() {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    timer = window.setTimeout(refresh, midnight.getTime() - now.getTime());
+  }
+  function refresh() {
+    window.clearTimeout(timer);
+    scheduleMidnight();
+    onChange();
+  }
+  scheduleMidnight();
+  document.addEventListener('visibilitychange', refresh);
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener('visibilitychange', refresh);
+  };
+}
 
 function getLocalDate(): string {
   const now = new Date();
