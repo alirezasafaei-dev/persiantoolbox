@@ -144,6 +144,18 @@ test.describe('Blog listings without JavaScript', () => {
       expect(response?.status()).toBe(200);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('article a[href^="/blog/"]:visible').first()).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'مرتب‌سازی مقاله‌ها' })).toHaveValue(
+        'newest',
+      );
+      await expect(page.getByRole('combobox', { name: 'سطح دشواری مقاله‌ها' })).toHaveValue('all');
+      await expect(page.getByRole('button', { name: 'نمایش شبکه‌ای مقاله‌ها' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByRole('button', { name: 'نمایش فهرستی مقاله‌ها' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
       await page.evaluate(() => document.fonts.ready);
       for (const width of [320, 360, 390, 412]) {
         await page.setViewportSize({ width, height: 844 });
