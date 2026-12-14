@@ -432,7 +432,7 @@ export default function DocumentStudio({
           </h1>
         </div>
         <p className="text-sm text-(--text-muted)">
-          ساخت فاکتور، پیش‌فاکتور و رسید دریافت وجه — بدون نیاز به سرور
+          ساخت فاکتور، پیش‌فاکتور و رسید دریافت وجه — پردازش سند در مرورگر
         </p>
       </div>
 

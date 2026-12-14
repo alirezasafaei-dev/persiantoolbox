@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import Script from 'next/script';
+import { getCspNonce } from '@/lib/csp';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -34,6 +34,7 @@ export default async function WorkCertificatePage() {
     ' و نیازی به اشتراک ماهانه ندارد. خروجی رایگان با واترمارک نیز موجود است.',
   );
 
+  const nonce = await getCspNonce();
   const questions = [
     {
       '@type': 'Question',
@@ -77,16 +78,16 @@ export default async function WorkCertificatePage() {
           { name: 'گواهی سابقه کار', url: `${siteUrl}/career-tools/work-certificate` },
         ]}
       />
-      <Script
+      <script
         id="work-certificate-faq"
         type="application/ld+json"
-        strategy="afterInteractive"
+        nonce={nonce ?? undefined}
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
             '@context': 'https://schema.org',
             '@type': 'FAQPage',
             mainEntity: questions,
-          }),
+          }).replace(/</g, '\\u003c'),
         }}
       />
       <div className="max-w-3xl mx-auto">

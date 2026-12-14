@@ -2,9 +2,11 @@ type FaqItem = { question: string; answer: string };
 
 type Props = {
   faq: FaqItem[];
+  id?: string;
+  nonce?: string | undefined;
 };
 
-export default function FaqSchema({ faq }: Props) {
+export default function FaqSchema({ faq, id, nonce }: Props) {
   if (!faq || faq.length === 0) {
     return null;
   }
@@ -24,8 +26,10 @@ export default function FaqSchema({ faq }: Props) {
 
   return (
     <script
+      id={id}
+      nonce={nonce}
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }}
     />
   );
 }

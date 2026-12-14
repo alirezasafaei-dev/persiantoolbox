@@ -8,6 +8,18 @@ test('trust table distinguishes messages, errors and saved calculations', async 
   expect(row('گفت‌وگوی هوش مصنوعی')).toContain('هنگام ارسال پیام');
   expect(row('خطاها</td>')).toContain('فقط خطاها');
   expect(row('داده‌های محاسباتی')).toContain('ذخیرهٔ اختیاری');
+  expect(row('رویدادهای تحلیلی')).toContain('با رضایت');
+  expect(row('رویدادهای تحلیلی')).toContain('Google Analytics');
+});
+
+test('explains optional analytics without promising controls on the ads page', async ({ page }) => {
+  await page.goto('/trust', { waitUntil: 'domcontentloaded' });
+  const section = page.locator('section').filter({ hasText: 'تحلیل‌گر و رضایت' }).last();
+  await expect(section).toContainText('فقط با رضایت شما');
+  await expect(section).toContainText('Google Analytics');
+  await expect(section).toContainText('رد همه');
+  await expect(section).not.toContainText('قابل لغو در هر زمان از صفحه');
+  await expect(page.locator('main')).not.toContainText('مرورگر فقط با API سایت');
 });
 
 test('serves homepage identity and page schema before JavaScript runs', async ({ request }) => {
@@ -111,6 +123,89 @@ test.describe('Blog listings without JavaScript', () => {
       expect(response?.status()).toBe(200);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('article a[href^="/blog/"]:visible').first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 360, 390, 412]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+          .toBeLessThanOrEqual(width);
+      }
+    });
+  }
+});
+
+test.describe('Processing claims after hydration', () => {
+  for (const path of [
+    '/business-tools/document-studio',
+    '/career-tools/employment-contract',
+    '/career-tools/resume-builder',
+    '/contract-tools/lease-agreement',
+    '/contract-tools/sale-agreement',
+    '/contract-tools/salon-contract',
+    '/contract-tools/vehicle-sale',
+    '/writing-tools/persian-writing-studio',
+  ]) {
+    test(`qualifies network access on ${path}`, async ({ page, baseURL }) => {
+      const origin = new URL(path, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('body')).not.toContainText('بدون نیاز به سرور');
+      await expect(page.locator('body')).toContainText('مرورگر');
+      const types = await page
+        .locator('script[type="application/ld+json"]')
+        .evaluateAll((scripts) =>
+          scripts.flatMap((script) => {
+            const node = JSON.parse(script.textContent ?? '{}');
+            return (node['@graph'] ?? [node]).map((item: Record<string, unknown>) => item['@type']);
+          }),
+        );
+      expect(types.filter((type) => type === 'BreadcrumbList')).toHaveLength(1);
+      expect(types.filter((type) => type === 'FAQPage')).toHaveLength(1);
+    });
+  }
+});
+
+test.describe('Processing disclosures without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  for (const [path, count] of [
+    ['/trust', 3],
+    ['/business-tools/document-studio', 4],
+    ['/career-tools/work-certificate', 4],
+    ['/career-tools/employment-contract', 4],
+    ['/career-tools/resume-builder', 4],
+    ['/contract-tools/lease-agreement', 4],
+    ['/contract-tools/sale-agreement', 4],
+    ['/contract-tools/salon-contract', 3],
+    ['/contract-tools/vehicle-sale', 3],
+    ['/writing-tools/persian-writing-studio', 3],
+  ] as const) {
+    test(`matches the visible answers and one breadcrumb on ${path}`, async ({ page, baseURL }) => {
+      const origin = new URL(path, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status()).toBe(200);
+      const schemas = (
+        await page.locator('script[type="application/ld+json"]').allTextContents()
+      ).flatMap((text) => {
+        const node = JSON.parse(text);
+        return node['@graph'] ?? [node];
+      });
+      expect(schemas.filter((node) => node['@type'] === 'BreadcrumbList')).toHaveLength(1);
+      const faq = schemas.filter((node) => node['@type'] === 'FAQPage');
+      expect(faq).toHaveLength(1);
+      expect(faq[0].mainEntity).toHaveLength(count);
+      for (const item of faq[0].mainEntity) {
+        const question = page.getByText(item.name, { exact: true });
+        await expect(question).toBeVisible();
+        await question.press('Enter');
+        await expect(page.getByText(item.acceptedAnswer.text, { exact: true })).toBeVisible();
+      }
     });
   }
 });

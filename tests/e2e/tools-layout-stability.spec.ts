@@ -46,6 +46,7 @@ for (const viewport of [
 }
 
 for (const path of [
+  '/blog',
   '/topics/seo-tools',
   '/developers/api/salary-laws',
   '/contract-tools/rental-lease',
@@ -61,7 +62,7 @@ for (const path of [
     expect(response?.status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [390, 320, 768, 1440]) {
+    for (const width of [390, 320, 360, 412, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))

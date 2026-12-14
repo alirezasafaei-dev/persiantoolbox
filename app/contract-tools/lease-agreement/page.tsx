@@ -1,5 +1,5 @@
 import dynamic from 'next/dynamic';
-import Script from 'next/script';
+import PageFaq from '@/components/seo/PageFaq';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -37,29 +37,27 @@ export default async function LeaseAgreementPage() {
     ' و نیازی به اشتراک ماهانه ندارد. اجاره‌نامه با ۲ اعتبار خروجی تمیز صادر می‌شود.',
   );
 
+  const faq = [
+    {
+      question: 'آیا این اجاره‌نامه رسمی است؟',
+      answer:
+        'این اجاره‌نامه یک پیش‌نویس بر اساس اطلاعات واردشده توسط شماست و جایگزین اجاره‌نامه رسمی بنگاه یا ثبت‌اسناد نیست.',
+    },
+    {
+      question: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
+      answer:
+        'محتوای قرارداد در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
+    },
+    {
+      question: 'آیا می‌توانم بندهای دلخواه اضافه کنم؟',
+      answer:
+        'در کادر توضیحات اضافی، توافق‌های خاص را وارد کنید و پیش از امضا متن نهایی را بازبینی کنید.',
+    },
+    { question: 'هزینه خروجی حرفه‌ای چقدر است؟', answer: pack3PricingFaq },
+  ];
+
   return (
     <SiteShell containerClassName="py-10">
-      <Script
-        id="lease-agreement-breadcrumb"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
-              {
-                '@type': 'ListItem',
-                position: 2,
-                name: 'ابزارهای قرارداد',
-                item: `${siteUrl}/contract-tools`,
-              },
-              { '@type': 'ListItem', position: 3, name: 'اجاره‌نامه مسکونی' },
-            ],
-          }),
-        }}
-      />
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
@@ -67,53 +65,9 @@ export default async function LeaseAgreementPage() {
           { name: 'اجاره‌نامه مسکونی', url: `${siteUrl}/contract-tools/lease-agreement` },
         ]}
       />
-      <Script
-        id="lease-agreement-faq"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا این اجاره‌نامه رسمی است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'این اجاره‌نامه یک پیش‌نویس بر اساس اطلاعات واردشده توسط شماست و جایگزین اجاره‌نامه رسمی بنگاه یا ثبت‌اسناد نیست.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'محتوای قرارداد در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا می‌توانم بندهای دلخواه اضافه کنم؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'در نسخه رایگان بندهای استاندارد قابل استفاده هستند. برای اضافه کردن بندهای حرفه‌ای و سفارشی می‌توانید به نسخه پریمیوم ارتقا دهید.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'هزینه خروجی حرفه‌ای چقدر است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: pack3PricingFaq,
-                },
-              },
-            ],
-          }),
-        }}
-      />
       <div className="max-w-3xl mx-auto">
         <LeaseAgreementForm />
+        <PageFaq id="lease-agreement-faq" items={faq} />
       </div>
     </SiteShell>
   );

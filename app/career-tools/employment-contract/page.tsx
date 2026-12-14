@@ -1,5 +1,5 @@
 import dynamic from 'next/dynamic';
-import Script from 'next/script';
+import PageFaq from '@/components/seo/PageFaq';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -37,29 +37,27 @@ export default async function EmploymentContractPage() {
     ' و نیازی به اشتراک ماهانه ندارد. قراردادهای حقوقی با ۲ اعتبار خروجی تمیز صادر می‌شوند.',
   );
 
+  const faq = [
+    {
+      question: 'آیا این قرارداد کار رسمی است؟',
+      answer:
+        'ابزار با اطلاعات شما پیش‌نویس قرارداد کار می‌سازد و آن را در سامانه‌های رسمی ثبت نمی‌کند.',
+    },
+    {
+      question: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
+      answer:
+        'محتوای قرارداد در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
+    },
+    {
+      question: 'چه نوع قراردادهایی می‌توانم بسازم؟',
+      answer:
+        'می‌توانید قراردادهای دائم، مدت معین، پاره وقت و آزمایشی را با بندهای استاندارد و حرفه‌ای بسازید.',
+    },
+    { question: 'هزینه خروجی حرفه‌ای چقدر است؟', answer: pack3PricingFaq },
+  ];
+
   return (
     <SiteShell containerClassName="py-10">
-      <Script
-        id="employment-contract-breadcrumb"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
-              {
-                '@type': 'ListItem',
-                position: 2,
-                name: 'ابزارهای شغلی',
-                item: `${siteUrl}/career-tools`,
-              },
-              { '@type': 'ListItem', position: 3, name: 'قرارداد کار' },
-            ],
-          }),
-        }}
-      />
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
@@ -67,53 +65,9 @@ export default async function EmploymentContractPage() {
           { name: 'قرارداد کار', url: `${siteUrl}/career-tools/employment-contract` },
         ]}
       />
-      <Script
-        id="employment-contract-faq"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا این قرارداد کار رسمی است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'این قرارداد یک پیش‌نویس بر اساس اطلاعات واردشده توسط شماست و جایگزین قرارداد رسمی وزارت کار نیست. برای رسمی‌سازی باید در سامانه وزارت کار ثبت شود.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'محتوای قرارداد در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'چه نوع قراردادهایی می‌توانم بسازم؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'می‌توانید قراردادهای دائم، مدت معین، پاره وقت و آزمایشی را با بندهای استاندارد و حرفه‌ای بسازید.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'هزینه خروجی حرفه‌ای چقدر است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: pack3PricingFaq,
-                },
-              },
-            ],
-          }),
-        }}
-      />
       <div className="max-w-3xl mx-auto">
         <EmploymentContractForm />
+        <PageFaq id="employment-contract-faq" items={faq} />
       </div>
     </SiteShell>
   );

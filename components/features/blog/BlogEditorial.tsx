@@ -302,7 +302,7 @@ export default function BlogEditorial() {
       {series.length > 0 && (
         <section>
           <h2 className="text-lg font-bold text-(--text-primary) mb-4">سری‌های آموزشی</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {series.map((post) => (
               <Link
                 key={post.slug}
