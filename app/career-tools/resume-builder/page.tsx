@@ -1,6 +1,6 @@
 import type { CareerDocumentType } from '@/lib/career-documents/types';
 import dynamic from 'next/dynamic';
-import Script from 'next/script';
+import PageFaq from '@/components/seo/PageFaq';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -41,29 +41,27 @@ export default async function ResumeBuilderPage({
   );
   const initialDocumentType = params.type ? TYPE_MAP[params.type] : undefined;
 
+  const faq = [
+    {
+      question: 'آیا ساخت رزومه رایگان است؟',
+      answer:
+        'بله، ساخت رزومه کاملاً رایگان است. خروجی HTML و چاپ رایگان است. خروجی PDF و Word در نسخه پریمیوم فعال است.',
+    },
+    {
+      question: 'آیا اطلاعات رزومه به سرور ارسال می‌شود؟',
+      answer:
+        'محتوای رزومه در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
+    },
+    {
+      question: 'آیا می‌توانم رزومهٔ فارسی یا انگلیسی بسازم؟',
+      answer:
+        'بله، هم رزومه فارسی (RTL) و هم رزومه انگلیسی (LTR) با قالب‌های حرفه‌ای پشتیبانی می‌شوند.',
+    },
+    { question: 'هزینه خروجی حرفه‌ای چقدر است؟', answer: pack3PricingFaq },
+  ];
+
   return (
     <SiteShell containerClassName="py-10">
-      <Script
-        id="resume-builder-breadcrumb"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
-              {
-                '@type': 'ListItem',
-                position: 2,
-                name: 'ابزارهای شغلی',
-                item: `${siteUrl}/career-tools`,
-              },
-              { '@type': 'ListItem', position: 3, name: 'رزومه ساز' },
-            ],
-          }),
-        }}
-      />
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
@@ -71,53 +69,9 @@ export default async function ResumeBuilderPage({
           { name: 'رزومه ساز', url: `${siteUrl}/career-tools/resume-builder` },
         ]}
       />
-      <Script
-        id="resume-builder-faq"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا ساخت رزومه رایگان است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'بله، ساخت رزومه کاملاً رایگان است. خروجی HTML و چاپ رایگان است. خروجی PDF و Word در نسخه پریمیوم فعال است.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات رزومه به سرور ارسال می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'خیر، تمام پردازش‌ها در مرورگر شما انجام می‌شود. اطلاعات رزومه هرگز از دستگاه خارج نمی‌شود.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا رزومه ساخته شده فارسی و انگلیسی پشتیبانی می‌کند؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'بله، هم رزومه فارسی (RTL) و هم رزومه انگلیسی (LTR) با قالب‌های حرفه‌ای پشتیبانی می‌شوند.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'هزینه خروجی حرفه‌ای چقدر است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: pack3PricingFaq,
-                },
-              },
-            ],
-          }),
-        }}
-      />
       <div className="max-w-3xl mx-auto">
         <CareerWizard {...(initialDocumentType ? { initialDocumentType } : {})} />
+        <PageFaq id="resume-builder-faq" items={faq} />
       </div>
     </SiteShell>
   );

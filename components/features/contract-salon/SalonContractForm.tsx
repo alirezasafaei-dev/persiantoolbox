@@ -261,7 +261,7 @@ export default function SalonContractForm({ isPremium = false }: Props) {
           قرارداد خدمات زیبایی
         </h1>
         <p className="text-sm text-(--text-muted)">
-          ساخت قرارداد سالن زیبایی حرفه‌ای با بندهای حقوقی — بدون نیاز به سرور
+          ساخت قرارداد سالن زیبایی حرفه‌ای با بندهای حقوقی — پردازش متن قرارداد در مرورگر
         </p>
       </div>
 

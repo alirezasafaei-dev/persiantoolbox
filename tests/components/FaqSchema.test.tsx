@@ -31,3 +31,11 @@ describe('FaqSchema', () => {
     expect(script).toBeNull();
   });
 });
+
+it('keeps an HTML closing tag in the answer as JSON data', () => {
+  const answer = 'متن </script> در پاسخ';
+  const { container } = render(<FaqSchema faq={[{ question: 'کدام متن؟', answer }]} />);
+  const text = container.querySelector('script[type="application/ld+json"]')?.textContent ?? '';
+  expect(text).not.toContain('</script>');
+  expect(JSON.parse(text).mainEntity[0].acceptedAnswer.text).toBe(answer);
+});

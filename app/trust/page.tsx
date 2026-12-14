@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Script from 'next/script';
+import PageFaq from '@/components/seo/PageFaq';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import SiteShell from '@/components/ui/SiteShell';
 import { getCtaForPlacement } from '@/lib/cta-registry';
@@ -27,15 +27,15 @@ const dataClasses = [
     items: ['پیام فعلی', 'بخش محدودی از تاریخچه مکالمه'],
     location: 'Cloudflare Workers AI از طریق سرور ایران',
     sentToServer: true,
+    transfer: 'هنگام ارسال پیام',
     description:
       'متن چت برای ساخت پاسخ ارسال می‌شود؛ سایت تاریخچه پیام‌ها را در دیتابیس ذخیره نمی‌کند و شمارنده سهمیه فاقد متن چت است.',
   },
   {
     category: 'داده‌های محاسباتی',
-    items: [' مقادیر وام', 'نرخ سود', 'تاریخ تبدیل‌شده'],
-    location: 'مرورگر شما',
+    items: ['مقادیر وام', 'نرخ سود', 'تاریخ تبدیل‌شده'],
+    location: 'مرورگر شما، با امکان ذخیرهٔ اختیاری سناریوهای وام و حقوق روی همین دستگاه',
     sentToServer: false,
-    description: 'نتایج محاسبات فقط در حافظه مرورگر ذخیره می‌شوند و قابل بازیابی نیستند.',
   },
   {
     category: 'تاریخچه استفاده',
@@ -46,10 +46,11 @@ const dataClasses = [
   },
   {
     category: 'رویدادهای تحلیلی',
-    items: ['بازدید صفحه', 'تغییر رضایت تبلیغات'],
-    location: 'سرور خودمیزبان',
+    items: ['بازدید صفحهٔ عمومی'],
+    location: 'سرور سایت و در صورت فعال‌بودن، Google Analytics',
     sentToServer: true,
     conditional: true,
+    transfer: 'با رضایت',
     description: 'فقط با رضایت صریح شما ارسال می‌شود. بدون محتوای فایل یا اطلاعات شخصی.',
   },
   {
@@ -57,6 +58,7 @@ const dataClasses = [
     items: ['پیام خطا', 'Stack trace', 'آدرس صفحه'],
     location: 'سرور خودمیزبان',
     sentToServer: true,
+    transfer: 'فقط خطاها',
     description: 'فقط در حالت production ارسال می‌شود. بدون اطلاعات شخصی یا محتوای فایل.',
   },
 ];
@@ -71,7 +73,7 @@ const networkBehaviors = [
     ],
     blocked: false,
     description:
-      'مرورگر فقط با API سایت ارتباط می‌گیرد؛ سرور سایت درخواست چت را به Cloudflare منتقل می‌کند.',
+      'برای گفت‌وگو، مرورگر پیام را به سرور سایت می‌فرستد و سرور آن را برای دریافت پاسخ به Cloudflare منتقل می‌کند.',
   },
   {
     type: 'مسدود شده توسط CSP',
@@ -118,45 +120,26 @@ export default function TrustPage() {
     ? auditCta.href.replace('/sample-report', '/audit')
     : 'https://audit.alirezasafaeisystems.ir/audit?utm_source=toolbox&utm_medium=tool_result&utm_campaign=audit&utm_content=trust-page';
 
+  const faq = [
+    {
+      question: 'آیا اطلاعات من ذخیره می‌شود؟',
+      answer:
+        'ذخیرهٔ سناریوهای وام و حقوق روی همین دستگاه اختیاری است. متن پیام چت برای دریافت پاسخ به سرویس ابری ارسال می‌شود. برای جزئیات نگهداری داده‌ها، سیاست حریم خصوصی را ببینید.',
+    },
+    {
+      question: 'سایت چطور از ارتباط مرورگر محافظت می‌کند؟',
+      answer:
+        'سایت از HTTPS برای رمزگذاری ارتباط و از سیاست امنیتی محتوا برای محدود کردن منابع قابل بارگذاری در مرورگر استفاده می‌کند.',
+    },
+    {
+      question: 'چه اطلاعاتی جمع‌آوری می‌شود؟',
+      answer:
+        'با رضایت شما، رویدادهایی مانند بازدید صفحه برای تحلیل آماری ثبت می‌شوند. ورود به حساب و بررسی اعتبار خروجی نیز به ارتباط با سرور نیاز دارند.',
+    },
+  ];
+
   return (
     <SiteShell containerClassName="py-10">
-      <Script
-        id="trust-faq-schema"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات من ذخیره می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'ابزارهای پردازش فایل محلی هستند. چت هوش مصنوعی در صورت فعال‌سازی پیام را برای پاسخ‌گویی به سرویس ابری ارسال می‌کند؛ تاریخچه متن چت در پایگاه داده سایت نگهداری نمی‌شود.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا سایت امن است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'بله، از HTTPS، سیاست امنیتی محتوا (CSP) و محافظت CSRF استفاده می‌کنیم. درخواست‌های خارجی فقط برای سرویس‌های ضروری مجاز هستند.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'چه اطلاعاتی جمع‌آوری می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'فقط اطلاعات ضروری مانند آدرس IP برای محدودیت درخواست جمع‌آوری می‌شود. بدون ردیابی شخص ثالث یا کوکی‌های تبلیغاتی.',
-                },
-              },
-            ],
-          }),
-        }}
-      />
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
@@ -183,7 +166,7 @@ export default function TrustPage() {
         <section className="space-y-4">
           <h2 className="text-2xl font-black text-(--text-primary)">طبقه‌بندی داده‌ها</h2>
           <p className="text-sm text-(--text-muted) leading-7">
-            هر نوع داده‌ای که در سایت پردازش می‌شود در جدول زیر طبقه‌بندی شده است.
+            جدول زیر چند نمونه از داده‌های پردازش‌شده و محل پردازش آن‌ها را نشان می‌دهد.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -197,7 +180,7 @@ export default function TrustPage() {
                     نمونه
                   </th>
                   <th scope="col" className="text-start pb-3 font-bold text-(--text-primary)">
-                    محل ذخیره
+                    محل پردازش یا ذخیره
                   </th>
                   <th scope="col" className="text-start pb-3 font-bold text-(--text-primary)">
                     ارسال به سرور
@@ -222,15 +205,7 @@ export default function TrustPage() {
                           return 'bg-[rgb(var(--color-success-rgb)/0.15)] text-success';
                         })()}`}
                       >
-                        {(() => {
-                          if (row.sentToServer && row.conditional) {
-                            return 'با رضایت';
-                          }
-                          if (row.sentToServer) {
-                            return 'فقط خطاها';
-                          }
-                          return 'خیر';
-                        })()}
+                        {row.transfer ?? 'خیر'}
                       </span>
                     </td>
                   </tr>
@@ -276,8 +251,9 @@ export default function TrustPage() {
           <h2 className="text-2xl font-black text-(--text-primary)">تحلیل‌گر و رضایت</h2>
           <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5 space-y-3">
             <p className="text-sm text-(--text-secondary) leading-7">
-              تحلیل‌گر سایت <strong>کاملاً مبتنی بر رضایت</strong> است. پیش‌فرض تمام ردیاب‌ها
-              غیرفعال است و فقط با رضایت صریح شما فعال می‌شوند.
+              ثبت آمار بازدید فقط با رضایت شما انجام می‌شود. اگر Google Analytics در سایت فعال باشد،
+              پس از پذیرش شما برای سنجش بازدید صفحات عمومی بارگذاری می‌شود و ممکن است از کوکی و
+              اطلاعات فنی مرورگر استفاده کند.
             </p>
             <ul className="space-y-2 text-sm text-(--text-muted)">
               <li className="flex items-start gap-2">
@@ -290,23 +266,24 @@ export default function TrustPage() {
                 <span aria-hidden="true" className="mt-1 text-success">
                   ✓
                 </span>
-                <span>بدون کوکی‌های ردیابی شخص ثالث</span>
+                <span>با انتخاب «رد همه» در پیام کوکی‌ها، Google Analytics بارگذاری نمی‌شود.</span>
               </li>
               <li className="flex items-start gap-2">
                 <span aria-hidden="true" className="mt-1 text-success">
                   ✓
                 </span>
-                <span>بدون ارسال محتوای فایل یا اطلاعات شخصی</span>
+                <span>متن ورودی ابزارها و محتوای اسناد به Google Analytics ارسال نمی‌شود.</span>
               </li>
               <li className="flex items-start gap-2">
                 <span aria-hidden="true" className="mt-1 text-success">
                   ✓
                 </span>
                 <span>
-                  قابل لغو در هر زمان از صفحه{' '}
+                  برای اطلاع از وضعیت تبلیغات، صفحهٔ{' '}
                   <Link href="/ads" className="text-primary hover:underline">
                     شفافیت تبلیغات
-                  </Link>
+                  </Link>{' '}
+                  را ببینید.
                 </span>
               </li>
             </ul>
@@ -350,7 +327,7 @@ export default function TrustPage() {
               شده تا وعده «محلی‌اول» جعبه ابزار فارسی حفظ شود.
             </p>
             <ul className="space-y-2 text-sm text-(--text-muted)">
-              <li>ابزارهای Toolbox: فایل/متن شما → پردازش در مرورگر</li>
+              <li>ابزارهای محلی جعبه ابزار فارسی، فایل یا متن شما را در مرورگر پردازش می‌کنند.</li>
               <li>ASDEV Audit: URL عمومی سایت → ممیزی از بیرون (بدون آپلود فایل شخصی)</li>
               <li>
                 محدودیت: Audit فقط صفحات عمومی را می‌بیند؛ پنل‌های ورود‌شده یا محتوای پشت لاگین را
@@ -383,9 +360,8 @@ export default function TrustPage() {
         <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-6 space-y-3">
           <h2 className="text-lg font-black text-(--text-primary)">سیاست امنیتی محتوا (CSP)</h2>
           <p className="text-sm text-(--text-muted) leading-7">
-            سایت از سیاست امنیتی محتوای محدود استفاده می‌کند. درخواست‌های مرورگر به سرویس‌های خارجی
-            فقط برای سرویس‌های ضروری مثل نماد اعتماد و گزارش خطای فنی مجاز هستند. ابزارهای فایل،
-            تصویر و متن همچنان داده‌های شما را برای پردازش به سرور ارسال نمی‌کنند.
+            این سیاست، منابع مجاز برای مرورگر را مشخص می‌کند. برای نمونه، تقسیم PDF در مرورگر انجام
+            می‌شود. در چت هوش مصنوعی، پیام برای ساخت پاسخ به سرویس ابری فرستاده می‌شود.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/privacy" className="text-sm font-semibold text-primary hover:underline">
@@ -399,6 +375,7 @@ export default function TrustPage() {
             </Link>
           </div>
         </section>
+        <PageFaq id="trust-faq-schema" items={faq} />
       </div>
     </SiteShell>
   );

@@ -1,3 +1,8 @@
+import { buildToolJsonLd } from '@/lib/seo-tools';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import RelatedTools from '@/components/ui/RelatedTools';
+
 import { describe, expect, it } from 'vitest';
 import { buildDefaultToolContent, toolsRegistry } from '@/lib/tools-registry';
 
@@ -30,4 +35,38 @@ describe('tool SEO default content factory', () => {
     expect(b.intro).toContain('محاسبه وام');
     expect(a.intro).not.toEqual(b.intro);
   });
+});
+it('keeps registry copy and category links free of repetition and editing notes', () => {
+  for (const tool of toolsRegistry.filter((t) => t.kind === 'tool')) {
+    const related =
+      tool.category &&
+      renderToStaticMarkup(
+        createElement(RelatedTools, { currentPath: tool.path, category: tool.category }),
+      );
+    expect(JSON.stringify(tool.content) + related, tool.path).not.toMatch(
+      /رایگان\s+رایگان|ابزارهای\s+ابزارهای|ادعاهای مطلق/,
+    );
+  }
+});
+
+it('limits generated instructions to supported capabilities and matches schema to the guide', () => {
+  for (const tool of toolsRegistry.filter((t) => t.kind === 'tool')) {
+    const generated = buildDefaultToolContent(tool);
+    const instructions = JSON.stringify([
+      generated.steps,
+      generated.sections,
+      generated.tips,
+      generated.faq?.filter(({ answer }) => answer !== tool.description),
+    ]);
+    expect(instructions, tool.path).not.toMatch(/واترمارک|ارتقایی|دانلود کنید|ادعاهای مطلق/);
+    if (tool.category?.id === 'date-tools') expect(instructions).not.toMatch(/فایل|خروجی حرفه‌ای/);
+    const graph = buildToolJsonLd(tool)['@graph'] as Record<string, unknown>[];
+    expect(graph.find((n) => n['@type'] === 'FAQPage')?.['mainEntity'], tool.path).toEqual(
+      tool.content?.faq?.map(({ question, answer }) => ({
+        '@type': 'Question',
+        name: question,
+        acceptedAnswer: { '@type': 'Answer', text: answer },
+      })),
+    );
+  }
 });

@@ -165,6 +165,7 @@ export default function BlogListClient({ initialPosts, totalPosts, categories, c
         </div>
 
         <select
+          aria-label="مرتب‌سازی مقاله‌ها"
           value={sortBy}
           onChange={(e) => void handleSortChange(e.target.value as typeof sortBy)}
           className="rounded-md border border-(--border-light) bg-(--surface-1) px-3 py-2.5 text-sm text-(--text-primary)"
@@ -175,6 +176,7 @@ export default function BlogListClient({ initialPosts, totalPosts, categories, c
         </select>
 
         <select
+          aria-label="سطح دشواری مقاله‌ها"
           value={difficultyFilter}
           onChange={(e) => void handleDifficultyChange(e.target.value)}
           className="rounded-md border border-(--border-light) bg-(--surface-1) px-3 py-2.5 text-sm text-(--text-primary)"
@@ -188,6 +190,7 @@ export default function BlogListClient({ initialPosts, totalPosts, categories, c
         <div className="flex rounded-md border border-(--border-light) overflow-hidden">
           <button
             type="button"
+            aria-label="نمایش شبکه‌ای مقاله‌ها"
             onClick={() => setViewMode('grid')}
             className={`px-3 py-2 text-sm ${viewMode === 'grid' ? 'bg-primary text-(--text-inverted)' : 'bg-(--surface-1) text-(--text-secondary)'}`}
             aria-pressed={viewMode === 'grid'}
@@ -196,6 +199,7 @@ export default function BlogListClient({ initialPosts, totalPosts, categories, c
           </button>
           <button
             type="button"
+            aria-label="نمایش فهرستی مقاله‌ها"
             onClick={() => setViewMode('list')}
             className={`px-3 py-2 text-sm ${viewMode === 'list' ? 'bg-primary text-(--text-inverted)' : 'bg-(--surface-1) text-(--text-secondary)'}`}
             aria-pressed={viewMode === 'list'}

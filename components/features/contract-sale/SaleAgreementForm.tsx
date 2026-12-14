@@ -247,7 +247,7 @@ export default function SaleAgreementForm({ isPremium = false }: Props) {
       <div className="space-y-3">
         <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">مبایعه‌نامه ملک</h1>
         <p className="text-sm text-(--text-muted)">
-          ساخت مبایعه‌نامه ملک حرفه‌ای با بندهای حقوقی — بدون نیاز به سرور
+          ساخت مبایعه‌نامه ملک حرفه‌ای با بندهای حقوقی — پردازش متن مبایعه‌نامه در مرورگر
         </p>
       </div>
 

@@ -1,5 +1,5 @@
 import dynamic from 'next/dynamic';
-import Script from 'next/script';
+import PageFaq from '@/components/seo/PageFaq';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -37,29 +37,27 @@ export default async function SaleAgreementPage() {
     ' و نیازی به اشتراک ماهانه ندارد. مبایعه‌نامه با ۲ اعتبار خروجی تمیز صادر می‌شود.',
   );
 
+  const faq = [
+    {
+      question: 'آیا این مبایعه‌نامه رسمی است؟',
+      answer:
+        'این ابزار پیش‌نویس مبایعه‌نامه را با اطلاعات شما تهیه می‌کند و انتقال مالکیت را ثبت نمی‌کند.',
+    },
+    {
+      question: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
+      answer:
+        'محتوای قرارداد در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
+    },
+    {
+      question: 'بندهای حقوقی مبایعه‌نامه بر چه اساسی است؟',
+      answer:
+        'متن اولیه از بندهای نمونه و مشخصات معامله تشکیل می‌شود. پیش از امضا، انطباق بندها با شرایط معامله را با مشاور حقوقی بررسی کنید.',
+    },
+    { question: 'هزینه خروجی حرفه‌ای چقدر است؟', answer: pack3PricingFaq },
+  ];
+
   return (
     <SiteShell containerClassName="py-10">
-      <Script
-        id="sale-agreement-breadcrumb"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
-              {
-                '@type': 'ListItem',
-                position: 2,
-                name: 'ابزارهای قرارداد',
-                item: `${siteUrl}/contract-tools`,
-              },
-              { '@type': 'ListItem', position: 3, name: 'مبایعه‌نامه ملک' },
-            ],
-          }),
-        }}
-      />
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
@@ -67,53 +65,9 @@ export default async function SaleAgreementPage() {
           { name: 'مبایعه‌نامه ملک', url: `${siteUrl}/contract-tools/sale-agreement` },
         ]}
       />
-      <Script
-        id="sale-agreement-faq"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا این مبایعه‌نامه رسمی است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'این مبایعه‌نامه یک پیش‌نویس بر اساس اطلاعات واردشده توسط شماست و جایگزین سند رسمی ثبت‌اسناد و املاک نیست. برای رسمی‌سازی باید به دفترخانه مراجعه کنید.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'خیر، تمام پردازش‌ها در مرورگر شما انجام می‌شود و هیچ اطلاعاتی به سرور ارسال نمی‌شود.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'بندهای حقوقی مبایعه‌نامه بر چه اساسی است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'بندهای پیش‌فرض بر اساس قوانین جاری کشور و رویه‌های رایج معاملات ملکی تنظیم شده‌اند و قابل ویرایش توسط کاربر هستند.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'هزینه خروجی حرفه‌ای چقدر است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: pack3PricingFaq,
-                },
-              },
-            ],
-          }),
-        }}
-      />
       <div className="max-w-3xl mx-auto">
         <SaleAgreementForm />
+        <PageFaq id="sale-agreement-faq" items={faq} />
       </div>
     </SiteShell>
   );
