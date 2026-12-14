@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test';
 
+test('trust table distinguishes messages, errors and saved calculations', async ({ request }) => {
+  const response = await request.get('/trust');
+  expect(response.status()).toBe(200);
+  const rows = (await response.text()).match(/<tr\b[^>]*>[\s\S]*?<\/tr>/g) ?? [];
+  const row = (label: string) => rows.find((html) => html.includes(label)) ?? '';
+  expect(row('گفت‌وگوی هوش مصنوعی')).toContain('هنگام ارسال پیام');
+  expect(row('خطاها</td>')).toContain('فقط خطاها');
+  expect(row('داده‌های محاسباتی')).toContain('ذخیرهٔ اختیاری');
+});
+
 test('serves homepage identity and page schema before JavaScript runs', async ({ request }) => {
   const response = await request.get('/');
   expect(response.status()).toBe(200);
@@ -84,6 +94,23 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
         [path, 3],
       ]);
       expect(nodes.some((node) => node['@type'] === 'SoftwareApplication')).toBe(true);
+    });
+  }
+});
+
+test.describe('Blog listings without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  for (const path of ['/blog', '/blog/tag/PDF']) {
+    test(`shows articles on ${path} without a loading boundary`, async ({ page, baseURL }) => {
+      const origin = new URL(path, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('article a[href^="/blog/"]:visible').first()).toBeVisible();
     });
   }
 });
@@ -219,4 +246,30 @@ test.describe('Formal letter without JavaScript', () => {
       page.getByRole('heading', { name: 'راهنمای نوشتن و دریافت نامه اداری' }),
     ).toBeVisible();
   });
+});
+
+test.describe('Contextual next steps without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  for (const [source, target, label] of [
+    ['/market', '/developers/api/market', 'مستندات API نرخ‌های مرجع'],
+    [
+      '/tools/invoice-generator',
+      '/business-tools/document-studio?type=receipt',
+      'ساخت رسید دریافت وجه',
+    ],
+    ['/career-tools/work-certificate', '/writing-tools/formal-letter', 'نوشتن درخواست صدور گواهی'],
+  ] as const) {
+    test(`links from ${source} to ${target}`, async ({ page, baseURL, request }) => {
+      const origin = new URL(source, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(source, { waitUntil: 'domcontentloaded' });
+      expect(response?.status()).toBe(200);
+      const link = page.getByRole('link', { name: label, exact: true });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', target);
+      expect((await request.get(target, { maxRedirects: 0 })).status()).toBe(200);
+    });
+  }
 });

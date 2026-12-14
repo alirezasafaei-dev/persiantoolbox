@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { getCspNonce } from '@/lib/csp';
 import { buildMetadata } from '@/lib/seo';
@@ -39,6 +40,16 @@ export default async function InvoiceGeneratorPage() {
         />
       ) : null}
       <InvoiceGenerator />
+      <p className="mt-6 text-sm leading-7 text-(--text-secondary)">
+        فاکتور مبلغ فروش را نشان می‌دهد. پس از پرداخت، برای ثبت مبلغی که دریافت کرده‌اید از{' '}
+        <Link
+          className="text-primary underline"
+          href="/business-tools/document-studio?type=receipt"
+        >
+          ساخت رسید دریافت وجه
+        </Link>{' '}
+        استفاده کنید.
+      </p>
     </ToolPageShell>
   );
 }

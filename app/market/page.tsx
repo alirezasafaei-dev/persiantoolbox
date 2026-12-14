@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import Script from 'next/script';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import MarketDashboard from '@/components/features/market/MarketDashboard';
@@ -41,6 +42,13 @@ export default function MarketPage() {
         }}
       />
       <MarketDashboard />
+      <p className="mt-6 text-sm leading-7 text-(--text-secondary)">
+        برای بررسی واحد پول، زمان به‌روزرسانی و پاسخ سرویس هنگام نبود داده،{' '}
+        <Link className="text-primary underline" href="/developers/api/market">
+          مستندات API نرخ‌های مرجع
+        </Link>{' '}
+        را ببینید.
+      </p>
     </SiteShell>
   );
 }

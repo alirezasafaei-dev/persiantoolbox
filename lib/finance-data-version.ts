@@ -35,7 +35,7 @@ export const financeDataVersions: FinanceDataVersion[] = [
     source: 'formula-static',
     version: 'v1',
     updatedAt: '2026-06-16',
-    description: 'مالیات بر درآمد ۱۴۰۵ با معافیت ۴۰۰ میلیون تومان',
+    description: 'مالیات حقوق ۱۴۰۵ با معافیت سالانه ۴۸۰ میلیون تومان',
   },
   {
     tool: 'insurance',
