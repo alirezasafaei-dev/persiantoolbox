@@ -19,10 +19,10 @@ function FeaturedPost({ post }: { post: BlogPostMeta }) {
   return (
     <Link
       href={`/blog/${post.slug}`}
-      className="group relative overflow-hidden rounded-xl border border-(--border-light) bg-(--surface-1) shadow-subtle transition-all duration-300 hover:shadow-strong hover:border-(--border-medium)"
+      className="group grid grid-cols-1 overflow-hidden rounded-xl border border-(--border-light) bg-(--surface-1) shadow-subtle transition-all duration-300 hover:shadow-strong hover:border-(--border-medium)"
     >
       {post.coverImage ? (
-        <div className="relative aspect-1200/630 w-full overflow-hidden">
+        <div className="relative aspect-1200/630 w-full overflow-hidden md:col-start-1 md:row-start-1">
           <Image
             src={post.coverImage}
             alt={post.coverAlt || post.title}
@@ -31,32 +31,33 @@ function FeaturedPost({ post }: { post: BlogPostMeta }) {
             className="object-cover transition-transform duration-500 group-hover:scale-105"
             priority
           />
-          <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/30 to-transparent" />
         </div>
       ) : (
-        <div className="aspect-1200/630 w-full bg-linear-to-br from-primary/40 via-primary/25 to-(--surface-2) flex flex-col items-center justify-center gap-3 p-6">
+        <div
+          aria-hidden="true"
+          className="grid aspect-1200/630 w-full place-items-center bg-linear-to-br from-primary/40 via-primary/25 to-(--surface-2) md:col-start-1 md:row-start-1"
+        >
           <span className="text-6xl opacity-60">📚</span>
-          <span className="text-sm font-bold text-(--text-primary) opacity-70 line-clamp-2 max-w-md text-center">
-            {post.title}
-          </span>
         </div>
       )}
-      <div className="absolute bottom-0 left-0 right-0 p-6 text-white bg-linear-to-t from-black/60 via-black/20 to-transparent">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold">
+      <div className="relative min-w-0 p-4 text-(--text-primary) [overflow-wrap:anywhere] md:col-start-1 md:row-start-1 md:self-end md:bg-linear-to-t md:from-black/95 md:via-black/85 md:to-black/70 md:p-6 md:text-white">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-(--text-inverted)">
             {normalizeCategoryLabel(post.category)}
           </span>
-          <span className="text-xs opacity-80">{formattedDate}</span>
-          <span className="text-xs opacity-60">· {readingTime} دقیقه مطالعه</span>
+          <time dateTime={post.date} className="text-xs">
+            {formattedDate}
+          </time>
+          <span className="text-xs">· {readingTime} دقیقه مطالعه</span>
         </div>
-        <h2 className="text-xl font-bold leading-tight group-hover:text-white/90">{post.title}</h2>
-        <p className="mt-2 text-sm opacity-80 line-clamp-2">{post.description}</p>
+        <h3 className="text-xl font-bold leading-snug">{post.title}</h3>
+        <p className="mt-2 line-clamp-2 text-sm leading-6">{post.description}</p>
         {post.tags.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {post.tags.slice(0, 2).map((tag) => (
               <span
                 key={tag}
-                className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] text-white/90"
+                className="rounded-full bg-(--surface-2) px-2 py-0.5 text-xs md:bg-white/10"
               >
                 {tag}
               </span>

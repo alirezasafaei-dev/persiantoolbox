@@ -110,6 +110,27 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
   }
 });
 
+test('tax guidance has one breadcrumb and the three visible HowTo steps', async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL('/tools/tax-calculator', baseURL).origin;
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+  );
+  await page.goto('/tools/tax-calculator', { waitUntil: 'domcontentloaded' });
+  const trail = page.getByRole('navigation', { name: 'مسیر ناوبری' });
+  await expect(trail).toHaveCount(1);
+  await expect(trail.locator('[aria-current="page"]')).toContainText('مالیات');
+  const howTo = page.locator('script#tax-calculator-howto');
+  await expect(howTo).toHaveCount(1);
+  const steps = JSON.parse((await howTo.textContent()) ?? '{}').step;
+  expect(steps).toHaveLength(3);
+  for (const step of steps) {
+    await expect(page.getByText(step.text, { exact: true })).toBeVisible();
+  }
+});
+
 test.describe('Blog listings without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   for (const path of ['/blog', '/blog/tag/PDF']) {
