@@ -26,6 +26,58 @@ function salaryResultRow(page: Page, label: string) {
 }
 
 test.describe('Tool flows', () => {
+  test('aligns the first day of a Persian calendar month with its weekday', async ({
+    page,
+    baseURL,
+  }) => {
+    const path = '/date-tools/persian-calendar';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.clock.setFixedTime(new Date('2026-12-03T12:00:00Z'));
+    const hydrationErrors: string[] = [];
+    page.on('pageerror', (error) => {
+      if (/hydrat|#418|#423|#425/i.test(error.message)) {
+        hydrationErrors.push(error.message);
+      }
+    });
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    const firstDay = page.getByText('۱', { exact: true });
+    const firstDayWeekday = () =>
+      firstDay.evaluate((cell) => {
+        const cells = Array.from(cell.parentElement?.children ?? []);
+        return cells[(cells.indexOf(cell) - 7) % 7]?.textContent;
+      });
+
+    await expect.poll(firstDayWeekday).toBe('یکشنبه');
+    await page.getByRole('button', { name: 'ماه قبل', exact: true }).click();
+    await expect.poll(firstDayWeekday).toBe('جمعه');
+    await page.getByRole('button', { name: 'امروز', exact: true }).click();
+    await expect.poll(firstDayWeekday).toBe('یکشنبه');
+
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 360, 390, 412]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflowing = await firstDay.evaluate((cell) => {
+        const headers = Array.from(cell.parentElement?.children ?? []).slice(0, 7);
+        return headers
+          .filter((header) => {
+            const range = document.createRange();
+            range.selectNodeContents(header);
+            const text = range.getBoundingClientRect();
+            const column = header.getBoundingClientRect();
+            return text.left < column.left - 0.5 || text.right > column.right + 0.5;
+          })
+          .map((header) => header.textContent);
+      });
+      expect.soft(overflowing, `Weekday labels outside their columns at ${width}px`).toEqual([]);
+    }
+    expect(hydrationErrors).toEqual([]);
+  });
+
   for (const width of [1440, 390]) {
     test(`salary and tax deductions use verified 1405 rules at width ${width}`, async ({
       page,

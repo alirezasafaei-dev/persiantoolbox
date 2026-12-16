@@ -1,40 +1,13 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useSyncExternalStore } from 'react';
 import { Card } from '@/components/ui';
-import { gregorianToJalali, isLeapJalali } from '@/features/date-tools/date-tools.logic';
-
-function gregorianToJd(year: number, month: number, day: number): number {
-  const a = Math.floor((14 - month) / 12);
-  const y = year + 4800 - a;
-  const m = month + 12 * a - 3;
-  return (
-    day +
-    Math.floor((153 * m + 2) / 5) +
-    365 * y +
-    Math.floor(y / 4) -
-    Math.floor(y / 100) +
-    Math.floor(y / 400) -
-    32045
-  );
-}
-
-function persianToJd(year: number, month: number, day: number): number {
-  const epbase = year - 474;
-  const epyear = 474 + (epbase % 2820);
-  let jd = day;
-  if (month < 7) {
-    jd += (month - 1) * 31;
-  } else {
-    jd += (month - 7) * 30 + 6;
-  }
-  jd +=
-    Math.floor((epyear * 682 - 110) / 2816) +
-    (epyear - 1) * 365 +
-    Math.floor(epbase / 2820) * 1029983 +
-    (1948439 - 10925);
-  return jd;
-}
+import {
+  createUtcDate,
+  gregorianToJalali,
+  isLeapJalali,
+  jalaliToGregorian,
+} from '@/features/date-tools/date-tools.logic';
 
 const PERSIAN_MONTHS = [
   'فروردین',
@@ -50,7 +23,16 @@ const PERSIAN_MONTHS = [
   'بهمن',
   'اسفند',
 ];
-const PERSIAN_WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+// Allow a line break before شنبه only when the full name won't fit its column.
+const PERSIAN_WEEKDAYS = [
+  ['شنبه'],
+  ['یک', 'شنبه'],
+  ['دو', 'شنبه'],
+  ['سه‌', 'شنبه'],
+  ['چهار', 'شنبه'],
+  ['پنج', 'شنبه'],
+  ['جمعه'],
+] as const;
 const DAYS_IN_MONTH = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29]; // 29 for Esfand in non-leap
 
 function getDaysInPersianMonth(year: number, month: number): number {
@@ -61,21 +43,44 @@ function getDaysInPersianMonth(year: number, month: number): number {
 }
 
 function getFirstDayOfWeek(year: number, month: number): number {
-  const jd = gregorianToJd(2000, 3, 20);
-  const pjd = persianToJd(year, month, 1);
-  const diff = pjd - jd;
-  return ((diff % 7) + 7) % 7;
+  const weekday = createUtcDate(jalaliToGregorian(year, month, 1)).getUTCDay();
+  // JavaScript starts the week on Sunday. The calendar starts on Saturday.
+  return (weekday + 1) % 7;
 }
 
-function getTodayPersian(): { year: number; month: number; day: number } {
+function subscribeToLocalDate(onChange: () => void) {
+  let timer: number;
+  function scheduleMidnight() {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    timer = window.setTimeout(refresh, midnight.getTime() - now.getTime());
+  }
+  function refresh() {
+    window.clearTimeout(timer);
+    scheduleMidnight();
+    onChange();
+  }
+  scheduleMidnight();
+  document.addEventListener('visibilitychange', refresh);
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener('visibilitychange', refresh);
+  };
+}
+
+function getLocalDate(): string {
   const now = new Date();
-  return gregorianToJalali(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
 }
 
-export default function PersianCalendarPage() {
-  const today = useMemo(() => getTodayPersian(), []);
-  const [selectedYear, setSelectedYear] = useState(today.year);
-  const [selectedMonth, setSelectedMonth] = useState(today.month);
+export default function PersianCalendarPage({ initialDate }: { initialDate: string }) {
+  const date = useSyncExternalStore(subscribeToLocalDate, getLocalDate, () => initialDate);
+  const today = useMemo(() => {
+    const [year = 0, month = 0, day = 0] = date.split('-').map(Number);
+    return gregorianToJalali(year, month, day);
+  }, [date]);
+  const [selected, setSelected] = useState<{ year: number; month: number } | null>(null);
+  const { year: selectedYear, month: selectedMonth } = selected ?? today;
 
   const calendar = useMemo(() => {
     const daysInMonth = getDaysInPersianMonth(selectedYear, selectedMonth);
@@ -113,10 +118,9 @@ export default function PersianCalendarPage() {
           type="button"
           onClick={() => {
             if (selectedMonth === 1) {
-              setSelectedMonth(12);
-              setSelectedYear(selectedYear - 1);
+              setSelected({ year: selectedYear - 1, month: 12 });
             } else {
-              setSelectedMonth(selectedMonth - 1);
+              setSelected({ year: selectedYear, month: selectedMonth - 1 });
             }
           }}
           className="px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle)"
@@ -131,10 +135,9 @@ export default function PersianCalendarPage() {
           type="button"
           onClick={() => {
             if (selectedMonth === 12) {
-              setSelectedMonth(1);
-              setSelectedYear(selectedYear + 1);
+              setSelected({ year: selectedYear + 1, month: 1 });
             } else {
-              setSelectedMonth(selectedMonth + 1);
+              setSelected({ year: selectedYear, month: selectedMonth + 1 });
             }
           }}
           className="px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle)"
@@ -144,10 +147,7 @@ export default function PersianCalendarPage() {
         </button>
         <button
           type="button"
-          onClick={() => {
-            setSelectedYear(today.year);
-            setSelectedMonth(today.month);
-          }}
+          onClick={() => setSelected(null)}
           className="px-3 py-1 rounded-full bg-primary text-(--text-inverted) text-sm font-semibold"
         >
           امروز
@@ -156,9 +156,14 @@ export default function PersianCalendarPage() {
 
       <Card className="p-4">
         <div className="grid grid-cols-7 gap-1">
-          {PERSIAN_WEEKDAYS.map((day) => (
-            <div key={day} className="text-center text-xs font-bold text-(--text-muted) py-2">
-              {day}
+          {PERSIAN_WEEKDAYS.map(([start, end]) => (
+            <div
+              key={start}
+              className="content-center py-2 text-center text-xs font-bold text-(--text-muted)"
+            >
+              {start}
+              {end ? <wbr /> : null}
+              {end}
             </div>
           ))}
           {calendar.map((cell, i) => (
