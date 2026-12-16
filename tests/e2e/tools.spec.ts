@@ -57,6 +57,24 @@ test.describe('Tool flows', () => {
     await expect.poll(firstDayWeekday).toBe('جمعه');
     await page.getByRole('button', { name: 'امروز', exact: true }).click();
     await expect.poll(firstDayWeekday).toBe('یکشنبه');
+
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 360, 390, 412]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflowing = await firstDay.evaluate((cell) => {
+        const headers = Array.from(cell.parentElement?.children ?? []).slice(0, 7);
+        return headers
+          .filter((header) => {
+            const range = document.createRange();
+            range.selectNodeContents(header);
+            const text = range.getBoundingClientRect();
+            const column = header.getBoundingClientRect();
+            return text.left < column.left - 0.5 || text.right > column.right + 0.5;
+          })
+          .map((header) => header.textContent);
+      });
+      expect.soft(overflowing, `Weekday labels outside their columns at ${width}px`).toEqual([]);
+    }
     expect(hydrationErrors).toEqual([]);
   });
 

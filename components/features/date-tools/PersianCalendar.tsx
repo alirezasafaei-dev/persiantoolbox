@@ -23,7 +23,16 @@ const PERSIAN_MONTHS = [
   'بهمن',
   'اسفند',
 ];
-const PERSIAN_WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+// Allow a line break before شنبه only when the full name won't fit its column.
+const PERSIAN_WEEKDAYS = [
+  ['شنبه'],
+  ['یک', 'شنبه'],
+  ['دو', 'شنبه'],
+  ['سه‌', 'شنبه'],
+  ['چهار', 'شنبه'],
+  ['پنج', 'شنبه'],
+  ['جمعه'],
+] as const;
 const DAYS_IN_MONTH = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29]; // 29 for Esfand in non-leap
 
 function getDaysInPersianMonth(year: number, month: number): number {
@@ -147,9 +156,14 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
 
       <Card className="p-4">
         <div className="grid grid-cols-7 gap-1">
-          {PERSIAN_WEEKDAYS.map((day) => (
-            <div key={day} className="text-center text-xs font-bold text-(--text-muted) py-2">
-              {day}
+          {PERSIAN_WEEKDAYS.map(([start, end]) => (
+            <div
+              key={start}
+              className="content-center py-2 text-center text-xs font-bold text-(--text-muted)"
+            >
+              {start}
+              {end ? <wbr /> : null}
+              {end}
             </div>
           ))}
           {calendar.map((cell, i) => (
