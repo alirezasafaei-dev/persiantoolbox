@@ -1,7 +1,6 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function ExtractInfoRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای متنی', url: `${siteUrl}/text-tools` },
-          { name: 'استخراج اطلاعات' },
-        ]}
-      />
       <Script
         id="extract-info-howto"
         type="application/ld+json"

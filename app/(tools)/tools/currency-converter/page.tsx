@@ -1,9 +1,8 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const CurrencyConverterPage = dynamic(
   () => import('@/components/features/finance/currency-converter').then((m) => m.default),
@@ -30,13 +29,6 @@ export default function CurrencyConverterRoute() {
   return (
     <ToolPageShell tool={tool}>
       <h1 className="text-3xl font-bold text-(--text-primary)">مبدل ارز</h1>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای مالی', url: `${siteUrl}/tools` },
-          { name: 'مبدل ارز' },
-        ]}
-      />
       <Script
         id="currency-converter-howto"
         type="application/ld+json"

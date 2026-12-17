@@ -1,8 +1,7 @@
 import MergePdfPage from '@/features/pdf-tools/merge/merge-pdf';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolWithMetadataOverride } from '@/lib/tool-metadata-overrides';
 
 const tool = getToolWithMetadataOverride('/pdf-tools/merge/merge-pdf');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function MergePdfRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'ادغام PDF' },
-        ]}
-      />
       <Script
         id="merge-pdf-howto"
         type="application/ld+json"

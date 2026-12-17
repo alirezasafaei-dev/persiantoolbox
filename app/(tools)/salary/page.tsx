@@ -1,8 +1,7 @@
 import dynamic from 'next/dynamic';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const SalaryHub = dynamic(() => import('@/components/features/salary/SalaryHub'));
@@ -20,13 +19,6 @@ export const metadata = buildMetadata({
 export default function SalaryRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای مالی', url: `${siteUrl}/tools` },
-          { name: 'محاسبه حقوق' },
-        ]}
-      />
       <Script
         id="salary-calc-howto"
         type="application/ld+json"

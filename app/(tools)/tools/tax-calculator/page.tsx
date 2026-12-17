@@ -20,7 +20,7 @@ export const metadata = buildMetadata({
 
 export default function TaxCalculatorRoute() {
   return (
-    <ToolPageShell tool={tool} showBreadcrumbs={false}>
+    <ToolPageShell tool={tool}>
       <Script
         id="tax-calculator-howto"
         type="application/ld+json"

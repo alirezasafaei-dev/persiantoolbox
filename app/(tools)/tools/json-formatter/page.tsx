@@ -1,9 +1,8 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const JsonFormatter = dynamic(() =>
   import('@/components/features/text-tools/JsonFormatter').then((m) => m.default),
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function JsonFormatterRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای متنی', url: `${siteUrl}/text-tools` },
-          { name: 'فرمت‌بندی JSON' },
-        ]}
-      />
       <Script
         id="json-formatter-howto"
         type="application/ld+json"

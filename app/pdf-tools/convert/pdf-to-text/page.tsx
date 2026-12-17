@@ -1,8 +1,7 @@
 import PdfToTextPage from '@/features/pdf-tools/convert/pdf-to-text';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/convert/pdf-to-text');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function PdfToTextRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'تبدیل PDF به متن', url: `${siteUrl}/pdf-tools/convert/pdf-to-text` },
-        ]}
-      />
       <Script
         id="howto-pdf-to-text"
         type="application/ld+json"

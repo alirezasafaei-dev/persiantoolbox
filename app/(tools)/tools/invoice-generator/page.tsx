@@ -25,7 +25,7 @@ export default async function InvoiceGeneratorPage() {
   const howTo = Array.isArray(graph) ? graph.find((node) => node['@type'] === 'HowTo') : undefined;
 
   return (
-    <ToolPageShell tool={tool} showBreadcrumbs={false}>
+    <ToolPageShell tool={tool}>
       {howTo ? (
         <script
           id="invoice-generator-howto"

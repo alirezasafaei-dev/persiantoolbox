@@ -1,9 +1,8 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const PostalCodeValidator = dynamic(() =>
   import('@/components/features/validation-tools/PostalCodeValidator').then((m) => m.default),
@@ -22,13 +21,6 @@ export const metadata = buildMetadata({
 export default function PostalCodeValidatorRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای اعتبارسنجی', url: `${siteUrl}/validation-tools` },
-          { name: 'اعتبارسنجی کد پستی' },
-        ]}
-      />
       <Script
         id="postal-code-howto"
         type="application/ld+json"
