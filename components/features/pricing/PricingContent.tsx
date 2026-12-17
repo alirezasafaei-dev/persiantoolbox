@@ -100,9 +100,22 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
     setError(null);
     setLoading(planId);
     try {
-      const meRes = await fetch('/api/auth/me');
+      const meRes = await fetch('/api/auth/me?include=subscription', { cache: 'no-store' });
+      if (meRes.status === 401) {
+        window.location.href = '/account?from=pricing';
+        return;
+      }
+
       if (!meRes.ok) {
-        window.location.href = '/account';
+        setError('بررسی نشست حساب ناموفق بود. لطفاً دوباره تلاش کنید.');
+        setLoading(null);
+        return;
+      }
+
+      const account = await meRes.json();
+      if (account.subscriptionState !== 'verified' || account.awaitingFulfillment !== false) {
+        setError('وضعیت خرید قبلی روشن نیست. دوباره پرداخت نکنید و وضعیت را در حساب بررسی کنید.');
+        setLoading(null);
         return;
       }
 

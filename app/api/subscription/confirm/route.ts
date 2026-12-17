@@ -7,10 +7,12 @@ import { logger } from '@/lib/server/logger';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 import { getPaymentByAuthority, getPaymentById } from '@/lib/payments/payment-integration';
 import { verifyPaymentCallback } from '@/lib/payments/payment-verification';
+import { refreshSubscriptionPayment } from '@/lib/payments/subscription-payment-session';
 import { resolveSiteUrl } from '@/lib/payments/payment-urls';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+const pendingMessage = 'پرداخت هنوز در انتظار تأیید است.';
 
 function validReference(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 8 && value.length <= 128;
@@ -20,7 +22,7 @@ function confirmationStatus(error: string | undefined): number {
   if (error === 'Payment not found') {
     return 404;
   }
-  if (error?.startsWith('Payment is')) {
+  if (error === 'Payment pending' || error?.startsWith('Payment is')) {
     return 409;
   }
   return 402;
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, errors: ['بدنه درخواست نامعتبر است.'] }, { status: 400 });
   }
 
-  const values = body as Record<string, unknown>;
+  const values = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const paymentId = values['paymentId'];
   const authority = values['authority'];
   if (!validReference(paymentId) && !validReference(authority)) {
@@ -74,6 +76,13 @@ export async function POST(request: Request) {
     );
   }
 
+  if (
+    values['refresh'] === true &&
+    (typeof paymentId !== 'string' ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(paymentId))
+  ) {
+    return NextResponse.json({ ok: false, errors: ['شناسهٔ پرداخت الزامی است.'] }, { status: 400 });
+  }
   const payment = validReference(authority)
     ? await getPaymentByAuthority(authority)
     : await getPaymentById(paymentId as string);
@@ -88,6 +97,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, errors: ['دسترسی غیرمجاز.'] }, { status: 403 });
   }
 
+  if (validReference(paymentId) && paymentId !== payment.id) {
+    return NextResponse.json(
+      { ok: false, errors: ['شناسه‌های پرداخت مطابقت ندارند.'] },
+      { status: 400 },
+    );
+  }
+
+  if (values['refresh'] === true) {
+    const outcome = await refreshSubscriptionPayment(payment).catch(() => 'pending');
+    return NextResponse.json(
+      { ok: true, outcome },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  }
+
   const gatewayAuthority = validReference(authority) ? authority : payment.gatewayAuthority;
   if (!validReference(gatewayAuthority)) {
     return NextResponse.json(
@@ -96,10 +120,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await verifyPaymentCallback(gatewayAuthority, {
-    Authority: gatewayAuthority,
-    Status: 'OK',
-  });
+  const result = await verifyPaymentCallback(
+    gatewayAuthority,
+    {
+      Authority: gatewayAuthority,
+      Status: 'OK',
+    },
+    undefined,
+    payment,
+  );
 
   if (!result.success) {
     logger.warn('Subscription confirmation failed', {
@@ -109,7 +138,10 @@ export async function POST(request: Request) {
       error: result.error,
     });
     return NextResponse.json(
-      { ok: false, errors: ['تأیید پرداخت ناموفق بود.'] },
+      {
+        ok: false,
+        errors: [result.error === 'Payment pending' ? pendingMessage : 'تأیید پرداخت ناموفق بود.'],
+      },
       { status: confirmationStatus(result.error) },
     );
   }
@@ -132,7 +164,7 @@ export async function GET(request: Request) {
 
   if (status && status !== 'OK') {
     return NextResponse.redirect(
-      new URL('/payments/failure?error=پرداخت لغو شد', resolveSiteUrl()),
+      new URL(`/payments/failure?error=${encodeURIComponent(pendingMessage)}`, resolveSiteUrl()),
     );
   }
 
@@ -158,10 +190,15 @@ export async function GET(request: Request) {
     );
   }
 
-  const result = await verifyPaymentCallback(authority, {
-    Authority: authority,
-    Status: status ?? 'OK',
-  });
+  const result = await verifyPaymentCallback(
+    authority,
+    {
+      Authority: authority,
+      Status: status ?? 'OK',
+    },
+    undefined,
+    payment,
+  );
 
   if (!result.success) {
     logger.warn('GET subscription confirm failed', {
@@ -169,8 +206,9 @@ export async function GET(request: Request) {
       authority,
       error: result.error,
     });
+    const message = result.error === 'Payment pending' ? pendingMessage : 'تأیید پرداخت ناموفق';
     return NextResponse.redirect(
-      new URL('/payments/failure?error=تأیید پرداخت ناموفق', resolveSiteUrl()),
+      new URL(`/payments/failure?error=${encodeURIComponent(message)}`, resolveSiteUrl()),
     );
   }
 

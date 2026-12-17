@@ -40,13 +40,15 @@ export default function TermsPage() {
         <h2 className="text-xl font-black text-(--text-primary)">۲. حریم خصوصی</h2>
         <ul className="space-y-3 text-sm leading-7 text-(--text-secondary)">
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
-            تمام پردازش‌ها در مرورگر کاربر انجام می‌شود و فایل‌ها به سرور ارسال نمی‌شوند.
+            در ابزارهای محلی مانند تقسیم PDF، فایل در مرورگر پردازش می‌شود. در چت هوش مصنوعی، پیام
+            شما برای دریافت پاسخ به سرویس ابری ارسال می‌شود.
           </li>
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
-            در صورت ثبت‌نام اختیاری، فقط ایمیل و رمز عبور هش‌شده ذخیره می‌شود.
+            در صورت ثبت‌نام اختیاری، ایمیل و رمز عبور هش‌شده ذخیره می‌شود.
           </li>
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
-            اطلاعات شخصی کاربران به اشخاص ثالث فروخته یا واگذار نمی‌شود.
+            اطلاعات شخصی کاربران به اشخاص ثالث فروخته یا واگذار نمی‌شود. در تصویرساز آنلاین، توضیح
+            تصویر با رضایت شما برای پردازش به ارائه‌دهنده ارسال می‌شود.
           </li>
         </ul>
       </section>

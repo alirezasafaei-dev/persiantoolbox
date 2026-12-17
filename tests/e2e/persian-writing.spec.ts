@@ -162,7 +162,11 @@ test.describe('Persian Writing Studio - Full User Flow', () => {
     await page.goto('/writing-tools/persian-writing-studio');
     await page.locator('#persian-input').fill(SAMPLE_TEXT);
     await page.getByRole('button', { name: /تحلیل و پاک‌سازی/ }).click();
-    await expect(page.getByText('آمار متن')).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByRole('heading', { name: 'آمار متن', exact: true, level: 3 }),
+    ).toBeVisible({
+      timeout: 10000,
+    });
     await expect(page.getByText('کاراکتر:').first()).toBeVisible();
     await expect(page.getByText('کلمه:').first()).toBeVisible();
     await expect(page.getByText('جمله:').first()).toBeVisible();

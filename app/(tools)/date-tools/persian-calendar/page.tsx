@@ -4,9 +4,14 @@ import ToolPageShell from '@/components/ui/ToolPageShell';
 import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
-const PersianCalendarPage = dynamic(() =>
+const InteractiveCalendar = dynamic(() =>
   import('@/components/features/date-tools/PersianCalendar').then((m) => m.default),
 );
+
+function PersianCalendarPage() {
+  const initialDate = new Date().toISOString().slice(0, 10);
+  return <InteractiveCalendar initialDate={initialDate} />;
+}
 
 const tool = getToolByPathOrThrow('/date-tools/persian-calendar');
 

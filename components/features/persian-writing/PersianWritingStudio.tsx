@@ -142,7 +142,7 @@ export default function PersianWritingStudio() {
           </h1>
         </div>
         <p className="text-sm text-(--text-muted)">
-          پاک‌سازی، استانداردسازی و بهبود نگارش متن فارسی — بدون نیاز به سرور
+          پاک‌سازی، استانداردسازی و بهبود نگارش متن فارسی — ویرایش متن در مرورگر
         </p>
       </div>
 

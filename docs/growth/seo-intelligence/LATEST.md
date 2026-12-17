@@ -1,5 +1,9 @@
 # PersianToolbox SEO intelligence checkpoint
 
+Use the [current execution queue](CURRENT_STATUS.md), [December evidence](2026-12-13.md) and [measurement windows](RELEASE_MEASUREMENT.md). The November snapshot below and its JSON files are historical.
+
+## November checkpoint
+
 - Report timestamp `2026-11-27T23:11:52.635Z`.
 - Final Search Console cutoff `2026-11-25` (Pacific time), Domain property and Web search.
 - Comparison `2026-10-01 to 2026-10-28` versus `2026-10-29 to 2026-11-25`.

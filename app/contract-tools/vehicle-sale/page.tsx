@@ -1,5 +1,5 @@
 import dynamic from 'next/dynamic';
-import Script from 'next/script';
+import PageFaq from '@/components/seo/PageFaq';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -37,29 +37,22 @@ export default async function VehicleSalePage() {
     ' و نیازی به اشتراک ماهانه ندارد. قراردادهای حقوقی با ۲ اعتبار خروجی تمیز صادر می‌شوند.',
   );
 
+  const faq = [
+    {
+      question: 'آیا این مبایعه‌نامه رسمی است؟',
+      answer:
+        'خروجی این ابزار پیش‌نویس توافق خریدار و فروشنده است. این ابزار انتقال مالکیت خودرو را ثبت نمی‌کند.',
+    },
+    {
+      question: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
+      answer:
+        'محتوای قرارداد در مرورگر شما پردازش می‌شود. ورود به حساب یا بررسی اعتبار خروجی به ارتباط با سرور نیاز دارد.',
+    },
+    { question: 'هزینه خروجی حرفه‌ای چقدر است؟', answer: pack3PricingFaq },
+  ];
+
   return (
     <SiteShell containerClassName="py-10">
-      <Script
-        id="vehicle-sale-breadcrumb"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
-              {
-                '@type': 'ListItem',
-                position: 2,
-                name: 'ابزارهای قرارداد',
-                item: `${siteUrl}/contract-tools`,
-              },
-              { '@type': 'ListItem', position: 3, name: 'مبایعه‌نامه خودرو' },
-            ],
-          }),
-        }}
-      />
       <BreadcrumbSchema
         items={[
           { name: 'خانه', url: siteUrl },
@@ -67,45 +60,9 @@ export default async function VehicleSalePage() {
           { name: 'مبایعه‌نامه خودرو', url: `${siteUrl}/contract-tools/vehicle-sale` },
         ]}
       />
-      <Script
-        id="vehicle-sale-faq"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'آیا این مبایعه‌نامه رسمی است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'این مبایعه‌نامه یک پیش‌نویس حرفه‌ای است. برای انتقال سند باید به دفترخانه مراجعه کنید.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'آیا اطلاعات من به سرور ارسال می‌شود؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'خیر، تمام پردازش‌ها در مرورگر شما انجام می‌شود.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'هزینه خروجی حرفه‌ای چقدر است؟',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: pack3PricingFaq,
-                },
-              },
-            ],
-          }),
-        }}
-      />
       <div className="max-w-3xl mx-auto">
         <VehicleSaleForm />
+        <PageFaq id="vehicle-sale-faq" items={faq} />
       </div>
     </SiteShell>
   );

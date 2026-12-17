@@ -433,7 +433,7 @@ export default function CareerWizard({ initialDocumentType, isPremium = false }:
           </h1>
         </div>
         <p className="text-sm text-(--text-muted)">
-          ساخت رزومه فارسی، رزومه انگلیسی و کاورلتر — بدون نیاز به سرور
+          ساخت رزومه فارسی، رزومه انگلیسی و کاورلتر — پردازش متن در مرورگر
         </p>
       </div>
 

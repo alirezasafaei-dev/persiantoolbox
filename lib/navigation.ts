@@ -95,7 +95,10 @@ export const utilityGroups: NavDropdownGroup[] = [
     label: 'رشد و سئو',
     items: [{ label: 'ابزارهای سئو', href: '/seo-tools', role: 'category' }],
   },
-  { label: 'بخش‌های تخصصی', items: specialistNavItems },
+  {
+    label: 'بخش‌های تخصصی',
+    items: [...specialistNavItems, { label: 'ابزارهای هوش مصنوعی', href: '/ai', role: 'discover' }],
+  },
 ];
 
 export const utilityDropdown: NavDropdown = {
@@ -121,6 +124,7 @@ export const primaryNavLinks: NavItem[] = [
 ];
 
 export const footerPageLinks = [
+  { label: 'ابزارهای هوش مصنوعی', href: '/ai' },
   { label: 'داشبورد بازار', href: '/market' },
   { label: 'همه ابزارها', href: '/topics' },
   { label: 'جستجوی ابزارها', href: '/search' },

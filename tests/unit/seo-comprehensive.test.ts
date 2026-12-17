@@ -4,14 +4,14 @@ import robots from '@/app/robots';
 
 describe('SEO comprehensive checks', () => {
   describe('sitemap', () => {
-    it('excludes /search from sitemap', () => {
-      const map = sitemap();
+    it('excludes /search from sitemap', async () => {
+      const map = await sitemap();
       const urls = map.map((entry) => entry.url);
       expect(urls.some((url) => url.endsWith('/search'))).toBe(false);
     });
 
-    it('includes homepage with highest priority', () => {
-      const map = sitemap();
+    it('includes homepage with highest priority', async () => {
+      const map = await sitemap();
       const home = map.find(
         (entry) => entry.url.replace(/\/$/, '') === '' || entry.url.endsWith('/'),
       );
@@ -19,8 +19,8 @@ describe('SEO comprehensive checks', () => {
       expect(home?.priority).toBe(1.0);
     });
 
-    it('all routes have valid priority and changeFrequency', () => {
-      const map = sitemap();
+    it('all routes have valid priority and changeFrequency', async () => {
+      const map = await sitemap();
       for (const entry of map) {
         expect(typeof entry.priority).toBe('number');
         expect(entry.priority).toBeGreaterThanOrEqual(0);
@@ -29,15 +29,15 @@ describe('SEO comprehensive checks', () => {
       }
     });
 
-    it('does not include duplicate URLs', () => {
-      const map = sitemap();
+    it('does not include duplicate URLs', async () => {
+      const map = await sitemap();
       const urls = map.map((entry) => entry.url);
       const unique = new Set(urls);
       expect(urls.length).toBe(unique.size);
     });
 
-    it('excludes redirect and private routes from sitemap', () => {
-      const urls = sitemap().map((entry) => new URL(entry.url).pathname);
+    it('excludes redirect and private routes from sitemap', async () => {
+      const urls = (await sitemap()).map((entry) => new URL(entry.url).pathname);
       expect(urls).not.toContain('/plans');
       expect(urls).not.toContain('/premium');
       expect(urls).not.toContain('/pro');

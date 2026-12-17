@@ -39,6 +39,7 @@ function paymentRow(overrides: Record<string, unknown> = {}) {
     user_id: userId,
     amount: 49_000,
     currency: 'TOMAN',
+    method: 'zarinpal',
     status: 'pending',
     metadata: { planId: 'pack-3', periodDays: 30 },
     completed_at: null,

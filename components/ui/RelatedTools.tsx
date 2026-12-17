@@ -38,7 +38,7 @@ export default function RelatedTools({ currentPath, category, limit = 6 }: Props
         href={category.path}
         className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-(--color-primary-hover) transition-colors"
       >
-        مشاهده همه ابزارهای {category.name}
+        مشاهده همهٔ {category.name}
         <span aria-hidden="true">←</span>
       </Link>
     </section>

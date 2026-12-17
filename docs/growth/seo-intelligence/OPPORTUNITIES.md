@@ -1,5 +1,9 @@
 # Opportunities
 
+Use the [current execution queue](CURRENT_STATUS.md), [December evidence](2026-12-13.md) and [measurement windows](RELEASE_MEASUREMENT.md). The November snapshot below and its JSON files are historical.
+
+## November checkpoint
+
 - **SEO-001 P1** GA4 funnel coverage absent. Consent-aware tool lifecycle with no user content and verified events.
 - **SEO-002 P1** Increased exposure with low CTR. Establish a verified intent mismatch before a product or title change.
 - **SEO-003 P1** PDF product and search improvements await hosted acceptance. Exact-head hosted and device acceptance under the existing hold.

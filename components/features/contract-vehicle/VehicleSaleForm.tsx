@@ -254,7 +254,7 @@ export default function VehicleSaleForm({ isPremium = false }: Props) {
       <div className="space-y-3">
         <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">مبایعه‌نامه خودرو</h1>
         <p className="text-sm text-(--text-muted)">
-          ساخت مبایعه‌نامه خرید و فروش خودرو حرفه‌ای — بدون نیاز به سرور
+          ساخت مبایعه‌نامه خرید و فروش خودرو حرفه‌ای — پردازش متن مبایعه‌نامه در مرورگر
         </p>
       </div>
 

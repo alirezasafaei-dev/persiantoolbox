@@ -23,7 +23,6 @@ export default function AboutRoute() {
     { number: FREE_TOOLS_DISPLAY_COUNT_LABEL, label: 'ابزار رایگان' },
     { number: toPersianNumbers(categoriesCount), label: 'دسته‌بندی' },
     { number: toPersianNumbers(postsCount), label: 'مقاله آموزشی' },
-    { number: '۱۰۰٪', label: 'پردازش محلی' },
   ];
 
   return (
@@ -51,8 +50,8 @@ export default function AboutRoute() {
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 text-sm text-(--text-secondary) leading-7">
             <span className="font-semibold text-(--text-primary)">🔒 اولویت حریم خصوصی</span>
             <p className="mt-2">
-              محاسبات و پردازش‌ها تا حد امکان در مرورگر کاربر انجام می‌شود. فایل‌ها و داده‌های شما
-              هرگز به سرور ارسال نمی‌شوند.
+              در ابزارهایی مثل تقسیم PDF، فایل در مرورگر شما پردازش می‌شود و برای تقسیم به سرور
+              فرستاده نمی‌شود.
             </p>
           </li>
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 text-sm text-(--text-secondary) leading-7">
@@ -167,7 +166,7 @@ export default function AboutRoute() {
 
       <section className="section-surface p-6 md:p-8 space-y-4">
         <h2 className="text-xl font-bold text-(--text-primary)">آمار عملکرد</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-3">
           {performanceStats.map((item) => (
             <div
               key={item.label}
@@ -209,8 +208,9 @@ export default function AboutRoute() {
       <section className="section-surface p-6 md:p-8 space-y-4">
         <h2 className="text-xl font-bold text-(--text-primary)">شفافیت</h2>
         <p className="text-sm text-(--text-secondary) leading-7">
-          ما متعهد به شفافیت کامل هستیم. تمام پردازش‌ها در مرورگر شما انجام می‌شود و فایل‌های شما
-          هرگز به سرور ارسال نمی‌شوند. حتی تیم فنی ما هم به داده‌های شما دسترسی ندارد.
+          چت هوش مصنوعی پیام شما را برای پاسخ‌گویی به سرویس ابری می‌فرستد. تصویرساز آنلاین هم با
+          رضایت شما توضیح تصویر را به ارائه‌دهنده می‌فرستد. اطلاعات محرمانه را در این دو ابزار وارد
+          نکنید.
         </p>
         <div className="flex flex-wrap gap-3">
           <ButtonLink href="/trust" variant="secondary" size="sm">

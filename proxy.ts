@@ -38,6 +38,7 @@ const PRIVATE_PATHS = [
   '/account',
   '/dashboard',
   '/checkout',
+  '/payments/',
   '/subscription',
   '/auth',
   '/favorites',

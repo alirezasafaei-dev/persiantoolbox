@@ -139,7 +139,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
       </div>
 
       <nav aria-label="مراحل قرارداد" className="space-y-2">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           {STEP_ORDER.map((s, i) => (
             <div key={s} className="flex items-center gap-2">
               <span
