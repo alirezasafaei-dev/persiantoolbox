@@ -30,7 +30,7 @@ export default function PersianCalendarRoute() {
         برای پیدا کردن معادل یک تاریخ، از ابزار{' '}
         <Link
           href="/date-tools/shamsi-gregorian"
-          className="font-semibold text-primary underline underline-offset-4"
+          className="font-semibold text-(--color-info) underline underline-offset-4"
         >
           تبدیل تاریخ شمسی و میلادی
         </Link>{' '}

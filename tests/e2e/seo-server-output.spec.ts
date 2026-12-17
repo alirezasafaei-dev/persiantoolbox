@@ -144,6 +144,7 @@ test.describe('Persian calendar navigation without JavaScript', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const link = page.getByRole('link', { name: 'تبدیل تاریخ شمسی و میلادی', exact: true });
     await expect(link).toHaveAttribute('href', '/date-tools/shamsi-gregorian');
+    await expect(link).toHaveCSS('text-decoration-line', 'underline');
     await link.click();
     await expect(page).toHaveURL(new URL('/date-tools/shamsi-gregorian', origin).href);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
