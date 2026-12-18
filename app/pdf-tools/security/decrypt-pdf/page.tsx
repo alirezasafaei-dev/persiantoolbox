@@ -1,8 +1,7 @@
 import DecryptPdfPage from '@/features/pdf-tools/security/decrypt-pdf';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/security/decrypt-pdf');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function DecryptPdfRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'رمزگشایی PDF' },
-        ]}
-      />
       <Script
         id="decrypt-pdf-howto"
         type="application/ld+json"

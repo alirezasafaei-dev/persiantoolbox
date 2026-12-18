@@ -1,8 +1,7 @@
 import ImageToPdfPage from '@/features/pdf-tools/convert/image-to-pdf';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/convert/image-to-pdf');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function ImageToPdfRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'تبدیل تصویر به PDF', url: `${siteUrl}/pdf-tools/convert/image-to-pdf` },
-        ]}
-      />
       <Script
         id="howto-image-to-pdf"
         type="application/ld+json"

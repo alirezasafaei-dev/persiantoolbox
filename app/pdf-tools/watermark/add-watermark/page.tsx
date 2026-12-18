@@ -1,8 +1,7 @@
 import AddWatermarkPage from '@/features/pdf-tools/watermark/add-watermark';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/watermark/add-watermark');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function AddWatermarkRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'افزودن واترمارک' },
-        ]}
-      />
       <Script
         id="add-watermark-howto"
         type="application/ld+json"

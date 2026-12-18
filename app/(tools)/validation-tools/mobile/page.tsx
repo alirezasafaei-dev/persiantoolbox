@@ -1,9 +1,8 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const MobileValidator = dynamic(() =>
   import('@/components/features/validation-tools/MobileValidator').then((m) => m.default),
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function MobileValidatorRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای اعتبارسنجی', url: `${siteUrl}/validation-tools` },
-          { name: 'اعتبارسنجی موبایل' },
-        ]}
-      />
       <Script
         id="mobile-howto"
         type="application/ld+json"

@@ -3,7 +3,6 @@ import Script from 'next/script';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const ReportGenerator = dynamic(() =>
   import('@/components/features/finance/ReportGenerator').then((m) => m.default),
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function ReportGeneratorPage() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای مالی', url: `${siteUrl}/tools` },
-          { name: 'تولید گزارش' },
-        ]}
-      />
       <Script
         id="report-generator-howto"
         type="application/ld+json"

@@ -1,7 +1,6 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function TextOnImageRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای تصویر', url: `${siteUrl}/image-tools` },
-          { name: 'نوشتن متن روی تصویر' },
-        ]}
-      />
       <Script
         id="text-on-image-howto"
         type="application/ld+json"
