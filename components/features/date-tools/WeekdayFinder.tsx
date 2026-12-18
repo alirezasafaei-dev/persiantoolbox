@@ -5,10 +5,10 @@ import { Card } from '@/components/ui';
 import {
   jalaliToGregorian,
   gregorianToJalali,
-  daysInGregorianMonth,
   isValidJalaliDate,
   isValidGregorianDate,
 } from '@/features/date-tools/date-tools.logic';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 
 function gregorianToJd(year: number, month: number, day: number): number {
   const a = Math.floor((14 - month) / 12);
@@ -55,18 +55,18 @@ const gregorianMonths = [
   'دسامبر',
 ];
 
-function jalaliDaysInMonth(year: number, month: number): number {
-  if (month <= 6) {
-    return 31;
+function parseInteger(raw: string, allowSign = false): number | null {
+  const normalized = toEnglishDigits(raw).trim().replace(/^−/, '-');
+  const pattern = allowSign ? /^[+-]?\d+$/ : /^\d+$/;
+  if (!pattern.test(normalized)) {
+    return null;
   }
-  if (month <= 11) {
-    return 30;
-  }
-  const epbase = year - 474;
-  const epyear = 474 + (epbase % 2820);
-  const leap = (epyear * 682 - 110) % 2816 < 682;
-  return leap ? 30 : 29;
+  const value = Number(normalized);
+  return Number.isSafeInteger(value) ? value : null;
 }
+
+const firstGregorianDay = gregorianToJd(1, 1, 1);
+const lastGregorianDay = gregorianToJd(9999, 12, 31);
 
 export default function WeekdayFinderPage() {
   const [mode, setMode] = useState<'jalali' | 'gregorian'>('jalali');
@@ -76,10 +76,11 @@ export default function WeekdayFinderPage() {
   const [offset, setOffset] = useState('0');
 
   const result = useMemo(() => {
-    const y = parseInt(year);
-    const m = parseInt(month);
-    const d = parseInt(day);
-    if (isNaN(y) || isNaN(m) || isNaN(d)) {
+    const y = parseInteger(year);
+    const m = parseInteger(month);
+    const d = parseInteger(day);
+    const off = offset.trim() ? parseInteger(offset, true) : 0;
+    if (y === null || m === null || d === null || off === null) {
       return null;
     }
     if (mode === 'jalali' && !isValidJalaliDate({ year: y, month: m, day: d })) {
@@ -88,7 +89,6 @@ export default function WeekdayFinderPage() {
     if (mode === 'gregorian' && !isValidGregorianDate({ year: y, month: m, day: d })) {
       return null;
     }
-    const off = parseInt(offset) || 0;
     try {
       let g: { year: number; month: number; day: number };
       if (mode === 'jalali') {
@@ -97,6 +97,9 @@ export default function WeekdayFinderPage() {
         g = { year: y, month: m, day: d };
       }
       const jd = gregorianToJd(g.year, g.month, g.day) + off;
+      if (jd < firstGregorianDay || jd > lastGregorianDay) {
+        return null;
+      }
       const shifted = jdToGregorian(jd);
       const shiftedJd = gregorianToJd(shifted.year, shifted.month, shifted.day);
       const weekdayIndex = (shiftedJd + 1) % 7;
@@ -113,17 +116,7 @@ export default function WeekdayFinderPage() {
     }
   }, [mode, year, month, day, offset]);
 
-  const maxDay = useMemo(() => {
-    const y = parseInt(year);
-    const m = parseInt(month);
-    if (isNaN(y) || isNaN(m) || m < 1 || m > 12) {
-      return 31;
-    }
-    if (mode === 'jalali') {
-      return jalaliDaysInMonth(y, m);
-    }
-    return daysInGregorianMonth(y, m) || 30;
-  }, [mode, year, month]);
+  const showError = Boolean(year.trim() && month.trim() && day.trim()) && result === null;
 
   return (
     <div className="space-y-8">
@@ -169,7 +162,8 @@ export default function WeekdayFinderPage() {
             </label>
             <input
               id="wk-year"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={year}
               onChange={(e) => setYear(e.target.value)}
               placeholder={mode === 'jalali' ? '۱۴۰۵' : '2026'}
@@ -183,12 +177,11 @@ export default function WeekdayFinderPage() {
             </label>
             <input
               id="wk-month"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
               placeholder="۴"
-              min="1"
-              max="12"
               className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
               aria-label="ماه"
             />
@@ -199,12 +192,11 @@ export default function WeekdayFinderPage() {
             </label>
             <input
               id="wk-day"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={day}
               onChange={(e) => setDay(e.target.value)}
               placeholder="۱"
-              min="1"
-              max={maxDay}
               className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
               aria-label="روز"
             />
@@ -216,7 +208,7 @@ export default function WeekdayFinderPage() {
           </label>
           <input
             id="wk-offset"
-            type="number"
+            type="text"
             value={offset}
             onChange={(e) => setOffset(e.target.value)}
             placeholder="0"
@@ -224,6 +216,11 @@ export default function WeekdayFinderPage() {
             aria-label="جابجایی روز"
           />
         </div>
+        {showError ? (
+          <p role="alert" className="text-sm text-danger">
+            تاریخ و جابجایی را با عدد صحیح وارد کنید. تاریخ حاصل باید در بازهٔ معتبر باشد.
+          </p>
+        ) : null}
       </Card>
 
       {result ? (
