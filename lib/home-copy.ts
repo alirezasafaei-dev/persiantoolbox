@@ -284,7 +284,7 @@ export function getHomeSearchIntents() {
     {
       label: 'تبدیل تاریخ شمسی',
       href: '/date-tools/shamsi-gregorian',
-      intent: 'شمسی، میلادی و قمری',
+      intent: 'شمسی به میلادی و برعکس',
     },
     {
       label: 'فشرده‌سازی PDF آنلاین',

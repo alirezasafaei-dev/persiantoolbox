@@ -79,8 +79,8 @@ const categoryCatalog: Record<string, CategoryCatalogEntry> = {
   'date-tools': {
     id: 'date-tools',
     shortName: 'تاریخ',
-    tagline: 'تبدیل تاریخ شمسی، میلادی و قمری',
-    description: 'تبدیل تاریخ شمسی، میلادی و قمری و محاسبه سن',
+    tagline: 'تبدیل تاریخ شمسی و میلادی',
+    description: 'تبدیل تاریخ شمسی و میلادی، محاسبه سن و بررسی تعطیلات',
     icon: '📅',
     accent: 'from-purple-500/20 to-purple-500/5',
     groupId: 'compute',
