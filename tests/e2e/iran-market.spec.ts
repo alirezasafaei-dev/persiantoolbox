@@ -4,7 +4,8 @@ for (const width of [320, 360, 390, 412]) {
   test(`separates domestic quotes from gold estimates at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     for (const path of ['/market/gold-prices', '/market']) {
-      const response = await page.goto(path);
+      // The external Enamad image can hold load open without JavaScript. Check the DOM and fonts.
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(response?.status()).toBe(200);
       await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
         'href',
