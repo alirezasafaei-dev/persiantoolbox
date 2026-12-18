@@ -29,6 +29,19 @@ describe('production deployment safety contracts', () => {
     expect(() => execFileSync('bash', ['-n', path], { stdio: 'pipe' })).not.toThrow();
   });
 
+  it('gives the runner-side release checks the same heap as deploy-gate lint and build', () => {
+    const gate = source('.github/workflows/deploy-gate.yml');
+    const workflow = source('.github/workflows/deploy-production.yml');
+    const step = workflow.split('id: deploy_vps')[1]?.split('\n      - name:')[0];
+    const heap = 'NODE_OPTIONS: --max-old-space-size=4096';
+
+    for (const command of ['lint', 'build']) {
+      expect(gate).toContain(`run: pnpm ${command}\n        env:\n          ${heap}`);
+    }
+    expect(step).toContain(`\n          ${heap}\n`);
+    expect(step).toContain('bash deploy-blue-green.sh');
+  });
+
   it('routes every production deployment through the canonical blue-green engine', () => {
     const manual = source('deploy-blue-green.sh');
     const generic = source('ops/deploy/deploy.sh');
