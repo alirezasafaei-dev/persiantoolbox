@@ -177,6 +177,8 @@ jobs:
       - name: Atomic blue-green deploy on VPS
         id: deploy_vps
         env:
+          # The wrapper repeats lint and build on the runner before transferring the release.
+          NODE_OPTIONS: --max-old-space-size=4096
           IP: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
