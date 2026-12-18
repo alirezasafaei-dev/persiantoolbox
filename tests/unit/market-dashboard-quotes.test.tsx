@@ -134,7 +134,10 @@ it.each([
   try {
     render(<MarketDashboard />);
     expect(screen.getByText(label)).toBeVisible();
-    expect(screen.getByText('نرخ بازار آزاد ارز در ایران: در دسترس نیست')).toBeVisible();
+    const domestic = screen.getByRole('region', { name: 'قیمت‌های بازار ایران' });
+    expect(within(domestic).getByText('نرخ بازار فعلاً در دسترس نیست')).toBeVisible();
+    expect(domestic).not.toHaveTextContent(/۴٬۰۵۱٬۰۰۰|۰٫۹۲|Tether/);
+    expect(screen.getByRole('heading', { name: 'برآورد جهانی طلا' })).toBeVisible();
     expect(screen.getByText('۴٬۰۵۱٬۰۰۰ ریال')).toBeVisible();
     expect(screen.getByText(/زمان دریافت داده/)).toBeVisible();
   } finally {

@@ -441,7 +441,8 @@ const rawToolsRegistry: RawToolEntry[] = [
     id: 'market',
     path: '/market',
     title: 'داشبورد بازار',
-    description: 'داده‌های مرجع ارز، برآورد طلا و رمزارزها همراه با وضعیت تازگی داده.',
+    description:
+      'نرخ مرجع ارز، برآورد جهانی طلا به ریال و قیمت رمزارزها همراه با زمان دریافت داده.',
     keywords: ['بازار', 'ارز', 'طلا', 'رمزارز', 'market'],
     indexable: true,
     kind: 'hub',
