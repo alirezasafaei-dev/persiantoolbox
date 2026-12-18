@@ -78,6 +78,7 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
 
   for (const [path, category] of [
     ['/date-tools/date-difference', '/date-tools'],
+    ['/date-tools/persian-calendar', '/date-tools'],
     ['/date-tools/shamsi-gregorian', '/date-tools'],
     ['/pdf-tools/compress/compress-pdf', '/pdf-tools'],
     ['/tools/persian-ocr', '/image-tools'],
@@ -108,6 +109,46 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
       expect(nodes.some((node) => node['@type'] === 'SoftwareApplication')).toBe(true);
     });
   }
+});
+
+test('keeps Persian calendar schema accurate after hydration', async ({ page }) => {
+  await page.goto('/date-tools/persian-calendar', { waitUntil: 'load' });
+  const previous = page.getByRole('button', { name: 'ماه قبل' });
+  const month = previous.locator('xpath=following-sibling::span[1]');
+  const current = await month.innerText();
+  await previous.click();
+  await expect(month).not.toHaveText(current);
+
+  const types = await page.locator('script[type="application/ld+json"]').evaluateAll((scripts) =>
+    scripts.flatMap((script) => {
+      const schema = JSON.parse(script.textContent ?? '{}');
+      return (schema['@graph'] ?? [schema]).flatMap(
+        (node: { '@type': string | string[] }) => node['@type'],
+      );
+    }),
+  );
+  expect(types).not.toContain('HowTo');
+  expect(types.filter((type) => type === 'BreadcrumbList')).toHaveLength(1);
+});
+
+test.describe('Persian calendar navigation without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('links the calendar to the separate date converter', async ({ page, baseURL }) => {
+    const path = '/date-tools/persian-calendar';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    expect((await page.goto(path, { waitUntil: 'domcontentloaded' }))?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const link = page.getByRole('link', { name: 'تبدیل تاریخ شمسی و میلادی', exact: true });
+    await expect(link).toHaveAttribute('href', '/date-tools/shamsi-gregorian');
+    await expect(link).toHaveCSS('text-decoration-line', 'underline');
+    await link.click();
+    await expect(page).toHaveURL(new URL('/date-tools/shamsi-gregorian', origin).href);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
 });
 
 test('tax guidance has one breadcrumb and the three visible HowTo steps', async ({
