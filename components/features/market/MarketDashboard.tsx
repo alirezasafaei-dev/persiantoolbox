@@ -1,5 +1,6 @@
 'use client';
 
+import IranMarket from './IranMarket';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useMarketData } from '@/shared/hooks/useMarketData';
@@ -93,7 +94,7 @@ function MarketQuotes() {
           نرخ‌های مرجع ارز به‌ازای یک دلار آمریکا از ExchangeRate-API دریافت می‌شوند و برای مقایسهٔ
           مرجع‌اند؛ نرخ خرید و فروش بازار ایران جداست.
         </p>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           {Object.values(data.currencies).map((currency) => (
             <Card key={currency.code} className="p-4">
               <div className="text-center">
@@ -109,12 +110,12 @@ function MarketQuotes() {
 
       {/* Gold Price */}
       <section>
-        <h2 className="text-xl font-bold text-(--text-primary) mb-4">قیمت طلا</h2>
+        <h2 className="text-xl font-bold text-(--text-primary) mb-4">برآورد جهانی طلا</h2>
         <Card className="p-6">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-(--text-muted)">
-                برآورد هر گرم طلا بر اساس Tether Gold و نرخ مرجع ریال
+                ارزش برآوردی هر گرم طلا بر اساس Tether Gold از CoinGecko و نرخ مرجع دلار به ریال
               </div>
               <div className="text-2xl font-bold text-(--text-primary)">
                 {formatNumber(data.gold.pricePerGram)} ریال
@@ -150,8 +151,12 @@ function MarketQuotes() {
 
       {/* Data Sources */}
       <section className="text-sm text-(--text-muted)">
+        <p>وضعیت تازگی فقط به دریافت داده مربوط است. زمان ثبت خود مظنه در این پاسخ مشخص نیست.</p>
         <p>منابع داده: {data.sources.join(', ')}</p>
-        <p>زمان دریافت داده: {new Date(data.timestamp).toLocaleString('fa-IR')}</p>
+        <p>
+          زمان دریافت داده به وقت تهران:{' '}
+          {new Date(data.timestamp).toLocaleString('fa-IR', { timeZone: 'Asia/Tehran' })}
+        </p>
       </section>
     </>
   );
@@ -169,16 +174,16 @@ export default function MarketDashboard() {
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
       <h1 className="text-3xl font-bold text-(--text-primary)">داشبورد بازار</h1>
-      <section
-        aria-label="قیمت‌های بازار ایران"
-        className="space-y-1 text-sm text-(--text-secondary)"
-      >
-        <p>نرخ بازار آزاد ارز در ایران: در دسترس نیست</p>
-      </section>
+      <IranMarket />
+      <Link href="/market/gold-prices" className="block text-sm text-primary underline">
+        روش برآورد جهانی طلا
+      </Link>
       <Link href="/market/currency-rates" className="inline-block text-sm text-primary underline">
         راهنمای نرخ مرجع ارز
       </Link>
-      <MarketQuotes />
+      <div id="global-gold" className="scroll-mt-24 space-y-8">
+        <MarketQuotes />
+      </div>
       <DollarConversion />
 
       {/* Investment Simulator */}

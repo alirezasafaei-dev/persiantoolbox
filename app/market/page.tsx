@@ -6,9 +6,9 @@ import SiteShell from '@/components/ui/SiteShell';
 
 export const metadata = buildMetadata({
   title: 'داشبورد بازار - جعبه ابزار فارسی',
-  description: 'نرخ مرجع ارز و ابزارهای شبیه‌سازی و تبدیل ارز.',
+  description: 'نرخ مرجع ارز، برآورد جهانی طلا و ابزارهای شبیه‌سازی و تبدیل ارز.',
   path: '/market',
-  keywords: ['نرخ ارز', 'قیمت طلا', 'بازار مالی', 'ارز دیجیتال', 'نرخ دلار'],
+  keywords: ['نرخ ارز', 'برآورد جهانی طلا', 'بازار مالی', 'ارز دیجیتال', 'نرخ دلار'],
 });
 
 export default function MarketPage() {
@@ -28,13 +28,13 @@ export default function MarketPage() {
               {
                 '@type': 'ListItem',
                 position: 1,
-                name: 'نرخ ارز',
+                name: 'نرخ مرجع ارز',
                 url: `${siteUrl}/market/currency-rates`,
               },
               {
                 '@type': 'ListItem',
                 position: 2,
-                name: 'قیمت طلا و سکه',
+                name: 'برآورد جهانی طلا به ریال',
                 url: `${siteUrl}/market/gold-prices`,
               },
             ],

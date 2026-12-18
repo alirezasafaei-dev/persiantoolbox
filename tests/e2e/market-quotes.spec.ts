@@ -35,7 +35,7 @@ test('keeps reference exchange rates separate from unavailable Iranian market ra
   await expect(consent).toBeHidden();
   await expect(page.locator('#market-item-list')).toBeAttached({ timeout: 20_000 });
   const domestic = page.getByRole('region', { name: 'قیمت‌های بازار ایران' });
-  await expect(domestic).toContainText('نرخ بازار آزاد ارز در ایران: در دسترس نیست');
+  await expect(domestic).toContainText('نرخ بازار فعلاً در دسترس نیست');
   expect(calls).toBe(0);
 
   await page.getByRole('button', { name: 'دریافت نرخ‌های مرجع' }).click();
@@ -43,11 +43,15 @@ test('keeps reference exchange rates separate from unavailable Iranian market ra
   await expect(page.getByText('دادهٔ ذخیره‌شده')).toBeVisible();
   await expect(page.getByText('۰٫۹۲', { exact: true })).toBeVisible();
   await expect(domestic).not.toContainText('۰٫۹۲');
+  await expect(domestic).not.toContainText('۴٬۰۵۱٬۰۰۵');
+  await expect(page.getByRole('heading', { name: 'برآورد جهانی طلا' })).toBeVisible();
+  await expect(page.getByText('۴٬۰۵۱٬۰۰۵ ریال')).toBeVisible();
   expect(calls).toBe(1);
 
   await page.getByRole('button', { name: 'بروزرسانی', exact: true }).click();
   await expect(page.getByText('دریافت نرخ مرجع ممکن نشد. دوباره تلاش کنید.')).toBeVisible();
   await expect(page.getByText('۰٫۹۲', { exact: true })).toHaveCount(0);
   await expect(domestic).toContainText('در دسترس نیست');
+  await expect(page.getByText('۴٬۰۵۱٬۰۰۵ ریال')).toHaveCount(0);
   expect(calls).toBe(2);
 });
