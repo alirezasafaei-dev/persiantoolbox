@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import SiteShell from '@/components/ui/SiteShell';
-import { buildMetadata } from '@/lib/seo';
+import { buildMetadata, siteUrl } from '@/lib/seo';
 import {
   getPostBySlug,
   getAllPostSlugs,
@@ -16,7 +16,6 @@ import BlogPost from '@/components/features/blog/BlogPost';
 import BlogPostSchema from '@/components/seo/BlogPostSchema';
 import FaqSchema from '@/components/seo/FaqSchema';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { siteUrl } from '@/lib/seo';
 import { isFeatureEnabled } from '@/lib/features/availability';
 
 export const dynamic = 'force-dynamic';
@@ -72,6 +71,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ],
     };
     const baseMetadata = image ? buildMetadata({ ...metadata, image }) : buildMetadata(metadata);
+    if (post.slug === 'llm-api-rate-limit-429') {
+      const persianUrl = new URL(metadata.path, siteUrl).href;
+      baseMetadata.alternates = {
+        canonical: persianUrl,
+        languages: {
+          'fa-IR': persianUrl,
+          en: 'https://llm.persiantoolbox.ir/guides/en/en-llm-api-rate-limit-429/',
+          'x-default': persianUrl,
+        },
+      };
+    }
 
     return {
       ...baseMetadata,
