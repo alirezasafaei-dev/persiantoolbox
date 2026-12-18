@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   readAnalyticsConsent,
   writeAnalyticsConsent,
@@ -52,6 +52,7 @@ function updateConsentDenied() {
 
 export default function ConsentBanner() {
   const [showBanner, setShowBanner] = useState(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
 
   const handleAccept = useCallback(() => {
     const state: AnalyticsConsentState = {
@@ -61,8 +62,11 @@ export default function ConsentBanner() {
       analytics_storage: true,
       version: 'v2',
     };
-    writeAnalyticsConsent(state);
-    updateConsentGranted();
+    if (writeAnalyticsConsent(state)) {
+      updateConsentGranted();
+    } else {
+      updateConsentDenied();
+    }
     setShowBanner(false);
   }, []);
 
@@ -91,12 +95,48 @@ export default function ConsentBanner() {
     setShowBanner(true);
   }, []);
 
+  useEffect(() => {
+    const banner = bannerRef.current;
+    if (!showBanner || !banner) {
+      return;
+    }
+
+    let frame = 0;
+    const revealFocusedControl = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const control = document.activeElement;
+        if (
+          !(control instanceof HTMLElement) ||
+          control === document.body ||
+          banner.contains(control)
+        ) {
+          return;
+        }
+
+        const { top, bottom } = control.getBoundingClientRect();
+        const bannerTop = banner.getBoundingClientRect().top;
+        if (top < window.innerHeight && bottom > bannerTop) {
+          window.scrollBy({ top: bottom - bannerTop + 8, behavior: 'instant' });
+        }
+      });
+    };
+
+    document.addEventListener('focusin', revealFocusedControl);
+    revealFocusedControl();
+    return () => {
+      document.removeEventListener('focusin', revealFocusedControl);
+      cancelAnimationFrame(frame);
+    };
+  }, [showBanner]);
+
   if (!showBanner) {
     return null;
   }
 
   return (
     <div
+      ref={bannerRef}
       role="dialog"
       aria-label="cookie consent"
       className="fixed bottom-0 inset-x-0 z-50 p-4 sm:p-6"

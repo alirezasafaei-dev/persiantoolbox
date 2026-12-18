@@ -75,7 +75,7 @@ const ALLOWED_METADATA_KEYS = new Set([
 ]);
 
 const ROLE_PATH_EVENT = 'role_path_click';
-const TOOL_FUNNEL_EVENTS = new Set(['tool_start', 'tool_complete']);
+const TOOL_FUNNEL_EVENTS = new Set(['tool_start', 'tool_complete', 'tool_output_copy']);
 const SAFE_TOOL_ID = /^[a-z0-9-]{1,80}$/;
 const ROLE_METADATA_COUNTERS = {
   roleTrack: 'role_track',

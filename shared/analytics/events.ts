@@ -1,6 +1,6 @@
 /**
  * Event taxonomy for privacy-safe analytics.
- * All events require consent (contextualAds) before emission.
+ * All events require analytics consent before emission.
  * Use these constants instead of string literals.
  */
 
@@ -19,6 +19,7 @@ export const ANALYTICS_EVENTS = {
   TOOL_RESULT_VIEW: 'tool_result_view',
   TOOL_EXPORT_CLICK: 'tool_export_click',
   TOOL_COMPLETE: 'tool_complete',
+  TOOL_OUTPUT_COPY: 'tool_output_copy',
 
   // Engagement
   HELP_OPEN: 'help_open',

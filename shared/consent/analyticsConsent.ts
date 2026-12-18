@@ -8,9 +8,10 @@ export type AnalyticsConsentState = {
 
 export const ANALYTICS_CONSENT_KEY = 'pt-consent';
 export const ANALYTICS_CONSENT_EVENT = 'pt:analytics-consent';
+let consentWriteFailed = false;
 
 export function readAnalyticsConsent(): AnalyticsConsentState | null {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || consentWriteFailed) {
     return null;
   }
 
@@ -35,18 +36,35 @@ export function readAnalyticsConsent(): AnalyticsConsentState | null {
   }
 }
 
-export function writeAnalyticsConsent(state: AnalyticsConsentState): void {
+export function writeAnalyticsConsent(state: AnalyticsConsentState): boolean {
   if (typeof window === 'undefined') {
-    return;
+    return false;
   }
 
+  let persisted = false;
   try {
     window.localStorage.setItem(ANALYTICS_CONSENT_KEY, JSON.stringify(state));
+    persisted = true;
   } catch {
-    // Consent still applies to this page even when localStorage is unavailable.
+    if (!state.analytics_storage) {
+      try {
+        window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
+      } catch {
+        // The current page still rejects the stored grant.
+      }
+    }
   }
 
-  window.dispatchEvent(
-    new CustomEvent<AnalyticsConsentState>(ANALYTICS_CONSENT_EVENT, { detail: state }),
-  );
+  consentWriteFailed = !persisted;
+  const detail: AnalyticsConsentState = persisted
+    ? state
+    : {
+        analytics_storage: false,
+        ad_storage: false,
+        ad_user_data: false,
+        ad_personalization: false,
+        version: 'v2',
+      };
+  window.dispatchEvent(new CustomEvent<AnalyticsConsentState>(ANALYTICS_CONSENT_EVENT, { detail }));
+  return persisted;
 }
