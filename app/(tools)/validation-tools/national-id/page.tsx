@@ -1,9 +1,8 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolWithMetadataOverride } from '@/lib/tool-metadata-overrides';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const NationalIdValidator = dynamic(() =>
   import('@/components/features/validation-tools/NationalIdValidator').then((m) => m.default),
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function NationalIdValidatorRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای اعتبارسنجی', url: `${siteUrl}/validation-tools` },
-          { name: 'اعتبارسنجی کد ملی' },
-        ]}
-      />
       <Script
         id="national-id-howto"
         type="application/ld+json"

@@ -1,8 +1,7 @@
 import ExtractTextPage from '@/features/pdf-tools/extract/extract-text';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/extract/extract-text');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function ExtractTextRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'استخراج متن', url: `${siteUrl}/pdf-tools/extract/extract-text` },
-        ]}
-      />
       <Script
         id="howto-extract-text"
         type="application/ld+json"

@@ -1,7 +1,6 @@
 import SplitPdfPage from '@/features/pdf-tools/split/split-pdf';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/split/split-pdf');
@@ -23,13 +22,6 @@ export const metadata = buildMetadata({
 export default function SplitPdfRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'تقسیم فایل PDF' },
-        ]}
-      />
       <SplitPdfPage />
     </ToolPageShell>
   );

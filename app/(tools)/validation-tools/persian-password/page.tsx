@@ -1,9 +1,8 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const PersianPasswordGenerator = dynamic(() =>
   import('@/components/features/validation-tools/PersianPasswordGenerator').then((m) => m.default),
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function PersianPasswordRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای اعتبارسنجی', url: `${siteUrl}/validation-tools` },
-          { name: 'تولید رمز عبور قوی' },
-        ]}
-      />
       <Script
         id="persian-password-howto"
         type="application/ld+json"

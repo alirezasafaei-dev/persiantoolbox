@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { ToolEntry } from '@/lib/tools-registry';
-import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import ToolTrustBlock from '@/components/ui/ToolTrustBlock';
 import RelatedTools from '@/components/ui/RelatedTools';
 import SiteAdBanner from '@/components/ui/SiteAdBanner';
@@ -25,22 +24,15 @@ const defaultTierLabel = 'نیازمند ارتباط شبکه';
 type Props = {
   tool: ToolEntry;
   children: ReactNode;
-  showBreadcrumbs?: boolean;
 };
 
-export default function ToolPageShell({ tool, children, showBreadcrumbs = true }: Props) {
-  const breadcrumbs = [
-    { label: 'خانه', href: '/' },
-    ...(tool.category ? [{ label: tool.category.name, href: tool.category.path }] : []),
-    { label: tool.title.replace(' - جعبه ابزار فارسی', ''), current: true },
-  ];
-
+// All tool routes use ToolsRouteShell for navigation, including the PDF and date layouts.
+export default function ToolPageShell({ tool, children }: Props) {
   return (
     <div className="space-y-10">
       <ToolStructuredData tool={tool} />
 
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-4 md:py-8">
-        {showBreadcrumbs ? <Breadcrumbs items={breadcrumbs} /> : null}
         {tool.category ? (
           <Link
             href={tool.category.path}

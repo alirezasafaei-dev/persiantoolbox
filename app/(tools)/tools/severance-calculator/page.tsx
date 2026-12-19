@@ -1,9 +1,8 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const SeveranceCalculator = dynamic(() =>
   import('@/components/features/finance/SeveranceCalculator').then((m) => m.default),
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function SeveranceCalculatorPage() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای مالی', url: `${siteUrl}/tools` },
-          { name: 'محاسبه حق سنوات' },
-        ]}
-      />
       <Script
         id="severance-calculator-howto"
         type="application/ld+json"

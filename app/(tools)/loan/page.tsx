@@ -2,7 +2,6 @@ import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 const LoanPage = dynamic(() => import('@/components/features/loan/LoanPage'));
 
@@ -52,13 +51,6 @@ const loanHowToSchema = {
 export default function LoanRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای مالی', url: `${siteUrl}/tools` },
-          { name: 'محاسبه اقساط وام' },
-        ]}
-      />
       <script
         id="loan-howto"
         type="application/ld+json"

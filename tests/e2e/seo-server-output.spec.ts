@@ -82,6 +82,13 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
     ['/date-tools/shamsi-gregorian', '/date-tools'],
     ['/pdf-tools/compress/compress-pdf', '/pdf-tools'],
     ['/tools/persian-ocr', '/image-tools'],
+    ['/date-tools/holiday-checker', '/date-tools'],
+    ['/image-tools/resize-image', '/image-tools'],
+    ['/loan', '/tools'],
+    ['/pdf-tools/split/split-pdf', '/pdf-tools'],
+    ['/text-tools/word-counter', '/text-tools'],
+    ['/tools/hash-generator', '/text-tools'],
+    ['/validation-tools/national-id', '/validation-tools'],
   ] as const) {
     test(`serves one structured breadcrumb trail for ${path}`, async ({ page, baseURL }) => {
       const origin = new URL(path, baseURL).origin;
@@ -100,6 +107,15 @@ test.describe('Structured breadcrumbs without JavaScript', () => {
         );
       const trails = nodes.filter((node) => node['@type'] === 'BreadcrumbList');
       expect(trails).toHaveLength(1);
+      const navigation = page.getByRole('navigation', { name: 'مسیر ناوبری' });
+      await expect(navigation).toHaveCount(1);
+      await expect(navigation).toBeVisible();
+      await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
+      expect(
+        await navigation
+          .getByRole('link')
+          .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+      ).toEqual(['/', category]);
       const items = trails[0].itemListElement as Array<{ item: string; position: number }>;
       expect(items.map(({ item, position }) => [new URL(item).pathname, position])).toEqual([
         ['/', 1],

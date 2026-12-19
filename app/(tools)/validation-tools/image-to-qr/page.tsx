@@ -1,8 +1,7 @@
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const ImageToQRPage = dynamic(() =>
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function ImageToQRRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای اعتبارسنجی', url: `${siteUrl}/validation-tools` },
-          { name: 'تولید QR Code از تصویر' },
-        ]}
-      />
       <Script
         id="image-to-qr-howto"
         type="application/ld+json"

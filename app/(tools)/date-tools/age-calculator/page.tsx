@@ -1,7 +1,6 @@
 import dynamic from 'next/dynamic';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import { getToolWithMetadataOverride } from '@/lib/tool-metadata-overrides';
 
@@ -21,13 +20,6 @@ export const metadata = buildMetadata({
 export default function AgeCalculatorRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای تاریخ', url: `${siteUrl}/date-tools` },
-          { name: 'محاسبه سن' },
-        ]}
-      />
       <Script
         id="age-calculator-howto"
         type="application/ld+json"

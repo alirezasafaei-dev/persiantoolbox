@@ -1,8 +1,7 @@
 import EncryptPdfPage from '@/features/pdf-tools/security/encrypt-pdf';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/security/encrypt-pdf');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function EncryptPdfRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'رمزگذاری PDF' },
-        ]}
-      />
       <Script
         id="encrypt-pdf-howto"
         type="application/ld+json"

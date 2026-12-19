@@ -1,8 +1,7 @@
 import PdfToWord from '@/features/pdf-tools/convert/pdf-to-word';
 import Script from 'next/script';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const tool = getToolByPathOrThrow('/pdf-tools/convert/pdf-to-word');
@@ -17,13 +16,6 @@ export const metadata = buildMetadata({
 export default function PdfToWordRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای PDF', url: `${siteUrl}/pdf-tools` },
-          { name: 'تبدیل PDF به Word', url: `${siteUrl}/pdf-tools/convert/pdf-to-word` },
-        ]}
-      />
       <Script
         id="howto-pdf-to-word"
         type="application/ld+json"
