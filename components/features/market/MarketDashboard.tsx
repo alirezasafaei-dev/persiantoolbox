@@ -162,7 +162,7 @@ function MarketQuotes() {
   );
 }
 
-export default function MarketDashboard() {
+export default function MarketDashboard({ domestic }: { domestic?: React.ReactNode }) {
   const simulatorRef = useRef<HTMLElement>(null);
   const [applied, setApplied] = useState<{ inputs: InvestmentInputs; revision: number }>();
 
@@ -174,7 +174,7 @@ export default function MarketDashboard() {
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
       <h1 className="text-3xl font-bold text-(--text-primary)">داشبورد بازار</h1>
-      <IranMarket />
+      {domestic ?? <IranMarket />}
       <Link href="/market/gold-prices" className="block text-sm text-primary underline">
         روش برآورد جهانی طلا
       </Link>

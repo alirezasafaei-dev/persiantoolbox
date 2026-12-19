@@ -1,4 +1,4 @@
-import IranMarket from '@/components/features/market/IranMarket';
+import DeclaredMarket from '@/components/features/market/DeclaredMarket';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import Link from 'next/link';
@@ -33,7 +33,7 @@ export default function GoldPricesPage() {
           دریافت داده در داشبورد، زمان ثبت معامله در ایران را نشان نمی‌دهد.
         </p>
       </section>
-      <IranMarket />
+      <DeclaredMarket />
       <Card className="p-6 text-center space-y-3">
         <p>برای دیدن برآورد، در داشبورد «دریافت نرخ‌های مرجع» را انتخاب کنید.</p>
         <Link
