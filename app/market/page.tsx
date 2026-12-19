@@ -1,3 +1,4 @@
+import DeclaredMarket from '@/components/features/market/DeclaredMarket';
 import Link from 'next/link';
 import Script from 'next/script';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -41,7 +42,7 @@ export default function MarketPage() {
           }),
         }}
       />
-      <MarketDashboard />
+      <MarketDashboard domestic={<DeclaredMarket />} />
       <p className="mt-6 text-sm leading-7 text-(--text-secondary)">
         برای بررسی واحد پول، زمان به‌روزرسانی و پاسخ سرویس هنگام نبود داده،{' '}
         <Link className="text-primary underline" href="/developers/api/market">

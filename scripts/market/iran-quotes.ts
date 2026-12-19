@@ -87,6 +87,8 @@ export function normalize(payload: unknown, received: Date) {
     source,
     attribution: 'https://nerkh.jahankhahan.shop/',
     fetchedAt: received.toISOString(),
+    sourceDayStart: midnight,
+    hasClockField: time !== undefined,
     publishable: false,
     marketOpen: typeof payload['market_open'] === 'boolean' ? payload['market_open'] : null,
     quotes,
@@ -96,6 +98,7 @@ export function normalize(payload: unknown, received: Date) {
 export async function collect(get: typeof fetch = fetch, now = () => new Date()) {
   const response = await get(source, {
     redirect: 'error',
+    cache: 'no-store',
     signal: AbortSignal.timeout(10000),
     headers: { Accept: 'application/json' },
   });

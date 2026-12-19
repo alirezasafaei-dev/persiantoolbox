@@ -126,3 +126,25 @@ export async function redisHealthCheck(): Promise<boolean> {
     return false;
   }
 }
+
+export const iranFeedGate = 'pt:nerkh:live:gate';
+
+/** A probe takes the same reservation but never publishes a display result. */
+export async function reserveIranFeed(oneShot = false, startedAt = Date.now()) {
+  try {
+    const current = await getClient();
+    if (!current) {
+      return false;
+    }
+    try {
+      const marker = oneShot ? 'probe' : String(startedAt);
+      return (await current.set(iranFeedGate, marker, { NX: true, EX: 75 })) === 'OK';
+    } finally {
+      if (oneShot) {
+        await current.quit();
+      }
+    }
+  } catch {
+    return false;
+  }
+}
