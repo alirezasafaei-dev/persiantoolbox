@@ -97,6 +97,7 @@ async function retryThrottled(request, sleep, random = Math.random) {
 
 ## منابع و ادامهٔ مطالعه
 
+- [راهنمای انگلیسی رفع خطای 429 و مدیریت محدودیت درخواست](https://llm.persiantoolbox.ir/guides/en/en-llm-api-rate-limit-429/)
 - [تعریف 429 در RFC 6585](https://www.rfc-editor.org/rfc/rfc6585#section-4)
 - [قالب Retry-After در RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3)
 - [محدودیت درخواست و هدرهای Groq](https://console.groq.com/docs/rate-limits)
