@@ -1,3 +1,4 @@
+import { reserveIranFeed } from '../../lib/server/redis';
 import { collect } from './iran-quotes';
 
 // One scheduler invocation, no background polling, no public cache.
@@ -8,6 +9,7 @@ async function run() {
     return;
   }
   try {
+    if (!(await reserveIranFeed(true))) throw new Error('Shared reservation unavailable');
     const snapshot = await collect();
     console.log(JSON.stringify(snapshot));
     if (snapshot.quotes.length !== 2) {

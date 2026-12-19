@@ -126,3 +126,22 @@ export async function redisHealthCheck(): Promise<boolean> {
     return false;
   }
 }
+
+/** A failed or unavailable shared lock never grants permission to fetch. */
+export async function reserveIranFeed(oneShot = false) {
+  try {
+    const current = await getClient();
+    if (!current) {
+      return false;
+    }
+    try {
+      return (await current.set('pt:nerkh:live:gate', '1', { NX: true, EX: 75 })) === 'OK';
+    } finally {
+      if (oneShot) {
+        await current.quit();
+      }
+    }
+  } catch {
+    return false;
+  }
+}
