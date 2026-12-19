@@ -127,15 +127,18 @@ export async function redisHealthCheck(): Promise<boolean> {
   }
 }
 
-/** A failed or unavailable shared lock never grants permission to fetch. */
-export async function reserveIranFeed(oneShot = false) {
+export const iranFeedGate = 'pt:nerkh:live:gate';
+
+/** A probe takes the same reservation but never publishes a display result. */
+export async function reserveIranFeed(oneShot = false, startedAt = Date.now()) {
   try {
     const current = await getClient();
     if (!current) {
       return false;
     }
     try {
-      return (await current.set('pt:nerkh:live:gate', '1', { NX: true, EX: 75 })) === 'OK';
+      const marker = oneShot ? 'probe' : String(startedAt);
+      return (await current.set(iranFeedGate, marker, { NX: true, EX: 75 })) === 'OK';
     } finally {
       if (oneShot) {
         await current.quit();

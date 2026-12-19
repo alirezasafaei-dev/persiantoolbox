@@ -5,6 +5,33 @@ test.skip(
   'Requires an isolated enabled server and shared Redis',
 );
 test.use({ serviceWorkers: 'block' });
+test('keeps the source and explanation clear of the floating tools at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  for (const path of ['/market/gold-prices', '/market']) {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    if (path === '/market/gold-prices') {
+      await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    }
+    const tools = page.getByRole('button', { name: 'ابزارهای سریع', exact: true });
+    await expect(tools).toBeVisible();
+    const source = page.getByRole('link', { name: 'نرخ‌سنج', exact: true });
+    await expect(source).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    // The fixed button can cross every line as the reader scrolls.
+    const textRight = await source.evaluate((link) => {
+      const range = document.createRange();
+      const paragraph = link.closest('p');
+      if (!paragraph) throw new Error('Missing source paragraph');
+      range.selectNodeContents(paragraph);
+      return Math.max(...Array.from(range.getClientRects(), (rect) => rect.right));
+    });
+    expect(textRight).toBeLessThanOrEqual(
+      await tools.evaluate((el) => el.getBoundingClientRect().left),
+    );
+    await source.click({ trial: true });
+  }
+});
+
 for (const width of [320, 390, 1440]) {
   test(`declared feed and independent manual conversion at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

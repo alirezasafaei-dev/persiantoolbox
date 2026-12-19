@@ -1,5 +1,5 @@
 import { collect, normalize } from '../../scripts/market/iran-quotes';
-import { redisGet, redisSet, reserveIranFeed } from './redis';
+import { iranFeedGate, redisGet, redisSet, reserveIranFeed } from './redis';
 
 const key = 'pt:nerkh:display:v1';
 const fields = ['dollar', 'gold'] as const;
@@ -61,9 +61,8 @@ export function display(item: Item | undefined, now: number) {
   }
 }
 
-export async function declaredRates(now = Date.now) {
+async function readCache(now: () => number) {
   const cache: Cache = {};
-
   try {
     const saved = JSON.parse((await redisGet(key)) ?? '{}');
     for (const field of fields) {
@@ -71,10 +70,35 @@ export async function declaredRates(now = Date.now) {
         cache[field] = saved[field];
       }
     }
+    const attempt: unknown = saved?.attempt;
+    return { cache, attempt };
   } catch {
-    /* discard invalid cache */
+    return { cache, attempt: undefined };
   }
-  if (await reserveIranFeed()) {
+}
+
+// Only wait for a live display fetch. Never acquire the gate again from this request.
+async function waitForFirstResult(now: () => number) {
+  const started = Number(await redisGet(iranFeedGate));
+  // The provider timeout is 10s. Allow one second for validation and publication.
+  const maxWait = 11000;
+  const deadline = started + maxWait;
+  for (let poll = 0; poll < 24; poll++) {
+    const { cache, attempt } = await readCache(now);
+    const remaining = deadline - now();
+    const pending = remaining > 0 && remaining <= maxWait && attempt !== started;
+    if (!pending || cache.dollar !== undefined || cache.gold !== undefined) {
+      return cache;
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(100 * 2 ** poll, 500, remaining)));
+  }
+  return (await readCache(now)).cache;
+}
+
+async function loadRates(now: () => number) {
+  let { cache } = await readCache(now);
+  const attempt = now();
+  if (await reserveIranFeed(false, attempt)) {
     for (const field of fields) {
       const item = cache[field];
       if (item) {
@@ -101,8 +125,20 @@ export async function declaredRates(now = Date.now) {
     } catch {
       /* keep the original receipt time and mark both as outdated */
     }
-    await redisSet(key, JSON.stringify(cache), 86400);
+    // A completed empty attempt is a real outage, even while the 75s gate is held.
+    await redisSet(key, JSON.stringify({ ...cache, attempt }), 86400);
+  } else if (!cache.dollar && !cache.gold) {
+    cache = await waitForFirstResult(now);
   }
   const at = now();
   return { at, dollar: display(cache.dollar, at), gold: display(cache.gold, at) };
+}
+
+// Share the first Redis connection and one bounded wait per worker.
+let inFlight: ReturnType<typeof loadRates> | undefined;
+export function declaredRates(now = Date.now) {
+  inFlight ??= loadRates(now).finally(() => {
+    inFlight = undefined;
+  });
+  return inFlight;
 }

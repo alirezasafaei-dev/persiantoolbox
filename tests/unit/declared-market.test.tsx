@@ -5,18 +5,21 @@ import { declaredRates } from '@/lib/server/declared-market';
 import { reserveIranFeed } from '@/lib/server/redis';
 
 let saved: string | null = null;
+let gate: string | null = null;
 let next = 0;
 const start = Date.parse('2026-12-17T09:00:00Z');
 let at = start;
 const feed = { date: '1405/09/26', time: '12:28', rates: { dollar: 123450, gold: 19300200 } };
 const get = vi.fn();
 vi.mock('@/lib/server/redis', () => ({
-  redisGet: async () => saved,
+  iranFeedGate: 'pt:nerkh:live:gate',
+  redisGet: async (key: string) => (key === 'pt:nerkh:live:gate' ? gate : saved),
   redisSet: async (_: string, value: string) => {
     saved = value;
   },
-  reserveIranFeed: vi.fn(async () => {
+  reserveIranFeed: vi.fn(async (_: boolean, startedAt: number) => {
     if (at < next) return false;
+    gate = String(startedAt);
     next = at + 75000;
     return true;
   }),
@@ -26,12 +29,67 @@ const html = async () => renderToStaticMarkup(<DeclaredBoard rates={await read()
 beforeEach(() => {
   at = start;
   next = 0;
+  gate = null;
   saved = null;
   get.mockReset().mockImplementation(async () => Response.json(feed));
   vi.stubGlobal('fetch', get);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+it('gives all eight cold requests the first result from one retrieval', async () => {
+  const results = await Promise.all(Array.from({ length: 8 }, read));
+  expect(get).toHaveBeenCalledTimes(1);
+  for (const result of results) {
+    expect(result.dollar?.toman).toBe(123450);
+    expect(result.gold?.toman).toBe(19300200);
+  }
+});
+it('waits for another worker to publish without taking a second reservation', async () => {
+  vi.useFakeTimers();
+  gate = String(start);
+  next = start + 75000;
+  saved = JSON.stringify({ attempt: start - 75000 });
+  vi.mocked(reserveIranFeed).mockClear();
+  const waiter = read();
+  await vi.advanceTimersByTimeAsync(60);
+  saved = JSON.stringify({
+    dollar: { date: feed.date, time: feed.time, received: start, toman: 123450, failed: false },
+  });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect((await waiter).dollar?.toman).toBe(123450);
+  expect(reserveIranFeed).toHaveBeenCalledTimes(1);
+  expect(get).not.toHaveBeenCalled();
+});
+it('ends the pending state when the other worker reports an empty result', async () => {
+  vi.useFakeTimers();
+  gate = String(start);
+  next = start + 75000;
+  const waiter = html();
+  await vi.advanceTimersByTimeAsync(60);
+  saved = JSON.stringify({ attempt: start });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await waiter).toContain('ناموجود');
+  expect(get).not.toHaveBeenCalled();
+});
+it('finishes a failed cold attempt as unavailable during the rest of the gate', async () => {
+  vi.useFakeTimers();
+  get.mockRejectedValueOnce(new Error('offline'));
+  expect(await html()).toContain('ناموجود');
+  expect(await html()).toContain('ناموجود');
+  expect(get).toHaveBeenCalledTimes(1);
+});
+it('bounds the wait for an abandoned reservation and never fetches for a probe', async () => {
+  vi.useFakeTimers();
+  next = start + 75000;
+  gate = String(start);
+  const waiting = html();
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(await waiting).toContain('ناموجود');
+  gate = 'probe';
+  expect(await html()).toContain('ناموجود');
+  expect(get).not.toHaveBeenCalled();
 });
 it('shares one retrieval and keeps prices in toman with Tehran source time', async () => {
   await Promise.all([read(), read(), read()]);

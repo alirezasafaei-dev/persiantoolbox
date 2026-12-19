@@ -58,7 +58,7 @@ export default function DeclaredBoard({
           );
         })}
       </dl>
-      <p className="text-sm leading-7">
+      <p className="text-sm leading-7 max-sm:pr-12">
         منبع:{' '}
         <a
           className="text-primary underline"
