@@ -5,6 +5,28 @@ test.skip(
   'Requires an isolated enabled server and shared Redis',
 );
 test.use({ serviceWorkers: 'block' });
+test('serves a populated board without a JavaScript-dependent loading state', async ({
+  browser,
+  page,
+}) => {
+  await page.goto('/market', { waitUntil: 'domcontentloaded' });
+  await expect(
+    page.getByRole('region', { name: 'قیمت‌های بازار ایران' }).locator('strong'),
+  ).toHaveCount(2);
+  const reader = await browser.newPage({ javaScriptEnabled: false, serviceWorkers: 'block' });
+  try {
+    for (const path of ['/market/gold-prices', '/market']) {
+      await reader.goto(new URL(path, page.url()).href, { waitUntil: 'domcontentloaded' });
+      const board = reader.getByRole('region', { name: 'قیمت‌های بازار ایران' });
+      await expect(board).toBeVisible();
+      await expect(board.locator('strong')).toHaveCount(2);
+      await expect(reader.getByText('در حال دریافت', { exact: false })).toHaveCount(0);
+    }
+  } finally {
+    await reader.close();
+  }
+});
+
 test('keeps the source and explanation clear of the floating tools at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   for (const path of ['/market/gold-prices', '/market']) {

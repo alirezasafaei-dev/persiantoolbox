@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import DeclaredBoard from '@/components/features/market/DeclaredBoard';
-import { declaredRates } from '@/lib/server/declared-market';
+import { beginDeclaredRates, declaredRates } from '@/lib/server/declared-market';
 import { reserveIranFeed } from '@/lib/server/redis';
 
 let saved: string | null = null;
@@ -45,6 +45,19 @@ it('gives all eight cold requests the first result from one retrieval', async ()
     expect(result.dollar?.toman).toBe(123450);
     expect(result.gold?.toman).toBe(19300200);
   }
+});
+it('streams only the cold wait, not a cached value or a completed outage', async () => {
+  const first = await beginDeclaredRates(() => at);
+  expect(first.pending).toBe(true);
+  expect((await first.result).dollar?.toman).toBe(123450);
+  const cached = await beginDeclaredRates(() => at);
+  expect(cached.pending).toBe(false);
+  await cached.result;
+  saved = JSON.stringify({ attempt: start });
+  const unavailable = await beginDeclaredRates(() => at);
+  expect(unavailable.pending).toBe(false);
+  expect((await unavailable.result).dollar).toBeNull();
+  expect(get).toHaveBeenCalledTimes(1);
 });
 it('waits for another worker to publish without taking a second reservation', async () => {
   vi.useFakeTimers();
