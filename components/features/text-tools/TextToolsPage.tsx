@@ -64,8 +64,8 @@ const textTools = [
   },
   {
     id: 'signature',
-    title: 'امضای دیجیتال',
-    description: 'امضای دیجیتال خود را بکشید و دانلود کنید',
+    title: 'امضای آنلاین',
+    description: 'رسم امضا و دانلود تصویر PNG شفاف یا سفید',
     icon: '✍️',
     path: '/text-tools/signature',
     category: 'professional',

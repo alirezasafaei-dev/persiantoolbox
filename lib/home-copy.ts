@@ -209,7 +209,7 @@ export function getHomeUseCases() {
       links: [
         { href: '/date-tools/shamsi-gregorian', label: 'تبدیل تاریخ شمسی' },
         { href: '/zwnj-correction', label: 'اصلاح نیم‌فاصله' },
-        { href: '/text-tools/signature', label: 'امضای متنی' },
+        { href: '/text-tools/signature', label: 'رسم امضا' },
       ],
     },
   ];

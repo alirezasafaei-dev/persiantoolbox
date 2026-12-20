@@ -10,8 +10,8 @@
   <circle cx="1050" cy="120" r="200" fill="#0284c7" opacity="0.06"/>
   <circle cx="1100" cy="500" r="150" fill="#0284c7" opacity="0.04"/>
   <text x="80" y="200" font-family="Tahoma,Arial,sans-serif" font-size="42" font-weight="bold" fill="#0284c7">🧰 ابزار</text>
-  <text x="80" y="290" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">امضای آنلاین دیجیتال: راهنمای</text>
-  <text x="80" y="340" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">ساخت و دانلود امضای ...</text>
+  <text x="80" y="290" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">درج تصویر امضا در ورد</text>
+  <text x="80" y="340" font-family="Tahoma,Arial,sans-serif" font-size="36" font-weight="bold" fill="#1e293b">بدون کادر سفید</text>
   <text x="80" y="420" font-family="Tahoma,Arial,sans-serif" font-size="18" fill="#64748b">جعبه ابزار فارسی — ابزار آنلاین رایگان</text>
   <rect x="80" y="460" width="120" height="4" rx="2" fill="#0284c7"/>
 </svg>
