@@ -20,6 +20,13 @@ const dateTools = [
     path: '/date-tools/date-difference',
   },
   {
+    id: 'days-until',
+    title: 'روزشمار آنلاین',
+    description: 'چند روز تا یک تاریخ، پایان سال یا نوروز مانده است؟',
+    icon: '⏳',
+    path: '/date-tools/days-until',
+  },
+  {
     id: 'age-calculator',
     title: 'محاسبه سن',
     description: 'محاسبه دقیق سن بر اساس تاریخ تولد شمسی یا میلادی',
