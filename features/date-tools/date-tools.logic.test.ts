@@ -26,6 +26,18 @@ import {
 } from './date-tools.logic';
 
 describe('date tools logic', () => {
+  it('preserves Gregorian years below 100 when counting and shifting UTC days', () => {
+    const last = { year: 99, month: 12, day: 31 };
+    const first = { year: 100, month: 1, day: 1 };
+    expect(differenceInDays(last, first)).toBe(1);
+    expect(addDays(first, -1)).toEqual(last);
+    expect(getUtcDateParts(createUtcDate({ year: 4, month: 2, day: 29 }))).toEqual({
+      year: 4,
+      month: 2,
+      day: 29,
+    });
+  });
+
   it('converts Gregorian to Jalali correctly for Nowruz 1403', () => {
     const jalali = gregorianToJalali(2024, 3, 20);
     expect(jalali).toEqual({ year: 1403, month: 1, day: 1 });

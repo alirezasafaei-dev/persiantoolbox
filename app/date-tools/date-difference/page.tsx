@@ -1,27 +1,15 @@
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import DateDifferencePage from '@/components/features/date-tools/DateDifference';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import { buildMetadata } from '@/lib/seo';
 import { getToolWithMetadataOverride } from '@/lib/tool-metadata-overrides';
-
-const DateDifferencePage = dynamic(
-  () => import('@/components/features/date-tools/DateDifference').then((module) => module.default),
-  {
-    loading: () => (
-      <div className="flex animate-pulse flex-col gap-6">
-        <div className="h-8 w-48 rounded-lg bg-(--surface-2)" />
-        <div className="h-64 rounded-lg bg-(--surface-2)" />
-      </div>
-    ),
-  },
-);
 
 const baseTool = getToolWithMetadataOverride('/date-tools/date-difference');
 const tool = {
   ...baseTool,
   content: {
     intro:
-      'دو تاریخ شمسی یا میلادی را وارد کنید تا تعداد دقیق روزهای بین آن‌ها، هفته‌های کامل و روزهای باقی‌مانده را ببینید. معادل ماه و سال تقریبی است.',
+      'فاصلهٔ تقویمی و تعداد روزها با احتساب شروع و پایان را کنار هم ببینید. برای محاسبه تا امروز، کنار تاریخ پایان «امروز» را بزنید.',
     sections: [
       {
         heading: 'تفاوت عدد روز با ماه و سال تقریبی چیست؟',
@@ -42,9 +30,9 @@ const tool = {
           'بله، می‌توانید تقویم شمسی را انتخاب کنید و هر دو تاریخ را به‌صورت سال، ماه و روز شمسی وارد کنید.',
       },
       {
-        question: 'تعداد روز بین دو تاریخ دقیق است؟',
+        question: 'اگر تاریخ شروع و پایان یکی باشد، چند روز حساب می‌شود؟',
         answer:
-          'بله، عدد روز از فاصله واقعی دو تاریخ به دست می‌آید. معادل ماه و سال برای نمایش ساده‌تر تقریبی است.',
+          'فاصله صفر روز است. اگر هر دو سر بازه را حساب کنید، همان روز یک بار شمرده می‌شود. در هر بازه تعداد روزها با احتساب شروع و پایان برابر فاصلهٔ تقویمی به‌علاوهٔ یک است.',
       },
       {
         question: 'آیا اطلاعات تاریخ‌ها ذخیره می‌شود؟',
@@ -63,35 +51,42 @@ export const metadata = buildMetadata({
 
 export default function DateDifferenceRoute() {
   return (
-    <ToolPageShell tool={tool}>
-      <div className="space-y-8">
-        <header className="relative overflow-hidden section-surface p-6 md:p-10">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-primary-rgb)/0.15),transparent_55%)]" />
-          <div className="relative space-y-4">
-            <h1 className="text-3xl font-bold text-(--text-primary) md:text-4xl">
-              محاسبه فاصله بین دو تاریخ شمسی و میلادی
-            </h1>
-            <p className="max-w-3xl text-base leading-relaxed text-(--text-muted) md:text-lg">
-              تعداد دقیق روزهای بین دو تاریخ، هفته‌های کامل و روزهای باقی‌مانده را ببینید. معادل ماه
-              و سال تقریبی است. همه محاسبات در مرورگر شما انجام می‌شود.
-            </p>
-            <p className="text-sm leading-7 text-(--text-secondary)">
-              از ۱ تا ۱۱ فروردین، فاصلهٔ تقویمی ۱۰ روز است. برای شمارش هر دو روز شروع و پایان، یک
-              روز اضافه کنید. در این مثال، حاصل ۱۱ روز است. تعطیلات از فاصلهٔ تقویمی کم نمی‌شوند.
-            </p>
-            <p className="text-sm leading-7 text-(--text-secondary)">
-              برای ثبت مدت پروژه یا سابقهٔ همکاری، نمونه‌های{' '}
-              <Link
-                href="/blog/calculate-date-difference-for-projects-and-hr"
-                className="font-semibold text-primary underline underline-offset-4"
-              >
-                شمارش روزهای تقویمی و کاری
-              </Link>{' '}
-              را ببینید.
-            </p>
-          </div>
-        </header>
-        <DateDifferencePage />
+    <ToolPageShell tool={tool} showCategoryLink={false}>
+      <div className="space-y-4">
+        <h1 className="text-balance text-xl! leading-relaxed! text-(--text-primary) sm:text-3xl!">
+          محاسبه فاصله بین دو تاریخ شمسی و میلادی
+        </h1>
+        <noscript>
+          <p>
+            برای محاسبه، جاوااسکریپت مرورگر را فعال کنید. روش محاسبه و مثال را در ادامه بخوانید.
+          </p>
+        </noscript>
+        <div className="[@media(scripting:none)]:hidden">
+          <DateDifferencePage />
+        </div>
+        <section className="space-y-3 rounded-lg border border-(--border-light) bg-(--surface-1) p-5 text-sm leading-7 text-(--text-secondary) md:p-6">
+          <h2 className="text-lg! font-bold text-(--text-primary)">روز شروع را هم حساب کنیم؟</h2>
+          <p>
+            از ۱ تا ۱۱ فروردین، فاصلهٔ تقویمی ۱۰ روز است. برای شمارش روزهای حضور از اولین تا آخرین
+            روز، یک روز به فاصله اضافه کنید. در این مثال، حاصل ۱۱ روز است.
+          </p>
+          <p>
+            برای تبدیل فاصله به هفته، تعداد روزها را بر ۷ تقسیم کنید. خارج‌قسمت صحیح تعداد هفته‌های
+            کامل است و باقی‌مانده تعداد روزهای اضافه. پس ۱۰ روز برابر با ۱ هفته و ۳ روز است. معادل
+            ماه و سال تقریبی است.
+          </p>
+          <p>
+            هیچ‌کدام از این دو شمارش، تعطیلات را از بازه کم نمی‌کند. برای ثبت مدت پروژه یا سابقهٔ
+            همکاری، نمونه‌های{' '}
+            <Link
+              href="/blog/calculate-date-difference-for-projects-and-hr"
+              className="font-semibold text-primary underline underline-offset-4"
+            >
+              شمارش روزهای تقویمی و کاری
+            </Link>{' '}
+            را ببینید.
+          </p>
+        </section>
       </div>
     </ToolPageShell>
   );

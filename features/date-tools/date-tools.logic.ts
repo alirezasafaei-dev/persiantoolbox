@@ -309,7 +309,10 @@ export function gregorianToJalali(gy: number, gm: number, gd: number): DateParts
 }
 
 export function createUtcDate(date: DateParts): Date {
-  return new Date(Date.UTC(date.year, date.month - 1, date.day));
+  // Date.UTC interprets years 0–99 as 1900–1999.
+  const result = new Date(0);
+  result.setUTCFullYear(date.year, date.month - 1, date.day);
+  return result;
 }
 
 export function getUtcDateParts(date: Date): DateParts {

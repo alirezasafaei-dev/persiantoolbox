@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import DateDifferencePage from '@/components/features/date-tools/DateDifference';
 
 function change(label: string, value: string) {
@@ -7,6 +7,78 @@ function change(label: string, value: string) {
 }
 
 describe('date difference regression coverage', () => {
+  it.each([
+    ['شمسی', '۱۴۰۵/۱/۱', '۱۴۰۵/۱/۱۱', '۱۰', '۱۱'],
+    ['شمسی', '۱۴۰۵/۱/۱۱', '۱۴۰۵/۱/۱', '۱۰', '۱۱'],
+    ['شمسی', '۱۴۰۳/۱۲/۳۰', '۱۴۰۴/۱/۱', '۱', '۲'],
+    ['شمسی', '۱۴۰۵/۱/۱', '۱۴۰۵/۱/۱', '۰', '۱'],
+    ['میلادی', '٢٠٢٤/٢/٢٨', '۲۰۲۴/۳/۱', '۲', '۳'],
+    ['میلادی', '0099/12/31', '0100/1/1', '۱', '۲'],
+  ])(
+    'distinguishes elapsed and inclusive days in %s from %s to %s',
+    (calendar, start, end, days, inclusive) => {
+      render(<DateDifferencePage />);
+      fireEvent.click(screen.getByRole('button', { name: `تاریخ ${calendar}` }));
+      for (const [label, date] of [
+        ['شروع', start],
+        ['پایان', end],
+      ] as const) {
+        date
+          .split('/')
+          .forEach((value, i) => change(`${['سال', 'ماه', 'روز'][i]} تاریخ ${label}`, value));
+      }
+      expect(screen.getByText('روز دقیق').previousElementSibling?.textContent).toBe(days);
+      expect(screen.getByText('با احتساب روز شروع و پایان').nextElementSibling?.textContent).toBe(
+        `${inclusive} روز`,
+      );
+      change('ماه تاریخ پایان', '۱۳');
+      expect(screen.queryByText('با احتساب روز شروع و پایان')).not.toBeInTheDocument();
+    },
+  );
+
+  it('uses the device date at click time and keeps the other date intact', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 2, 21, 23, 58));
+      render(<DateDifferencePage />);
+      fireEvent.click(screen.getByRole('button', { name: 'امروز برای تاریخ شروع' }));
+      expect(screen.getByLabelText('سال تاریخ شروع')).toHaveValue('۱۴۰۵');
+      expect(screen.getByLabelText('روز تاریخ شروع')).toHaveValue('۱');
+      vi.setSystemTime(new Date(2026, 2, 22, 0, 2));
+      fireEvent.click(screen.getByRole('button', { name: 'امروز برای تاریخ پایان' }));
+      expect(screen.getByLabelText('روز تاریخ پایان')).toHaveValue('۲');
+      expect(screen.getByText('روز دقیق').previousElementSibling).toHaveTextContent('۱');
+      fireEvent.click(screen.getByRole('button', { name: 'تاریخ شمسی' }));
+      expect(screen.getByLabelText('سال تاریخ شروع')).toHaveValue('۱۴۰۵');
+      fireEvent.click(screen.getByRole('button', { name: 'تاریخ میلادی' }));
+      expect(screen.getByLabelText('سال تاریخ شروع')).toHaveValue('');
+      fireEvent.click(screen.getByRole('button', { name: 'امروز برای تاریخ پایان' }));
+      expect(screen.getByLabelText('سال تاریخ پایان')).toHaveValue('۲۰۲۶');
+      expect(screen.getByLabelText('ماه تاریخ پایان')).toHaveValue('۳');
+      expect(screen.getByLabelText('روز تاریخ پایان')).toHaveValue('۲۲');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('accepts a pasted year-first date and keeps invalid dates visible for correction', () => {
+    render(<DateDifferencePage />);
+    const paste = (field: string, value: string) =>
+      fireEvent.paste(screen.getByLabelText(field), { clipboardData: { getData: () => value } });
+    paste('سال تاریخ شروع', ' ۱۴۰۵/۰۱/۰۱ ');
+    paste('روز تاریخ پایان', '١٤٠٥-۰۲-31');
+    expect(screen.getByLabelText('سال تاریخ شروع')).toHaveValue('۱۴۰۵');
+    expect(screen.getByLabelText('ماه تاریخ پایان')).toHaveValue('۰۲');
+    expect(screen.getByText('روز دقیق').previousElementSibling).toHaveTextContent('۶۱');
+    paste('ماه تاریخ شروع', '۱۴۰۵/۰۷/۳۱');
+    expect(screen.getByLabelText('روز تاریخ شروع')).toHaveValue('۳۱');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('روز دقیق')).not.toBeInTheDocument();
+    expect(paste('سال تاریخ شروع', '01/02/1405')).toBe(true);
+    expect(paste('سال تاریخ شروع', '۱۴۰۵/۰۱-۰۳')).toBe(true);
+    expect(paste('سال تاریخ شروع', '۱۴۰۵/۰۱/۰۳ متن')).toBe(true);
+  });
+
   it.each(['۱٫۵', '1e3', '0x578', '۱۴۰۵/۱', '۱٬۴۰۵', '1405x'])(
     'rejects non-date numeric syntax without silently changing it: %s',
     (value) => {

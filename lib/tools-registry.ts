@@ -775,7 +775,7 @@ const rawToolsRegistry: RawToolEntry[] = [
     path: '/date-tools/date-difference',
     title: 'محاسبه فاصله بین دو تاریخ شمسی و میلادی | تعداد روز',
     description:
-      'فاصله دو تاریخ را به تعداد دقیق روز، هفته، ماه و سال تقریبی محاسبه کنید؛ با پشتیبانی از تاریخ شمسی و میلادی، رایگان و بدون ثبت‌نام.',
+      'فاصلهٔ دو تاریخ شمسی یا میلادی را به روز و هفته ببینید و تعداد روزها را با احتساب روز شروع و پایان هم به دست آورید.',
     keywords: [
       'محاسبه فاصله دو تاریخ',
       'تعداد روز بین دو تاریخ',
@@ -785,7 +785,7 @@ const rawToolsRegistry: RawToolEntry[] = [
       'روز شمار آنلاین',
     ],
     indexable: true,
-    lastModified: '2026-12-12',
+    lastModified: '2026-12-20',
     kind: 'tool',
     category: categoryOrThrow('date'),
   },
