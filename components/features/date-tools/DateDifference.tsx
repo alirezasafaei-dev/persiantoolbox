@@ -4,6 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import {
   differenceInDays,
+  getLocalDateParts,
+  gregorianToJalali,
   isValidGregorianDate,
   isValidJalaliDate,
   jalaliToGregorian,
@@ -23,6 +25,7 @@ type DateInputsProps = {
   value: DateInputState;
   calendar: SupportedCalendar;
   onChange: (field: keyof DateInputState, value: string) => void;
+  onSetDate: (date: DateInputState) => void;
 };
 
 const EMPTY_DATE: DateInputState = { year: '', month: '', day: '' };
@@ -46,13 +49,42 @@ const toGregorianDate = (value: DateParts, calendar: SupportedCalendar): DatePar
   return isValidGregorianDate(value) ? value : null;
 };
 
-function DateInputs({ target, label, value, calendar, onChange }: DateInputsProps) {
+function DateInputs({ target, label, value, calendar, onChange, onSetDate }: DateInputsProps) {
   const yearPlaceholder = calendar === 'jalali' ? '۱۴۰۵' : '2026';
+
+  function setToday() {
+    const now = getLocalDateParts(new Date());
+    const today = calendar === 'jalali' ? gregorianToJalali(now.year, now.month, now.day) : now;
+    const format = (part: number) => part.toLocaleString('fa-IR', { useGrouping: false });
+    onSetDate({ year: format(today.year), month: format(today.month), day: format(today.day) });
+  }
 
   return (
     <Card className="p-4 space-y-3">
-      <h2 className="text-sm font-semibold text-(--text-primary)">{label}</h2>
-      <div className="grid grid-cols-3 gap-2 sm:gap-3" dir="ltr">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base! font-semibold text-(--text-primary)">{label}</h2>
+        <button
+          type="button"
+          onClick={setToday}
+          aria-label={`امروز برای ${label}`}
+          className="min-h-11 rounded-lg border border-(--border-light) bg-(--surface-2) px-4 text-sm font-semibold text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          امروز
+        </button>
+      </div>
+      <div
+        className="grid grid-cols-3 gap-2 sm:gap-3"
+        dir="ltr"
+        onPaste={(event) => {
+          const text = event.clipboardData.getData('text/plain').trim();
+          const parts = /^([0-9۰-۹٠-٩]{4})([/-])([0-9۰-۹٠-٩]{1,2})\2([0-9۰-۹٠-٩]{1,2})$/.exec(text);
+          if (!parts?.[1] || !parts[3] || !parts[4]) {
+            return;
+          }
+          event.preventDefault();
+          onSetDate({ year: parts[1], month: parts[3], day: parts[4] });
+        }}
+      >
         <div>
           <label htmlFor={`${target}-year`} className="text-xs text-(--text-muted)">
             سال
@@ -64,7 +96,7 @@ function DateInputs({ target, label, value, calendar, onChange }: DateInputsProp
             value={value.year}
             onChange={(event) => onChange('year', event.target.value)}
             placeholder={yearPlaceholder}
-            className="mt-1 w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
+            className="mt-1 min-h-11 w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-base text-(--text-primary) focus:border-primary focus:outline-hidden"
             aria-label={`سال ${label}`}
           />
         </div>
@@ -79,7 +111,7 @@ function DateInputs({ target, label, value, calendar, onChange }: DateInputsProp
             value={value.month}
             onChange={(event) => onChange('month', event.target.value)}
             placeholder="1"
-            className="mt-1 w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
+            className="mt-1 min-h-11 w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-base text-(--text-primary) focus:border-primary focus:outline-hidden"
             aria-label={`ماه ${label}`}
           />
         </div>
@@ -94,7 +126,7 @@ function DateInputs({ target, label, value, calendar, onChange }: DateInputsProp
             value={value.day}
             onChange={(event) => onChange('day', event.target.value)}
             placeholder="1"
-            className="mt-1 w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
+            className="mt-1 min-h-11 w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-base text-(--text-primary) focus:border-primary focus:outline-hidden"
             aria-label={`روز ${label}`}
           />
         </div>
@@ -156,15 +188,18 @@ export default function DateDifferencePage() {
   };
 
   const switchCalendar = (nextCalendar: SupportedCalendar) => {
+    if (nextCalendar === calendar) {
+      return;
+    }
     setCalendar(nextCalendar);
     setStartDate(EMPTY_DATE);
     setEndDate(EMPTY_DATE);
   };
 
   return (
-    <div className="space-y-8">
-      <section className="space-y-3" aria-labelledby="calendar-type-heading">
-        <h2 id="calendar-type-heading" className="text-base font-bold text-(--text-primary)">
+    <div className="space-y-4">
+      <section aria-labelledby="calendar-type-heading">
+        <h2 id="calendar-type-heading" className="sr-only">
           نوع تقویم را انتخاب کنید
         </h2>
         <div className="grid grid-cols-2 gap-2 rounded-lg border border-(--border-light) bg-(--surface-1) p-1">
@@ -191,21 +226,30 @@ export default function DateDifferencePage() {
         </div>
       </section>
 
-      <div ref={dateInputsRef} className="grid gap-4 md:grid-cols-2">
-        <DateInputs
-          target="start"
-          label="تاریخ شروع"
-          value={startDate}
-          calendar={calendar}
-          onChange={(field, value) => updateDate('start', field, value)}
-        />
-        <DateInputs
-          target="end"
-          label="تاریخ پایان"
-          value={endDate}
-          calendar={calendar}
-          onChange={(field, value) => updateDate('end', field, value)}
-        />
+      <div className="space-y-3">
+        <div ref={dateInputsRef} className="grid gap-4 md:grid-cols-2">
+          <DateInputs
+            target="start"
+            label="تاریخ شروع"
+            value={startDate}
+            calendar={calendar}
+            onChange={(field, value) => updateDate('start', field, value)}
+            onSetDate={setStartDate}
+          />
+          <DateInputs
+            target="end"
+            label="تاریخ پایان"
+            value={endDate}
+            calendar={calendar}
+            onChange={(field, value) => updateDate('end', field, value)}
+            onSetDate={setEndDate}
+          />
+        </div>
+        <p className="text-sm leading-7 text-(--text-secondary)">
+          می‌توانید تاریخ کامل مثل{' '}
+          <bdi dir="ltr">{calendar === 'jalali' ? '۱۴۰۵/۰۱/۱۱' : '2026-03-31'}</bdi> را در هر کادر
+          بچسبانید. «امروز» بر اساس تاریخ دستگاه شماست.
+        </p>
       </div>
 
       {calculation.invalid ? (
@@ -254,6 +298,12 @@ export default function DateDifferencePage() {
               </Card>
             ))}
           </div>
+          <dl className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-(--border-light) bg-(--surface-2) px-4 py-3 text-(--text-primary)">
+            <dt className="text-sm font-medium">با احتساب روز شروع و پایان</dt>
+            <dd className="text-lg font-bold tabular-nums">
+              {(calculation.result.days + 1).toLocaleString('fa-IR')} روز
+            </dd>
+          </dl>
           <p className="text-sm text-(--text-muted)">
             معادل هفته: {calculation.result.weeks.toLocaleString('fa-IR')} هفته و{' '}
             {calculation.result.remainingDays.toLocaleString('fa-IR')} روز. مقادیر ماه و سال بر اساس
@@ -261,28 +311,6 @@ export default function DateDifferencePage() {
           </p>
         </section>
       ) : null}
-
-      <section className="space-y-4 rounded-lg border border-(--border-light) bg-(--surface-1) p-5 md:p-6">
-        <h2 className="text-xl font-bold text-(--text-primary)">
-          این محاسبه برای چه کارهایی مفید است؟
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[
-            [
-              'سابقه کار و قرارداد',
-              'محاسبه تعداد روزهای دقیق میان شروع و پایان همکاری یا قرارداد.',
-            ],
-            ['شمارش معکوس', 'بررسی تعداد روز باقی‌مانده تا امتحان، سفر، رویداد یا سررسید.'],
-            ['مقایسه تاریخ‌ها', 'سنجش فاصله زمانی میان دو رویداد در تقویم شمسی یا میلادی.'],
-            ['برنامه‌ریزی پروژه', 'محاسبه طول بازه اجرا، تأخیر یا مدت زمان تحویل یک فعالیت.'],
-          ].map(([title, description]) => (
-            <article key={title} className="rounded-md bg-(--surface-2) p-4">
-              <h3 className="font-semibold text-(--text-primary)">{title}</h3>
-              <p className="mt-1 text-sm leading-6 text-(--text-muted)">{description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

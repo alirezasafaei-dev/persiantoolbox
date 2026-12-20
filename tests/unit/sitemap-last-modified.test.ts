@@ -48,7 +48,7 @@ describe('sitemap lastModified integrity', () => {
     ['/text-tools/address-fa-to-en', '2026-11-13'],
     ['/tools/invoice-generator', '2026-11-21'],
     ['/career-tools/work-certificate', '2026-11-27'],
-    ['/date-tools/date-difference', '2026-12-12'],
+    ['/date-tools/date-difference', '2026-12-20'],
     ['/date-tools/shamsi-gregorian', '2026-12-12'],
     ['/pdf-tools', '2026-12-12'],
     ['/writing-tools/formal-letter', '2026-12-12'],

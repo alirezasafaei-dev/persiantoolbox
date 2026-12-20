@@ -28,6 +28,7 @@ describe('date difference SEO and calendar contract', () => {
     expect(tool.description).toContain('شمسی');
     expect(tool.description).toContain('میلادی');
     expect(tool.description).toContain('روز تقویمی');
+    expect(tool.description).toContain('با احتساب روز شروع و پایان');
     expect(tool.description).toContain('هفتهٔ کامل و روزهای باقی‌مانده');
     expect(tool.description).toContain('معادل ماه و سال تقریبی است');
     expect(component).toContain("useState<SupportedCalendar>('jalali')");

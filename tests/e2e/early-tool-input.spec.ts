@@ -22,6 +22,7 @@ test.describe('Date difference without JavaScript', () => {
   });
 
   test('shows the date-difference heading and method', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 840 });
     const path = '/date-tools/date-difference';
     const origin = new URL(path, baseURL).origin;
     await page.route('**/*', (route) =>
@@ -42,6 +43,13 @@ test.describe('Date difference without JavaScript', () => {
     ).toBeVisible();
     await expect(page.getByText(/از ۱ تا ۱۱ فروردین، فاصلهٔ تقویمی ۱۰ روز است/)).toBeVisible();
     await expect(page.getByText(/در این مثال، حاصل ۱۱ روز است/)).toBeVisible();
+    await expect(page.getByText(/برای محاسبه، جاوااسکریپت مرورگر را فعال کنید/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'روز شروع را هم حساب کنیم؟' })).toBeInViewport();
+    await expect(page.getByLabel('سال تاریخ شروع', { exact: true })).toBeHidden();
+    await expect(
+      page.getByRole('link', { name: 'ابزارهای تاریخ', exact: true }).first(),
+    ).toHaveAttribute('href', '/date-tools');
+    await expect(page.getByText('با احتساب روز شروع و پایان', { exact: true })).toHaveCount(0);
 
     const guide = page.getByRole('link', { name: 'شمارش روزهای تقویمی و کاری', exact: true });
     await expect(guide).toHaveAttribute(
@@ -59,6 +67,27 @@ test.describe('Date difference without JavaScript', () => {
     await expect(page).toHaveURL(/\/date-tools\/date-difference$/);
   });
 });
+
+for (const width of [320, 390, 1440]) {
+  test(`keeps the first date field in the initial viewport at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await page.clock.setFixedTime(new Date('2026-03-21T12:00:00Z'));
+    await page.goto('/date-tools/date-difference', { waitUntil: 'load' });
+    const first = page.getByLabel('سال تاریخ شروع', { exact: true });
+    await expect(first).toBeVisible();
+    const reject = page.getByRole('button', { name: 'رد همه', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(first).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.getByRole('button', { name: 'امروز برای تاریخ شروع' }).click();
+    await expect(first).toHaveValue(/^[۰-۹]{4}$/);
+    await page.getByRole('button', { name: 'امروز برای تاریخ پایان' }).click();
+    await expect(page.getByText('۱ روز', { exact: true })).toBeVisible();
+  });
+}
 
 for (const width of [390, 1440]) {
   test(`preserves early Base64 input at ${width}px`, async ({ page }) => {
@@ -114,6 +143,10 @@ for (const width of [390, 1440]) {
       release();
       await expect(page.locator('#date-result-heading')).toBeVisible({ timeout: 10000 });
       await expect(page.getByText('معادل هفته:', { exact: false })).toContainText('۱ هفته و ۳ روز');
+      await expect(page.getByText('با احتساب روز شروع و پایان', { exact: true })).toBeVisible();
+      await expect(page.getByText('۱۱ روز', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'تاریخ شمسی', exact: true }).click();
+      await expect(page.locator('#start-year')).toHaveValue('۱۴۰۵');
 
       await page.getByRole('button', { name: 'تاریخ میلادی', exact: true }).click();
       await expect(page.locator('#start-year')).toHaveValue('');

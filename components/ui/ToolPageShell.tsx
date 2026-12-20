@@ -24,16 +24,17 @@ const defaultTierLabel = 'نیازمند ارتباط شبکه';
 type Props = {
   tool: ToolEntry;
   children: ReactNode;
+  showCategoryLink?: boolean;
 };
 
 // All tool routes use ToolsRouteShell for navigation, including the PDF and date layouts.
-export default function ToolPageShell({ tool, children }: Props) {
+export default function ToolPageShell({ tool, children, showCategoryLink = true }: Props) {
   return (
     <div className="space-y-10">
       <ToolStructuredData tool={tool} />
 
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-4 md:py-8">
-        {tool.category ? (
+        {showCategoryLink && tool.category ? (
           <Link
             href={tool.category.path}
             className="inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-(--color-primary-hover)"
