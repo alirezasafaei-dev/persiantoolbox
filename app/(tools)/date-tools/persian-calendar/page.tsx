@@ -34,7 +34,14 @@ export default function PersianCalendarRoute() {
         >
           تبدیل تاریخ شمسی و میلادی
         </Link>{' '}
-        استفاده کنید.
+        استفاده کنید. برای دیدن روزهای مانده تا پایان سال یا یک تاریخ دلخواه،{' '}
+        <Link
+          href="/date-tools/days-until"
+          className="font-semibold text-(--color-info) underline underline-offset-4"
+        >
+          روزشمار آنلاین
+        </Link>{' '}
+        را باز کنید.
       </p>
     </ToolPageShell>
   );

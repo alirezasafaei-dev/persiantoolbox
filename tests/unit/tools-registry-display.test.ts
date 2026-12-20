@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FREE_TOOLS_DISPLAY_COUNT_LABEL,
+  FREE_TOOLS_DISPLAY_LABEL,
   getActiveToolsCount,
   getCategoryDisplayEntries,
   getDisplayToolsCount,
@@ -38,6 +39,7 @@ describe('tools registry display entries', () => {
     const activeTools = getActiveToolsCount();
     const displayTools = getDisplayToolsCount();
     const canonicalCount = getToolCountForDisplay();
+    expect(FREE_TOOLS_DISPLAY_LABEL).toBe(`${FREE_TOOLS_DISPLAY_COUNT_LABEL} ابزار رایگان`);
 
     expect(displayTools).toBe(canonicalCount);
     expect(activeTools).toBeGreaterThanOrEqual(canonicalCount);

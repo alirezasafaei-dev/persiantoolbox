@@ -810,6 +810,44 @@ const rawToolsRegistry: RawToolEntry[] = [
     category: categoryOrThrow('date'),
   },
   {
+    id: 'days-until',
+    path: '/date-tools/days-until',
+    title: 'روزشمار آنلاین | تا تاریخ دلخواه چند روز مانده؟',
+    description:
+      'روزهای مانده تا تاریخ شمسی یا میلادی و روزهای گذشته از آن را به وقت تهران حساب کنید. فاصله تا آخر سال و شروع سال نو را جداگانه ببینید.',
+    keywords: [
+      'روزشمار آنلاین',
+      'چند روز تا پایان سال مانده',
+      'روزهای مانده تا نوروز',
+      'شمارش معکوس تاریخ',
+    ],
+    indexable: true,
+    lastModified: '2026-12-20',
+    kind: 'tool',
+    category: categoryOrThrow('date'),
+    content: {
+      intro:
+        'برای شمردن روزهای مانده تا سفر یا تحویل پروژه، فقط تاریخ مقصد را وارد کنید. مبدأ همیشه امروز به وقت تهران است. تاریخ واردشده در مرورگر پردازش می‌شود.',
+      steps: [
+        'تقویم تاریخ مقصد را انتخاب کنید. با تغییر تقویم، کادر تاریخ خالی می‌شود.',
+        'مثلاً برای یازدهم فروردین ۱۴۰۵، عدد ۱۴۰۵۰۱۱۱ را بنویسید و محاسبه را بزنید.',
+        'تاریخ و روز هفته را بررسی کنید. برای فرستادن شمارش همراه با تاریخ مبنا از «کپی نتیجه» استفاده کنید.',
+      ],
+      faq: [
+        {
+          question: 'چرا در آخرین روز اسفند یک روز تا نوروز مانده است؟',
+          answer:
+            'اول فروردین فردای آخرین روز اسفند است. اسفند در سال عادی ۲۹ روز و در سال کبیسه ۳۰ روز دارد. روزشمار آغاز روز اول فروردین را مبنا می‌گیرد و ساعت تحویل سال را محاسبه نمی‌کند.',
+        },
+        {
+          question: 'اگر امروز در محل زندگی‌ام با ایران فرق داشته باشد چه می‌شود؟',
+          answer:
+            'مبنای محاسبه تاریخ تهران است که بالای کادر می‌بینید. برای انتخاب مبدأ دیگری از محاسبهٔ فاصله بین دو تاریخ استفاده کنید.',
+        },
+      ],
+    },
+  },
+  {
     id: 'event-reminder',
     path: '/date-tools/event-reminder',
     title: 'یادآوری رویدادها رایگان - جعبه ابزار فارسی',
@@ -4228,10 +4266,6 @@ export function getActiveToolsCount(): number {
   return toolsRegistry.filter((tool) => tool.kind === 'tool').length;
 }
 
-// The public count intentionally tracks indexable tool pages, excluding hubs and deprecated aliases.
-export const FREE_TOOLS_DISPLAY_LABEL = '۱۰۱ ابزار رایگان';
-export const FREE_TOOLS_DISPLAY_COUNT_LABEL = '۱۰۱';
-
 /**
  * Single source of truth for the tool count displayed across the site.
  * Use this everywhere instead of hardcoding numbers.
@@ -4239,6 +4273,12 @@ export const FREE_TOOLS_DISPLAY_COUNT_LABEL = '۱۰۱';
 export function getToolCountForDisplay(): number {
   return toolsRegistry.filter((tool) => tool.kind === 'tool' && tool.indexable).length;
 }
+
+// Keep labels in sync with the indexable count even when a new tool is registered.
+export const FREE_TOOLS_DISPLAY_COUNT_LABEL = getToolCountForDisplay().toLocaleString('fa-IR', {
+  useGrouping: false,
+});
+export const FREE_TOOLS_DISPLAY_LABEL = `${FREE_TOOLS_DISPLAY_COUNT_LABEL} ابزار رایگان`;
 
 /** @deprecated Use getToolCountForDisplay — kept for existing imports */
 export function getDisplayToolsCount(): number {

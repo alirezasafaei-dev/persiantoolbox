@@ -73,7 +73,8 @@ function jalaliCalendar(jy: number): JalaliCalc {
     leapJ += 1;
   }
 
-  const leapG = div(gy, 4) - div(div(gy, 100) + 1, 4) * 3 - 150;
+  // Count skipped Gregorian century days individually, including the 400-year exception.
+  const leapG = div(gy, 4) - div(gy, 100) + div(gy, 400) - 150;
   const march = 20 + leapJ - leapG;
 
   if (jump - n < 6) {
@@ -112,6 +113,12 @@ export function isValidGregorianDate({ year, month, day }: DateParts): boolean {
 
 export function isLeapJalali(year: number): boolean {
   return jalaliCalendar(year).leap === 0;
+}
+
+/** Gregorian Nowruz according to the same calendar as the Esfand validator. */
+export function jalaliYearStart(year: number): DateParts {
+  const { gy, march } = jalaliCalendar(year);
+  return { year: gy, month: 3, day: march };
 }
 
 export function isValidJalaliDate({ year, month, day }: DateParts): boolean {
