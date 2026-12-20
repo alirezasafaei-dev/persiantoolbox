@@ -61,7 +61,7 @@ export default function DateToolsPage() {
     <div className="space-y-10">
       <PageHero
         title="ابزارهای تاریخ"
-        description="تبدیل تاریخ شمسی/میلادی/قمری، محاسبه سن، فاصله تاریخ و روز هفته با ورودی ساختاریافته."
+        description="تاریخ شمسی و میلادی را به هم تبدیل کنید، سن و فاصلهٔ دو تاریخ را حساب کنید یا روز هفته و تعطیلی یک روز را بررسی کنید."
         gradient="warning"
         badges={[{ text: 'ابزارهای تاریخ - کاملاً آفلاین', color: 'info' }]}
       />

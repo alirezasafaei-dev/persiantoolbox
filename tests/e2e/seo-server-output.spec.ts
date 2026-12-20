@@ -53,6 +53,59 @@ test('serves one address-tool heading independently of its interactive component
   expect(headings[0]?.[1]).toBe('تبدیل آدرس فارسی به انگلیسی');
 });
 
+test.describe('Date guidance without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const path of [
+    '/date-tools',
+    '/blog/2026-06-03-date-tools-complete',
+    '/blog/2026-06-05-date-tools-pillar',
+    '/blog/2026-06-23-age-calculator-guide',
+    '/blog/2026-06-24-persian-calendar-guide',
+    '/blog/2026-06-28-date-tools-complete-guide',
+    '/blog/2026-07-20-persiantoolbox-100-free-persian-tools',
+  ]) {
+    test(`matches visible questions to one FAQ graph on ${path}`, async ({ page, baseURL }) => {
+      const origin = new URL(path, baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status()).toBe(200);
+      const main = page.locator('main');
+      const nodes = (
+        await page.locator('script[type="application/ld+json"]').allTextContents()
+      ).flatMap((text) => {
+        const data = JSON.parse(text);
+        return data['@graph'] ?? [data];
+      });
+      const faq = nodes.filter((node) => node['@type'] === 'FAQPage');
+      expect(faq).toHaveLength(1);
+      const entries = faq[0].mainEntity;
+      expect(entries.length).toBeGreaterThan(0);
+      if (path === '/date-tools') {
+        await expect(page.locator('meta[name="description"]')).not.toHaveAttribute(
+          'content',
+          /تبدیل تاریخ شمسی، میلادی و قمری/,
+        );
+        await expect(main.locator('details > summary')).toHaveCount(entries.length);
+        await expect(main.getByRole('link', { name: 'شروع بررسی تعطیلات رسمی' })).toHaveAttribute(
+          'href',
+          '/date-tools/holiday-checker',
+        );
+      } else {
+        await expect(main.getByRole('heading', { name: /س[ؤو]الات متداول/ })).toHaveCount(1);
+      }
+      for (const item of entries) {
+        const question = main.getByText(item.name, { exact: true });
+        await expect(question).toBeVisible();
+        if (path === '/date-tools') await question.press('Enter');
+        await expect(main.getByText(item.acceptedAnswer.text, { exact: true })).toBeVisible();
+      }
+    });
+  }
+});
+
 test.describe('Text tools guidance without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 

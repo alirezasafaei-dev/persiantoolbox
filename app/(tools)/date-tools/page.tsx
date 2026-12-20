@@ -49,7 +49,11 @@ export default function DateToolsRoute() {
       </div>
       <DynamicDateToolsPage />
       {categoryContent ? (
-        <CategoryGuideSection categoryContent={categoryContent} guideTitle="راهنمای موضوعی تاریخ" />
+        // ToolSeoContent renders these same questions alongside their FAQPage data.
+        <CategoryGuideSection
+          categoryContent={{ ...categoryContent, faq: [] }}
+          guideTitle="راهنمای موضوعی تاریخ"
+        />
       ) : null}
       <ToolSeoContent tool={tool} />
     </div>

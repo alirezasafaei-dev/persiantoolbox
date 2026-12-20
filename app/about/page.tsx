@@ -107,7 +107,9 @@ export default function AboutRoute() {
             className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 hover:border-primary transition-colors"
           >
             <div className="text-sm font-bold text-primary">📅 ابزارهای تاریخ</div>
-            <div className="text-xs text-(--text-muted) mt-1">تبدیل تاریخ شمسی، میلادی و قمری</div>
+            <div className="text-xs text-(--text-muted) mt-1">
+              تبدیل تاریخ شمسی و میلادی و محاسبه سن
+            </div>
           </Link>
           <Link
             href="/text-tools"
