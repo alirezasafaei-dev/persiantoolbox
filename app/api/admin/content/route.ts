@@ -1,4 +1,13 @@
+import fs from 'node:fs/promises';
+import pathMod from 'node:path';
 import { NextResponse } from 'next/server';
+import { isBlogSlug } from '@/lib/blog-path';
+import {
+  blogMetadata,
+  parseBlogDocument,
+  readBlogEdit,
+  writeBlogDocument,
+} from '@/lib/blog-document';
 import { requireAdminFromRequest } from '@/lib/server/adminAuth';
 import { logApiEvent } from '@/lib/server/request-observability';
 import { isSameOrigin } from '@/lib/server/csrf';
@@ -8,18 +17,13 @@ import { rateLimitPolicies } from '@/lib/server/rateLimitPolicies';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const SLUG_REGEX = /^[a-zA-Z0-9_-]+$/;
 const CONTENT_DIR = 'content/blog';
 
-function safeSlug(slug: string): string | null {
-  if (!slug || !SLUG_REGEX.test(slug)) {
-    return null;
-  }
-  return slug;
+function safeSlug(slug: unknown): string | null {
+  return isBlogSlug(slug) ? slug : null;
 }
 
 function getContentDir() {
-  const pathMod = require('node:path');
   return pathMod.join(process.cwd(), CONTENT_DIR);
 }
 
@@ -59,50 +63,16 @@ function denyIfNotAdmin(request: Request): NextResponse | null {
   return null;
 }
 
-type PostMeta = {
-  slug: string;
-  title: string;
-  date: string;
-  category: string;
-  tags: string[];
-  description: string;
-  published: boolean;
-  author: string;
-  coverImage: string;
-};
+type PostMeta = ReturnType<typeof blogMetadata>;
 
 async function readPostMeta(contentDir: string, file: string): Promise<PostMeta | null> {
-  const fs = require('node:fs/promises');
-  const pathMod = require('node:path');
+  const slug = file.slice(0, -3);
+  if (!isBlogSlug(slug)) {
+    return null;
+  }
   try {
-    const content = await fs.readFile(pathMod.join(contentDir, file), 'utf-8');
-    const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
-    if (!frontmatterMatch?.[1]) {
-      return null;
-    }
-    const fm = frontmatterMatch[1];
-    const title = fm.match(/title:\s*"?([^"\n]+)"?/)?.[1] ?? file.replace('.md', '');
-    const date = fm.match(/date:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const category = fm.match(/category:\s*"?([^"\n]+)"?/)?.[1] ?? 'عمومی';
-    const author = fm.match(/author:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const description = fm.match(/description:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const coverImage = fm.match(/coverImage:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const published = fm.includes('published: true');
-    const tagsMatch = fm.match(/tags:\s*\[([^\]]*)\]/);
-    const tags = tagsMatch?.[1]
-      ? tagsMatch[1].split(',').map((t: string) => t.trim().replace(/['"]/g, ''))
-      : [];
-    return {
-      slug: file.replace('.md', ''),
-      title,
-      date,
-      category,
-      tags,
-      description,
-      published,
-      author,
-      coverImage,
-    };
+    const source = await fs.readFile(pathMod.join(contentDir, file), 'utf8');
+    return blogMetadata(slug, parseBlogDocument(source).data);
   } catch {
     return null;
   }
@@ -117,9 +87,24 @@ export async function GET(request: Request) {
 
     logApiEvent(request, { route: 'admin.content.get', event: 'request' });
 
-    const fs = require('node:fs/promises');
-    const pathMod = require('node:path');
-    const contentDir = pathMod.join(process.cwd(), CONTENT_DIR);
+    const contentDir = getContentDir();
+    const slug = new URL(request.url).searchParams.get('slug');
+    if (slug !== null) {
+      if (!isBlogSlug(slug)) {
+        return NextResponse.json({ ok: false }, { status: 400 });
+      }
+      try {
+        const source = await fs.readFile(pathMod.join(contentDir, `${slug}.md`), 'utf8');
+        const { data, content } = parseBlogDocument(source);
+        return NextResponse.json(
+          { ok: true, post: { ...blogMetadata(slug, data), content } },
+          { headers: { 'Cache-Control': 'private, no-store' } },
+        );
+      } catch (error) {
+        const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+        return NextResponse.json({ ok: false }, { status: missing ? 404 : 422 });
+      }
+    }
 
     let posts: PostMeta[] = [];
     try {
@@ -129,7 +114,7 @@ export async function GET(request: Request) {
       const metas = await Promise.all(mdFiles.map((f: string) => readPostMeta(contentDir, f)));
       posts = metas.filter((m): m is PostMeta => m !== null);
     } catch {
-      posts = [];
+      return NextResponse.json({ ok: false }, { status: 500 });
     }
 
     const categories = [...new Set(posts.map((p) => p.category))];
@@ -137,7 +122,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ ok: true, posts, categories, tags });
   } catch {
-    return NextResponse.json({ ok: true, posts: [], categories: [], tags: [] });
+    return NextResponse.json({ ok: false }, { status: 500 });
   }
 }
 
@@ -160,13 +145,14 @@ export async function POST(request: Request) {
   logApiEvent(request, { route: 'admin.content.post', event: 'request' });
 
   try {
-    const body = await request.json();
-    const { title, slug, category, tags, description, content, published, author, coverImage } = body;
-
-    if (!title || !slug) {
-      return NextResponse.json({ ok: false, error: 'عنوان و نامک الزامی هستند.' }, { status: 400 });
+    const edit = readBlogEdit(await request.json().catch(() => null));
+    if (!edit?.title || !edit.slug) {
+      return NextResponse.json(
+        { ok: false, error: 'عنوان، نامک و مقادیر معتبر الزامی هستند.' },
+        { status: 400 },
+      );
     }
-
+    const { slug, title, content = '', published = false, ...fields } = edit;
     const validSlug = safeSlug(slug);
     if (!validSlug) {
       return NextResponse.json(
@@ -176,8 +162,6 @@ export async function POST(request: Request) {
     }
 
     const contentDir = getContentDir();
-    const fs = require('node:fs/promises');
-    const pathMod = require('node:path');
     await fs.mkdir(contentDir, { recursive: true });
 
     const filePath = pathMod.join(contentDir, `${validSlug}.md`);
@@ -186,23 +170,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: 'مسیر نامعتبر است.' }, { status: 400 });
     }
 
-    const frontmatter = [
-      '---',
-      `title: "${title.replace(/"/g, '\\"')}"`,
-      `slug: "${validSlug}"`,
-      `date: "${new Date().toISOString().split('T')[0]}"`,
-      `author: "${(author ?? '').replace(/"/g, '\\"')}"`,
-      `category: "${(category ?? 'عمومی').replace(/"/g, '\\"')}"`,
-      `tags: [${(tags ?? []).map((t: string) => `"${String(t).replace(/"/g, '\\"')}"`).join(', ')}]`,
-      `description: "${(description ?? '').replace(/"/g, '\\"')}"`,
-      `coverImage: "${(coverImage ?? '').replace(/"/g, '\\"')}"`,
-      `published: ${published ?? false}`,
-      '---',
-      '',
-      content ?? '',
-    ].join('\n');
+    const document = writeBlogDocument({
+      data: {
+        slug: validSlug,
+        title,
+        date: new Date().toISOString().slice(0, 10),
+        author: '',
+        category: 'عمومی',
+        tags: [],
+        description: '',
+        coverImage: '',
+        ...fields,
+        published,
+      },
+      content,
+    });
 
-    await fs.writeFile(filePath, frontmatter, 'utf-8');
+    try {
+      await fs.writeFile(filePath, document, { encoding: 'utf8', flag: 'wx' });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        return NextResponse.json(
+          { ok: false, error: 'این نامک قبلاً استفاده شده است.' },
+          { status: 409 },
+        );
+      }
+      throw error;
+    }
 
     try {
       const { query } = await import('@/lib/server/db');
@@ -257,13 +251,11 @@ export async function PUT(request: Request) {
   logApiEvent(request, { route: 'admin.content.put', event: 'request' });
 
   try {
-    const body = await request.json();
-    const { slug, title, category, tags, description, content, published, author: authorBody, coverImage: coverImageBody } = body;
-
-    if (!slug) {
-      return NextResponse.json({ ok: false, error: 'نامک الزامی است.' }, { status: 400 });
+    const edit = readBlogEdit(await request.json().catch(() => null));
+    if (!edit) {
+      return NextResponse.json({ ok: false, error: 'اطلاعات مقاله نامعتبر است.' }, { status: 400 });
     }
-
+    const { slug, content, ...fields } = edit;
     const validSlug = safeSlug(slug);
     if (!validSlug) {
       return NextResponse.json(
@@ -273,8 +265,6 @@ export async function PUT(request: Request) {
     }
 
     const contentDir = getContentDir();
-    const fs = require('node:fs/promises');
-    const pathMod = require('node:path');
     const filePath = pathMod.join(contentDir, `${validSlug}.md`);
 
     const resolvedDir = pathMod.resolve(contentDir);
@@ -289,64 +279,25 @@ export async function PUT(request: Request) {
       return NextResponse.json({ ok: false, error: 'پست یافت نشد.' }, { status: 404 });
     }
 
-    const frontmatterMatch = existingContent.match(/^---\n([\s\S]*?)\n---/);
-    const bodyMatch = existingContent.match(/^---\n[\s\S]*?\n---\n([\s\S]*)$/);
-    const existingBody = bodyMatch?.[1]?.trim() ?? '';
-    const fm = frontmatterMatch?.[1] ?? '';
-
-    const date = fm.match(/date:\s*"?([^"\n]+)"?/)?.[1] ?? new Date().toISOString().split('T')[0];
-    const author = authorBody ?? fm.match(/author:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const coverImage = coverImageBody ?? fm.match(/coverImage:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const difficulty = fm.match(/difficulty:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const coverAlt = fm.match(/coverAlt:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const imageCaption = fm.match(/imageCaption:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const featured = fm.includes('featured: true');
-    const featuredRank = fm.match(/featuredRank:\s*(\d+)/)?.[1] ?? '';
-    const series = fm.match(/series:\s*"?([^"\n]+)"?/)?.[1] ?? '';
-    const seriesOrder = fm.match(/seriesOrder:\s*(\d+)/)?.[1] ?? '';
-
-    const newFmLines = [
-      '---',
-      `title: "${(title ?? fm.match(/title:\s*"?([^"\n]+)"?/)?.[1] ?? validSlug).replace(/"/g, '\\"')}"`,
-      `slug: "${validSlug}"`,
-      `date: "${date}"`,
-      `author: "${author}"`,
-      `category: "${(category ?? fm.match(/category:\s*"?([^"\n]+)"?/)?.[1] ?? 'عمومی').replace(/"/g, '\\"')}"`,
-      `tags: [${(tags ?? []).map((t: string) => `"${String(t).replace(/"/g, '\\"')}"`).join(', ')}]`,
-      `description: "${(description ?? fm.match(/description:\s*"?([^"\n]+)"?/)?.[1] ?? '').replace(/"/g, '\\"')}"`,
-      `coverImage: "${coverImage}"`,
-      `published: ${published ?? fm.includes('published: true')}`,
-    ];
-
-    if (difficulty) {
-      newFmLines.push(`difficulty: "${difficulty}"`);
+    let existing;
+    try {
+      existing = parseBlogDocument(existingContent);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: 'فرمت مقاله قابل خواندن نیست.' },
+        { status: 422 },
+      );
     }
-    if (coverAlt) {
-      newFmLines.push(`coverAlt: "${coverAlt}"`);
+    if (content !== undefined && !content.trim() && existing.content.trim()) {
+      return NextResponse.json(
+        { ok: false, error: 'متن مقالهٔ موجود نمی‌تواند خالی باشد.' },
+        { status: 400 },
+      );
     }
-    if (imageCaption) {
-      newFmLines.push(`imageCaption: "${imageCaption}"`);
-    }
-    if (featured) {
-      newFmLines.push('featured: true');
-    }
-    if (featuredRank) {
-      newFmLines.push(`featuredRank: ${featuredRank}`);
-    }
-    if (series) {
-      newFmLines.push(`series: "${series}"`);
-    }
-    if (seriesOrder) {
-      newFmLines.push(`seriesOrder: ${seriesOrder}`);
-    }
-
-    newFmLines.push('---', '', content ?? existingBody);
-
-    const newFm = newFmLines.join('\n');
-
-    const willBePublished = published ?? fm.includes('published: true');
-
-    await fs.writeFile(filePath, newFm, 'utf-8');
+    const data = { ...existing.data, ...fields };
+    const newFm = writeBlogDocument({ data, content: content ?? existing.content });
+    const willBePublished = fields.published === true && existing.data['published'] !== true;
+    await fs.writeFile(filePath, newFm, 'utf8');
 
     try {
       const { query } = await import('@/lib/server/db');
@@ -364,7 +315,7 @@ export async function PUT(request: Request) {
         await broadcastPushNotification(
           JSON.stringify({
             title: 'مطلب جدید در جعبه ابزار فارسی',
-            body: title ?? fm.match(/title:\s*"?([^"\n]+)"?/)?.[1] ?? validSlug,
+            body: blogMetadata(validSlug, data).title,
             url: `/blog/${validSlug}`,
             icon: '/icons/icon-192.png',
             badge: '/icons/badge-72.png',
@@ -416,8 +367,6 @@ export async function PATCH(request: Request) {
     }
 
     const contentDir = getContentDir();
-    const fs = require('node:fs/promises');
-    const pathMod = require('node:path');
     const resolvedDir = pathMod.resolve(contentDir);
 
     let processed = 0;
@@ -431,19 +380,28 @@ export async function PATCH(request: Request) {
         continue;
       }
       try {
-        let content = await fs.readFile(filePath, 'utf-8');
-
-        if (action === 'publish') {
-          content = content.replace('published: false', 'published: true');
-          await fs.writeFile(filePath, content, 'utf-8');
+        if (action === 'delete') {
+          await fs.unlink(filePath);
           processed++;
+          continue;
+        }
+        const source = await fs.readFile(filePath, 'utf8');
+        const post = parseBlogDocument(source);
+        const published = action === 'publish';
+        if (post.data['published'] === published) {
+          processed++;
+          continue;
+        }
+        post.data['published'] = published;
+        await fs.writeFile(filePath, writeBlogDocument(post), 'utf8');
+        processed++;
+        if (published) {
           try {
             const { broadcastPushNotification } = await import('@/lib/server/push');
-            const titleMatch = content.match(/title:\s*"?([^"\n]+)"?/);
             await broadcastPushNotification(
               JSON.stringify({
                 title: 'مطلب جدید در جعبه ابزار فارسی',
-                body: titleMatch?.[1] ?? validSlug,
+                body: blogMetadata(validSlug, post.data).title,
                 url: `/blog/${validSlug}`,
                 icon: '/icons/icon-192.png',
                 badge: '/icons/badge-72.png',
@@ -453,13 +411,6 @@ export async function PATCH(request: Request) {
           } catch {
             // push is best-effort
           }
-        } else if (action === 'unpublish') {
-          content = content.replace('published: true', 'published: false');
-          await fs.writeFile(filePath, content, 'utf-8');
-          processed++;
-        } else if (action === 'delete') {
-          await fs.unlink(filePath);
-          processed++;
         }
       } catch {
         continue;
@@ -522,8 +473,6 @@ export async function DELETE(request: Request) {
     }
 
     const contentDir = getContentDir();
-    const fs = require('node:fs/promises');
-    const pathMod = require('node:path');
     const filePath = pathMod.join(contentDir, `${validSlug}.md`);
 
     const resolvedDir = pathMod.resolve(contentDir);

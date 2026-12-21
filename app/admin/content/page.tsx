@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Card from '@/shared/ui/Card';
 import Button from '@/shared/ui/Button';
@@ -38,24 +39,24 @@ const MARKDOWN_TOOLBAR = [
   { label: '> ', action: 'quote', title: 'نقل‌قول' },
 ];
 
-function renderMarkdownPreview(md: string): string {
-  const html = md
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/`(.+?)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" class="text-primary underline">$1</a>')
-    .replace(
-      /^> (.+)$/gm,
-      '<blockquote class="border-e-4 border-primary ps-4 text-(--text-muted) italic">$1</blockquote>',
-    )
-    .replace(/^- (.+)$/gm, '<li>$1</li>')
-    .replace(/^---$/gm, '<hr class="border-(--border-light)" />')
-    .replace(/\n\n/g, '</p><p>')
-    .replace(/\n/g, '<br/>');
-  return `<p>${html}</p>`;
+const AdminMarkdownPreview = dynamic(
+  () => import('@/components/features/blog/AdminMarkdownPreview'),
+  {
+    loading: () => <LoadingSpinner size="sm" />,
+  },
+);
+
+async function submitContent(method: string, payload: object) {
+  const response = await fetch('/api/admin/content', {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  if (!response.ok || result?.ok !== true) {
+    throw new Error('Article update failed');
+  }
+  return result;
 }
 
 function applyMarkdownAction(textarea: HTMLTextAreaElement, action: string): string {
@@ -123,88 +124,18 @@ export default function ContentPage() {
   const [newTag, setNewTag] = useState('');
   const [editingTag, setEditingTag] = useState<string | null>(null);
 
-  const autoSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastAutoSaveRef = useRef<number>(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const editorFormRef = useRef(editorForm);
-
-  useEffect(() => {
-    editorFormRef.current = editorForm;
-  }, [editorForm]);
-
-  const handleAutoSave = useCallback(async () => {
-    const form = editorFormRef.current;
-    if (!form.title || !form.slug) {
-      return;
-    }
-    try {
-      const tagsArray = form.tags
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
-
-      if (editingPost) {
-        await fetch('/api/admin/content', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            slug: editingPost.slug,
-            title: form.title,
-            category: form.category,
-            tags: tagsArray,
-            description: form.description,
-            content: form.content,
-            published: form.published,
-            author: form.author,
-            coverImage: form.coverImage,
-          }),
-        });
-      } else {
-        const slug = form.slug.replace(/\s+/g, '-').toLowerCase();
-        await fetch('/api/admin/content', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            slug,
-            title: form.title,
-            category: form.category,
-            tags: tagsArray,
-            description: form.description,
-            content: form.content,
-            published: form.published,
-            author: form.author,
-            coverImage: form.coverImage,
-          }),
-        });
-      }
-      showToast('پیش‌نویس ذخیره شد', 'info');
-    } catch {
-      showToast('خطا در ذخیره خودکار', 'error');
-    }
-  }, [editingPost, showToast]);
-
-  useEffect(() => {
-    if (!showEditor) {
-      return;
-    }
-    autoSaveRef.current = setInterval(() => {
-      const now = Date.now();
-      if (now - lastAutoSaveRef.current > 25000) {
-        lastAutoSaveRef.current = now;
-        handleAutoSave();
-      }
-    }, 30000);
-    return () => {
-      if (autoSaveRef.current) {
-        clearInterval(autoSaveRef.current);
-      }
-    };
-  }, [showEditor, handleAutoSave]);
+  const editorRequest = useRef(0);
+  const savePending = useRef(false);
+  const lastSaved = useRef<typeof editorForm | null>(null);
 
   const fetchPosts = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/content');
       const data = await res.json();
+      if (!res.ok || data?.ok !== true) {
+        throw new Error('Article list unavailable');
+      }
       setPosts(data.posts ?? []);
       setCategories(data.categories ?? []);
       setTags(data.tags ?? []);
@@ -257,95 +188,136 @@ export default function ContentPage() {
     });
   }, []);
 
-  const openEditor = useCallback((post?: BlogPost) => {
-    if (post) {
-      setEditingPost(post);
-      setEditorForm({
-        title: post.title,
-        slug: post.slug,
-        category: post.category,
-        tags: post.tags.join(', '),
-        description: post.description,
-        content: '',
-        published: post.published,
-        author: post.author,
-        coverImage: post.coverImage,
-      });
-    } else {
-      setEditingPost(null);
-      setEditorForm({
-        title: '',
-        slug: '',
-        category: 'آموزشی',
-        tags: '',
-        description: '',
-        content: '',
-        published: false,
-        author: '',
-        coverImage: '',
-      });
-    }
-    setPreviewMode(false);
-    setShowEditor(true);
-  }, []);
+  const openEditor = useCallback(
+    async (post?: BlogPost) => {
+      if (savePending.current) {
+        return;
+      }
+      const requestId = ++editorRequest.current;
+      let article: (BlogPost & { content: string }) | null = null;
+      if (post) {
+        try {
+          const response = await fetch(`/api/admin/content?slug=${encodeURIComponent(post.slug)}`, {
+            cache: 'no-store',
+          });
+          const result = await response.json();
+          if (requestId !== editorRequest.current) {
+            return;
+          }
+          if (
+            !response.ok ||
+            result?.ok !== true ||
+            result.post?.slug !== post.slug ||
+            typeof result.post?.content !== 'string'
+          ) {
+            throw new Error('Article unavailable');
+          }
+          article = result.post;
+        } catch {
+          if (requestId === editorRequest.current) {
+            showToast('متن مقاله بارگذاری نشد. دوباره تلاش کنید.', 'error');
+          }
+          return;
+        }
+      }
+      const form = {
+        title: article?.title ?? '',
+        slug: article?.slug ?? '',
+        category: article?.category ?? 'آموزشی',
+        tags: article?.tags.join(', ') ?? '',
+        description: article?.description ?? '',
+        content: article?.content ?? '',
+        published: article?.published ?? false,
+        author: article?.author ?? '',
+        coverImage: article?.coverImage ?? '',
+      };
+      setEditingPost(article);
+      setEditorForm(form);
+      lastSaved.current = form;
+      setPreviewMode(false);
+      setShowEditor(true);
+    },
+    [showToast],
+  );
 
-  const handleSave = useCallback(async () => {
-    if (!editorForm.title || !editorForm.slug) {
-      showToast('عنوان و نامک الزامی هستند', 'error');
+  const handleSave = useCallback(
+    async (automatic = false) => {
+      if (savePending.current) {
+        return;
+      }
+      if (!editorForm.title.trim() || !editorForm.slug.trim()) {
+        if (!automatic) {
+          showToast('عنوان و نامک الزامی هستند', 'error');
+        }
+        return;
+      }
+      if (
+        automatic &&
+        (editingPost?.published === true ||
+          editorForm.published ||
+          lastSaved.current === editorForm)
+      ) {
+        return;
+      }
+      savePending.current = true;
+      setSaving(true);
+      try {
+        const slug = editingPost?.slug ?? editorForm.slug.trim().replace(/\s+/g, '-').toLowerCase();
+        const tags =
+          editingPost?.tags.join(', ') === editorForm.tags
+            ? editingPost.tags
+            : editorForm.tags
+                .split(',')
+                .map((tag) => tag.trim())
+                .filter(Boolean);
+        const payload = { ...editorForm, slug, tags };
+        await submitContent(editingPost ? 'PUT' : 'POST', payload);
+        lastSaved.current = editorForm;
+        if (automatic) {
+          if (!editingPost) {
+            setEditingPost({ ...payload, date: '' });
+            if (editorForm.slug !== slug) {
+              const normalized = { ...editorForm, slug };
+              lastSaved.current = normalized;
+              setEditorForm((current) =>
+                current === editorForm ? normalized : { ...current, slug },
+              );
+            }
+          }
+          showToast('پیش‌نویس ذخیره شد', 'info');
+        } else {
+          showToast(editingPost ? 'مقاله بروزرسانی شد' : 'مقاله ایجاد شد', 'success');
+          setShowEditor(false);
+          setLoading(true);
+        }
+        await fetchPosts();
+      } catch {
+        showToast(automatic ? 'خطا در ذخیره خودکار' : 'خطا در ذخیره مقاله', 'error');
+      } finally {
+        savePending.current = false;
+        setSaving(false);
+      }
+    },
+    [editorForm, editingPost, showToast, fetchPosts],
+  );
+
+  // Only changed drafts may be saved in the background. Publishing and
+  // editing a published post require an explicit save.
+  useEffect(() => {
+    if (
+      !showEditor ||
+      saving ||
+      editingPost?.published === true ||
+      editorForm.published ||
+      lastSaved.current === editorForm
+    ) {
       return;
     }
-    setSaving(true);
-    try {
-      const slug = editorForm.slug.replace(/\s+/g, '-').toLowerCase();
-      const tagsArray = editorForm.tags
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
-
-      if (editingPost) {
-        await fetch('/api/admin/content', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            slug: editingPost.slug,
-            title: editorForm.title,
-            category: editorForm.category,
-            tags: tagsArray,
-            description: editorForm.description,
-            content: editorForm.content,
-            published: editorForm.published,
-            author: editorForm.author,
-            coverImage: editorForm.coverImage,
-          }),
-        });
-        showToast('مقاله بروزرسانی شد', 'success');
-      } else {
-        await fetch('/api/admin/content', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            slug,
-            title: editorForm.title,
-            category: editorForm.category,
-            tags: tagsArray,
-            description: editorForm.description,
-            content: editorForm.content,
-            published: editorForm.published,
-            author: editorForm.author,
-            coverImage: editorForm.coverImage,
-          }),
-        });
-        showToast('مقاله ایجاد شد', 'success');
-      }
-      setShowEditor(false);
-      setLoading(true);
-      await fetchPosts();
-    } catch {
-      showToast('خطا در ذخیره مقاله', 'error');
-    } finally {
-      setSaving(false);
-    }
-  }, [editorForm, editingPost, showToast, fetchPosts]);
+    const timeout = setTimeout(() => {
+      void handleSave(true);
+    }, 30000);
+    return () => clearTimeout(timeout);
+  }, [editingPost, editorForm, handleSave, saving, showEditor]);
 
   const handleBulkAction = useCallback(
     async (action: 'publish' | 'unpublish' | 'delete') => {
@@ -364,17 +336,17 @@ export default function ContentPage() {
       }
 
       try {
-        await fetch('/api/admin/content', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, slugs }),
-        });
+        const result = await submitContent('PATCH', { action, slugs });
         const actionLabels: Record<string, string> = {
           publish: 'منتشر شد',
           unpublish: 'پیش‌نویس شد',
           delete: 'حذف شد',
         };
-        showToast(`${slugs.length} مقاله ${actionLabels[action]}`, 'success');
+        if (result.processed === slugs.length) {
+          showToast(`${slugs.length} مقاله ${actionLabels[action]}`, 'success');
+        } else {
+          showToast('عملیات برای بعضی مقاله‌ها انجام نشد. فهرست را بررسی کنید.', 'error');
+        }
         setSelectedIds(new Set());
         setLoading(true);
         await fetchPosts();
@@ -388,11 +360,7 @@ export default function ContentPage() {
   const handleDeleteSingle = useCallback(
     async (slug: string) => {
       try {
-        await fetch('/api/admin/content', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug }),
-        });
+        await submitContent('DELETE', { slug });
         showToast('مقاله حذف شد', 'success');
         setShowDeleteConfirm(null);
         setLoading(true);
@@ -826,7 +794,11 @@ export default function ContentPage() {
 
       <Modal
         isOpen={showEditor}
-        onClose={() => setShowEditor(false)}
+        onClose={() => {
+          if (!savePending.current) {
+            setShowEditor(false);
+          }
+        }}
         title={editingPost ? 'ویرایش مقاله' : 'مقاله جدید'}
         maxWidth="max-w-4xl"
       >
@@ -852,6 +824,7 @@ export default function ContentPage() {
               </label>
               <input
                 type="text"
+                disabled={!!editingPost || saving}
                 value={editorForm.slug}
                 onChange={(e) => setEditorForm({ ...editorForm, slug: e.target.value })}
                 className="w-full rounded-md border border-(--border-medium) bg-(--surface-1) px-4 py-2 font-mono text-sm text-(--text-primary)"
@@ -982,10 +955,9 @@ export default function ContentPage() {
                 <div
                   className="min-h-[300px] p-4 text-sm leading-relaxed text-(--text-primary) prose prose-sm max-w-none"
                   dir="rtl"
-                  dangerouslySetInnerHTML={{
-                    __html: renderMarkdownPreview(editorForm.content),
-                  }}
-                />
+                >
+                  <AdminMarkdownPreview content={editorForm.content} />
+                </div>
               ) : (
                 <textarea
                   ref={textareaRef}
@@ -1008,10 +980,10 @@ export default function ContentPage() {
               label="منتشر شده"
             />
             <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setShowEditor(false)}>
+              <Button variant="secondary" disabled={saving} onClick={() => setShowEditor(false)}>
                 انصراف
               </Button>
-              <Button onClick={handleSave} isLoading={saving}>
+              <Button onClick={() => handleSave()} isLoading={saving}>
                 {editingPost ? 'بروزرسانی' : 'ایجاد مقاله'}
               </Button>
             </div>

@@ -153,6 +153,7 @@
     "pg": "^8.21.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-markdown": "10.1.0",
     "redis": "^4.7.1",
     "rehype-highlight": "^7.0.2",
     "rehype-raw": "^7.0.0",

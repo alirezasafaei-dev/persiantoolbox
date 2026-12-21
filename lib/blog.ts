@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import matter from 'gray-matter';
+import { parseBlogDocument } from '@/lib/blog-document';
 import { isBlogSlug } from '@/lib/blog-path';
 import { renderBlogMarkdown } from '@/lib/blog-markdown';
 import { getCanonicalCategory, normalizeCategoryLabel } from '@/lib/blog-normalize';
@@ -122,8 +122,7 @@ function getRawPostBySlug(slug: string): RawPostRecord {
   ensurePostsDirectory();
   const fullPath = path.join(getPostsDir(), `${slug}.md`);
   const fileContents = fs.readFileSync(fullPath, 'utf8');
-  const { data, content } = matter(fileContents);
-  return { data: data as Record<string, unknown>, content };
+  return parseBlogDocument(fileContents);
 }
 
 function mapPostRecord(
@@ -152,7 +151,7 @@ function mapPostRecord(
     coverImage: String(data['coverImage'] ?? ''),
     coverAlt: String(data['coverAlt'] ?? ''),
     imageCaption: String(data['imageCaption'] ?? ''),
-    published: Boolean(data['published'] ?? false),
+    published: data['published'] === true,
     content,
     contentHtml,
     series: (() => {
