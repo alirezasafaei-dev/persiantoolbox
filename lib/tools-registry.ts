@@ -756,7 +756,8 @@ const rawToolsRegistry: RawToolEntry[] = [
     id: 'shamsi-gregorian',
     path: '/date-tools/shamsi-gregorian',
     title: 'تبدیل تاریخ شمسی و میلادی رایگان - جعبه ابزار فارسی',
-    description: 'تبدیل آنی تاریخ شمسی (هجری خورشیدی) به میلادی (گریگورین) و بالعکس',
+    description:
+      'تاریخ شمسی را به میلادی یا میلادی را به شمسی تبدیل کنید. تاریخ تولد یا تاریخ امروز را با روز هفته ببینید و نتیجهٔ عددی را برای فرم‌ها کپی کنید.',
     keywords: [
       'تبدیل تاریخ',
       'تاریخ شمسی',
@@ -766,7 +767,7 @@ const rawToolsRegistry: RawToolEntry[] = [
       'persian calendar',
     ],
     indexable: true,
-    lastModified: '2026-12-12',
+    lastModified: '2026-12-21',
     kind: 'tool',
     category: categoryOrThrow('date'),
   },

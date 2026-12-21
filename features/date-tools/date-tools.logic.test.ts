@@ -195,3 +195,53 @@ describe('date tools logic', () => {
     expect(back).toEqual(greg);
   });
 });
+
+describe('Persian calendar conversion boundaries', () => {
+  it.each([
+    [1, 1, 1, 622, 3, 22],
+    [978, 1, 1, 1599, 3, 21],
+    [979, 1, 1, 1600, 3, 21],
+    [1399, 12, 30, 2021, 3, 20],
+    [1403, 12, 30, 2025, 3, 20],
+    [1405, 1, 1, 2026, 3, 21],
+    [1635, 1, 1, 2256, 3, 20],
+  ])('converts %i/%i/%i both ways using the same leap rule', (jy, jm, jd, gy, gm, gd) => {
+    expect(jalaliToGregorian(jy, jm, jd)).toEqual({ year: gy, month: gm, day: gd });
+    expect(gregorianToJalali(gy, gm, gd)).toEqual({ year: jy, month: jm, day: jd });
+  });
+
+  it('round-trips the first and last day of every supported Persian year', () => {
+    const failures: number[] = [];
+    for (let year = 1; year <= 3177; year++) {
+      const lastDay = isLeapJalali(year) ? 30 : 29;
+      const first = jalaliToGregorian(year, 1, 1);
+      const last = jalaliToGregorian(year, 12, lastDay);
+      const fromFirst = gregorianToJalali(first.year, first.month, first.day);
+      const fromLast = gregorianToJalali(last.year, last.month, last.day);
+      if (
+        !isValidGregorianDate(first) ||
+        !isValidGregorianDate(last) ||
+        fromFirst.year !== year ||
+        fromFirst.month !== 1 ||
+        fromFirst.day !== 1 ||
+        fromLast.year !== year ||
+        fromLast.month !== 12 ||
+        fromLast.day !== lastDay ||
+        (year < 3177 && differenceInDays(last, jalaliToGregorian(year + 1, 1, 1)) !== 1)
+      )
+        failures.push(year);
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+  });
+
+  it('returns an error instead of an impossible Persian date outside the supported interval', () => {
+    const first = jalaliToGregorian(1, 1, 1);
+    const last = jalaliToGregorian(3177, 12, isLeapJalali(3177) ? 30 : 29);
+    for (const date of [addDays(first, -1), addDays(last, 1), { year: 9999, month: 1, day: 1 }]) {
+      expect(convertDate({ date, from: 'gregorian', to: 'jalali' })).toMatchObject({
+        ok: false,
+        error: { code: 'OUT_OF_JALALI_RANGE' },
+      });
+    }
+  });
+});

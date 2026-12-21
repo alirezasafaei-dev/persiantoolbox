@@ -49,7 +49,7 @@ describe('sitemap lastModified integrity', () => {
     ['/tools/invoice-generator', '2026-11-21'],
     ['/career-tools/work-certificate', '2026-11-27'],
     ['/date-tools/date-difference', '2026-12-20'],
-    ['/date-tools/shamsi-gregorian', '2026-12-12'],
+    ['/date-tools/shamsi-gregorian', '2026-12-21'],
     ['/pdf-tools', '2026-12-12'],
     ['/writing-tools/formal-letter', '2026-12-12'],
   ])('reports the verified substantive update date for %s', async (path, lastModified) => {

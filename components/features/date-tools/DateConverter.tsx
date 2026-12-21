@@ -1,14 +1,17 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { Card } from '@/components/ui';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react';
 import {
-  jalaliToGregorian,
+  convertDate,
+  getWeekdayName,
   gregorianToJalali,
-  isValidJalaliDate,
-  isValidGregorianDate,
   parseDatePartsInput,
+  splitDateInput,
+  type DateParts,
+  type DatePartsInput,
 } from '@/features/date-tools/date-tools.logic';
+import { tehranToday } from '@/features/date-tools/days-until';
+import { useToolFunnel } from '@/shared/analytics/useToolFunnel';
 import { useToast } from '@/shared/ui/toast-context';
 
 const persianMonths = [
@@ -40,230 +43,220 @@ const gregorianMonths = [
   'دسامبر',
 ];
 
+type Calendar = 'jalali' | 'gregorian';
+const labels = { year: 'سال', month: 'ماه', day: 'روز' };
+const fields = ['year', 'month', 'day'] as const;
+const empty = { year: '', month: '', day: '' };
+const metadata = { tool_id: 'shamsi-gregorian', category: 'date-tools' };
+
+function formatDate(date: DateParts, separator: string) {
+  return fields
+    .map((key) => String(date[key]).padStart(key === 'year' ? 4 : 2, '0'))
+    .join(separator);
+}
+
+function convert(input: DatePartsInput, from: Calendar) {
+  if (
+    input.year.trim().length > 4 ||
+    input.month.trim().length > 2 ||
+    input.day.trim().length > 2
+  ) {
+    return null;
+  }
+  const parsed = parseDatePartsInput(input);
+  if (!parsed) {
+    return null;
+  }
+  const to = from === 'jalali' ? 'gregorian' : 'jalali';
+  const result = convertDate({ date: parsed, from, to });
+  if (!result.ok) {
+    return result;
+  }
+  const date = result.data;
+  const months = to === 'jalali' ? persianMonths : gregorianMonths;
+  const weekday = getWeekdayName(to === 'gregorian' ? date : parsed);
+  return {
+    ok: true as const,
+    label: `${weekday}، ${date.day.toLocaleString('fa-IR')} ${
+      months[date.month - 1]
+    } ${date.year.toLocaleString('fa-IR', { useGrouping: false })}`,
+    numeric: formatDate(date, to === 'jalali' ? '/' : '-'),
+  };
+}
+
 export default function DateConverterPage() {
   const { showToast } = useToast();
-  const [mode, setMode] = useState<'shamsi-to-gregorian' | 'gregorian-to-shamsi'>(
-    'shamsi-to-gregorian',
-  );
+  const { start, complete } = useToolFunnel(metadata);
+  const [from, setFrom] = useState<Calendar>('jalali');
+  const [drafts, setDrafts] = useState({ jalali: empty, gregorian: empty });
+  const inputs = useRef<HTMLDivElement>(null);
+  const jalali = from === 'jalali';
+  const name = jalali ? 'شمسی' : 'میلادی';
+  const prefix = jalali ? 'shamsi' : 'greg';
+  const input = drafts[from];
+  const result = convert(input, from);
+  const answer = result?.ok ? result.numeric : null;
+  const filled = fields.every((field) => input[field].trim());
+  const invalid = !answer && (filled || input.year.trim().length > 4);
+  const example = jalali ? '۱۴۰۳۰۱۰۱' : '20240320';
 
-  const [shamsiYear, setShamsiYear] = useState('');
-  const [shamsiMonth, setShamsiMonth] = useState('');
-  const [shamsiDay, setShamsiDay] = useState('');
-
-  const [gregorianYear, setGregorianYear] = useState('');
-  const [gregorianMonth, setGregorianMonth] = useState('');
-  const [gregorianDay, setGregorianDay] = useState('');
-
-  const result = useMemo(() => {
-    if (mode === 'shamsi-to-gregorian') {
-      const date = parseDatePartsInput({ year: shamsiYear, month: shamsiMonth, day: shamsiDay });
-      if (!date || !isValidJalaliDate(date)) {
-        return null;
-      }
-      try {
-        const g = jalaliToGregorian(date.year, date.month, date.day);
-        return {
-          title: 'تاریخ میلادی',
-          date: `${gregorianMonths[g.month - 1]} ${g.day}, ${g.year}`,
-          iso: `${g.year}-${String(g.month).padStart(2, '0')}-${String(g.day).padStart(2, '0')}`,
-        };
-      } catch {
-        return null;
-      }
-    } else {
-      const date = parseDatePartsInput({
-        year: gregorianYear,
-        month: gregorianMonth,
-        day: gregorianDay,
-      });
-      if (!date || !isValidGregorianDate(date)) {
-        return null;
-      }
-      try {
-        const p = gregorianToJalali(date.year, date.month, date.day);
-        return {
-          title: 'تاریخ شمسی',
-          date: `${p.day} ${persianMonths[p.month - 1]} ${p.year}`,
-          iso: `${p.year}/${String(p.month).padStart(2, '0')}/${String(p.day).padStart(2, '0')}`,
-        };
-      } catch {
-        return null;
-      }
+  useLayoutEffect(() => {
+    // Keep a date typed while the server-rendered form was waiting for hydration.
+    const read = (key: string) =>
+      inputs.current?.querySelector<HTMLInputElement>(`#shamsi-${key}`)?.value ?? '';
+    const draft = { year: read('year'), month: read('month'), day: read('day') };
+    if (draft.year || draft.month || draft.day) {
+      setDrafts({ jalali: splitDateInput(draft.year) ?? draft, gregorian: empty });
     }
-  }, [mode, shamsiYear, shamsiMonth, shamsiDay, gregorianYear, gregorianMonth, gregorianDay]);
+  }, []);
 
-  const activeInputs =
-    mode === 'shamsi-to-gregorian'
-      ? [shamsiYear, shamsiMonth, shamsiDay]
-      : [gregorianYear, gregorianMonth, gregorianDay];
-  const invalidDate = !result && activeInputs.every((part) => part.trim());
+  useEffect(() => {
+    if (answer) {
+      complete();
+    }
+  }, [answer, complete]);
+
+  function update(next: DatePartsInput) {
+    if (fields.some((field) => next[field].trim())) {
+      start();
+    }
+    setDrafts((prev) => ({ ...prev, [from]: next }));
+  }
+
+  function change(field: keyof DatePartsInput, value: string) {
+    // A two-digit day avoids committing a partially typed date such as 1403/01/1_.
+    const full = field === 'year' ? splitDateInput(value) : null;
+    update(full?.day.length === 2 ? full : { ...input, [field]: value });
+  }
+
+  function commitShortDate() {
+    const full = splitDateInput(input.year);
+    if (full) {
+      update(full);
+    }
+  }
+
+  function paste(event: ClipboardEvent<HTMLInputElement>) {
+    const full = splitDateInput(event.clipboardData.getData('text/plain'));
+    if (!full) {
+      return;
+    }
+    event.preventDefault();
+    update(full);
+  }
+
+  function today() {
+    const parts = splitDateInput(tehranToday());
+    const date = parts && parseDatePartsInput(parts);
+    if (!date) {
+      return;
+    }
+    const value = jalali ? gregorianToJalali(date.year, date.month, date.day) : date;
+    update({ year: String(value.year), month: String(value.month), day: String(value.day) });
+  }
+
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast('کپی شد');
+    } catch {
+      showToast('کپی انجام نشد. تاریخ عددی را انتخاب و کپی کنید.', 'error');
+    }
+  }
 
   return (
-    <div className="space-y-8">
-      <section className="relative overflow-hidden section-surface p-6 md:p-10">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-success-rgb)/0.15),transparent_55%)]" />
-        <div className="relative space-y-4">
-          <h1 className="text-3xl md:text-4xl font-bold text-(--text-primary)">
-            تبدیل تاریخ شمسی و میلادی
-          </h1>
-          <p className="text-base md:text-lg text-(--text-muted) leading-relaxed">
-            تاریخ شمسی (هجری خورشیدی) و میلادی (گریگورین) را به‌صورت آنی به یکدیگر تبدیل کنید.
-          </p>
+    <div className="space-y-4">
+      <h1 className="text-xl! font-bold leading-relaxed! text-(--text-primary) sm:text-3xl!">
+        تبدیل تاریخ شمسی و میلادی
+      </h1>
+      <div className="section-surface space-y-2 p-3! sm:space-y-4 sm:p-5!">
+        <div role="group" aria-label="جهت تبدیل" className="grid grid-cols-2 gap-2">
+          {(['jalali', 'gregorian'] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={from === option}
+              className="min-h-11 rounded-xl border border-(--border-light) px-1 text-sm font-semibold text-(--text-primary) aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-(--text-inverted)"
+              onClick={() => setFrom(option)}
+            >
+              {option === 'jalali' ? 'شمسی به میلادی' : 'میلادی به شمسی'}
+            </button>
+          ))}
         </div>
-      </section>
-
-      <div className="flex flex-wrap gap-2">
-        {[
-          { value: 'shamsi-to-gregorian', label: 'شمسی → میلادی' },
-          { value: 'gregorian-to-shamsi', label: 'میلادی → شمسی' },
-        ].map((opt) => (
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <h2 className="text-base! font-semibold text-(--text-primary)">تاریخ {name}</h2>
           <button
-            key={opt.value}
             type="button"
-            onClick={() => setMode(opt.value as typeof mode)}
-            aria-pressed={mode === opt.value}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-all ${
-              mode === opt.value
-                ? 'bg-primary text-(--text-inverted)'
-                : 'bg-(--surface-1) text-(--text-primary) border border-(--border-light)'
-            }`}
+            className="min-h-11 text-sm font-semibold text-primary"
+            onClick={today}
           >
-            {opt.label}
+            امروز به وقت تهران
           </button>
-        ))}
-      </div>
-
-      {mode === 'shamsi-to-gregorian' ? (
-        <Card className="p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-(--text-primary)">تاریخ شمسی</h2>
-          <div className="grid gap-4 grid-cols-3">
-            <div>
-              <label htmlFor="shamsi-year" className="text-sm text-(--text-muted)">
-                سال
-              </label>
+        </div>
+        <div ref={inputs} className="grid grid-cols-[1.4fr_1fr_1fr] gap-2 sm:gap-4">
+          {fields.map((field) => (
+            <label key={field} className="min-w-0 text-sm text-(--text-secondary)">
+              {labels[field]}
               <input
-                id="shamsi-year"
+                id={`${prefix}-${field}`}
+                aria-label={`${labels[field]} ${name}`}
+                aria-describedby={invalid ? 'converter-help converter-error' : 'converter-help'}
+                aria-invalid={invalid}
                 type="text"
                 inputMode="numeric"
-                value={shamsiYear}
-                onChange={(e) => setShamsiYear(e.target.value)}
-                placeholder="۱۴۰۵"
-                className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
-                aria-label="سال شمسی"
+                dir="ltr"
+                autoComplete="off"
+                className="mt-1 min-h-12 w-full rounded-xl border border-(--border-light) bg-(--surface-1) p-2 text-center text-base tabular-nums text-(--text-primary) focus:border-primary"
+                value={input[field]}
+                placeholder={
+                  (jalali
+                    ? { year: '۱۴۰۳', month: '۰۱', day: '۰۱' }
+                    : { year: '2024', month: '03', day: '20' })[field]
+                }
+                onChange={(e) => change(field, e.target.value)}
+                onBlur={field === 'year' ? commitShortDate : undefined}
+                onPaste={paste}
               />
+            </label>
+          ))}
+        </div>
+        {invalid ? (
+          <p id="converter-error" role="alert" className="text-sm leading-6 text-danger">
+            {result && !result.ok && result.error.code === 'OUT_OF_JALALI_RANGE'
+              ? result.error.message
+              : 'تاریخ واردشده معتبر نیست. سال، ماه و روز را بررسی کنید.'}
+          </p>
+        ) : null}
+        <div aria-live="polite" aria-atomic="true" className="empty:hidden">
+          {result?.ok ? (
+            <div className="rounded-xl border border-success/30 bg-[rgb(var(--color-success-rgb)/0.05)] p-3 text-center sm:text-start">
+              <h2 className="text-sm! font-semibold text-(--text-secondary)">
+                تاریخ {jalali ? 'میلادی' : 'شمسی'}
+              </h2>
+              <p className="my-1 text-lg font-bold text-(--text-primary)">{result.label}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <bdi
+                  dir="ltr"
+                  className="select-all font-mono text-lg font-bold text-(--text-primary)"
+                >
+                  {result.numeric}
+                </bdi>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-xl bg-primary px-5 text-sm font-bold text-(--text-inverted)"
+                  onClick={() => void copy(result.numeric)}
+                >
+                  کپی
+                </button>
+              </div>
             </div>
-            <div>
-              <label htmlFor="shamsi-month" className="text-sm text-(--text-muted)">
-                ماه
-              </label>
-              <input
-                id="shamsi-month"
-                type="text"
-                inputMode="numeric"
-                value={shamsiMonth}
-                onChange={(e) => setShamsiMonth(e.target.value)}
-                placeholder="۳"
-                className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
-                aria-label="ماه شمسی"
-              />
-            </div>
-            <div>
-              <label htmlFor="shamsi-day" className="text-sm text-(--text-muted)">
-                روز
-              </label>
-              <input
-                id="shamsi-day"
-                type="text"
-                inputMode="numeric"
-                value={shamsiDay}
-                onChange={(e) => setShamsiDay(e.target.value)}
-                placeholder="۲۶"
-                className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
-                aria-label="روز شمسی"
-              />
-            </div>
-          </div>
-        </Card>
-      ) : (
-        <Card className="p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-(--text-primary)">تاریخ میلادی</h2>
-          <div className="grid gap-4 grid-cols-3">
-            <div>
-              <label htmlFor="greg-year" className="text-sm text-(--text-muted)">
-                سال
-              </label>
-              <input
-                id="greg-year"
-                type="text"
-                inputMode="numeric"
-                value={gregorianYear}
-                onChange={(e) => setGregorianYear(e.target.value)}
-                placeholder="2026"
-                className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
-                aria-label="سال میلادی"
-              />
-            </div>
-            <div>
-              <label htmlFor="greg-month" className="text-sm text-(--text-muted)">
-                ماه
-              </label>
-              <input
-                id="greg-month"
-                type="text"
-                inputMode="numeric"
-                value={gregorianMonth}
-                onChange={(e) => setGregorianMonth(e.target.value)}
-                placeholder="6"
-                className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
-                aria-label="ماه میلادی"
-              />
-            </div>
-            <div>
-              <label htmlFor="greg-day" className="text-sm text-(--text-muted)">
-                روز
-              </label>
-              <input
-                id="greg-day"
-                type="text"
-                inputMode="numeric"
-                value={gregorianDay}
-                onChange={(e) => setGregorianDay(e.target.value)}
-                placeholder="16"
-                className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
-                aria-label="روز میلادی"
-              />
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {invalidDate ? (
-        <p
-          role="alert"
-          className="rounded-md border border-danger/30 bg-[rgb(var(--color-danger-rgb)/0.08)] px-4 py-3 text-sm text-danger"
-        >
-          تاریخ واردشده معتبر نیست. سال، ماه و روز را با عدد صحیح وارد کنید و تعداد روزهای ماه را
-          بررسی کنید.
+          ) : null}
+        </div>
+        <p id="converter-help" className="text-sm leading-6 text-(--text-secondary)">
+          تاریخ کامل را در هر کادر بچسبانید یا ۸ رقم مثل <bdi dir="ltr">{example}</bdi> را در کادر
+          سال بنویسید.
         </p>
-      ) : null}
-
-      {result ? (
-        <Card className="p-6 space-y-3 border-success/30 bg-[rgb(var(--color-success-rgb)/0.05)]">
-          <h3 className="text-lg font-semibold text-(--text-primary)">{result.title}</h3>
-          <div className="text-2xl font-bold text-success">{result.date}</div>
-          <div className="text-sm text-(--text-muted) font-mono">{result.iso}</div>
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard.writeText(result.iso);
-              showToast('کپی شد');
-            }}
-            className="inline-flex items-center gap-2 rounded-[14px] bg-primary px-4 py-2 text-sm font-bold text-(--text-inverted) transition-all hover:brightness-110"
-          >
-            کپی
-          </button>
-        </Card>
-      ) : null}
+      </div>
     </div>
   );
 }
