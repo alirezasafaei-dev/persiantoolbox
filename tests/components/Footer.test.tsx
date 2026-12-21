@@ -1,10 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 vi.mock('next/link', () => ({
-  default: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
-    <a href={href} {...props}>
+  default: ({
+    href,
+    children,
+    prefetch,
+    ...props
+  }: {
+    href: string;
+    children: ReactNode;
+    prefetch?: boolean;
+  }) => (
+    <a href={href} data-prefetch={prefetch} {...props}>
       {children}
     </a>
   ),
@@ -50,6 +59,23 @@ describe('Footer', () => {
     const { default: Footer } = await import('@/components/ui/Footer');
     render(<Footer />);
     expect(screen.getByRole('link', { name: /^خدمات$/ })).toHaveAttribute('href', '/services');
+  });
+
+  it('keeps all trust links crawlable without prefetching them', async () => {
+    const { default: Footer } = await import('@/components/ui/Footer');
+    render(<Footer />);
+    const trust = screen.getByRole('navigation', { name: 'سایر لینک‌ها' });
+    const links = within(trust).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/privacy',
+      '/trust',
+      '/terms',
+      '/about',
+      '/support',
+    ]);
+    for (const link of links) {
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
   });
 
   it('renders copyright text', async () => {
