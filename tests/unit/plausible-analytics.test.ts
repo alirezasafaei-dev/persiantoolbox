@@ -12,7 +12,7 @@ describe('Plausible privacy contract', () => {
     vi.stubEnv('NEXT_PUBLIC_PLAUSIBLE_ENABLED', '1');
     vi.stubEnv('NEXT_PUBLIC_PLAUSIBLE_SCRIPT_URL', 'https://plausible.io/js/pa-example.js');
     window.localStorage.clear();
-    window.plausible = vi.fn();
+    window.plausible = vi.fn<NonNullable<Window['plausible']>>();
   });
 
   afterEach(() => {

@@ -9,16 +9,25 @@ export type BlogPublicationStatus = 'draft' | 'scheduled' | 'published';
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-export function getDateInTimeZone(
-  now: Date = new Date(),
-  timeZone: string = BLOG_PUBLICATION_TIME_ZONE,
-): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
+function publicationFormatter(timeZone: string) {
+  return new Intl.DateTimeFormat('en-US', {
     timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(now);
+  });
+}
+
+// Reuse the formatter across posts, but always evaluate the supplied instant.
+const tehranFormatter = publicationFormatter(BLOG_PUBLICATION_TIME_ZONE);
+
+export function getDateInTimeZone(
+  now: Date = new Date(),
+  timeZone: string = BLOG_PUBLICATION_TIME_ZONE,
+): string {
+  const formatter =
+    timeZone === BLOG_PUBLICATION_TIME_ZONE ? tehranFormatter : publicationFormatter(timeZone);
+  const parts = formatter.formatToParts(now);
 
   const year = parts.find((part) => part.type === 'year')?.value;
   const month = parts.find((part) => part.type === 'month')?.value;
@@ -51,9 +60,6 @@ export function getBlogPublicationStatus(
   return post.date <= getDateInTimeZone(now) ? 'published' : 'scheduled';
 }
 
-export function isBlogPostVisible(
-  post: BlogPublicationCandidate,
-  now: Date = new Date(),
-): boolean {
+export function isBlogPostVisible(post: BlogPublicationCandidate, now: Date = new Date()): boolean {
   return getBlogPublicationStatus(post, now) === 'published';
 }

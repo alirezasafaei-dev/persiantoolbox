@@ -39,9 +39,25 @@ describe('production dependency security floors', () => {
     expectAtLeast(overrides['browserslist'] ?? '', '4.28.7');
     expectAtLeast(overrides['baseline-browser-mapping'] ?? '', '2.11.0');
     expectAtLeast(overrides['qs'] ?? '', '6.16.1');
-    expectAtLeast(overrides['glob@13.0.6'] ?? '', '14.0.2');
-    expectAtLeast(overrides['minimatch@10.2.6'] ?? '', '11.0.1');
+    expectAtLeast(overrides['glob@>=13 <14.0.6'] ?? '', '14.0.6');
+    expectAtLeast(overrides['minimatch@>=7 <11.0.10'] ?? '', '11.0.10');
+    expectAtLeast(overrides['cross-spawn@>=7 <7.1.2'] ?? '', '7.1.2');
+    expectAtLeast(overrides['proxy-addr@>=2 <2.0.8'] ?? '', '2.0.8');
+    expectAtLeast(overrides['handlebars'] ?? '', '4.7.10');
+    expectAtLeast(overrides['hono'] ?? '', '4.13.16');
     expectAtLeast(overrides['js-yaml@3.14.2'] ?? '', '3.15.2');
     expectAtLeast(overrides['js-yaml@3.15.1'] ?? '', '3.15.2');
+  });
+
+  it('uses patched and matching test and preview toolchains', () => {
+    const dev = pkg.devDependencies ?? {};
+    expectAtLeast(dev['vite'] ?? '', '6.4.6');
+    expectAtLeast(dev['vitest'] ?? '', '4.1.12');
+    expect(dev['@vitest/ui']).toBe(dev['vitest']);
+    expect(dev['@vitest/coverage-v8']).toBe(dev['vitest']);
+    expectAtLeast(dev['storybook'] ?? '', '10.6.11');
+    for (const name of ['react', 'nextjs-vite', 'addon-docs', 'addon-links']) {
+      expect(dev[`@storybook/${name}`]).toBe(dev['storybook']);
+    }
   });
 });
