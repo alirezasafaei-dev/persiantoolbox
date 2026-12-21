@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { Card, Button } from '@/components/ui';
 
@@ -25,79 +25,139 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+type Result = { url: string; filename: string; size: number };
+
+function fitDimensions(width: number, height: number) {
+  const scale = Math.min(1, MAX_DIMENSION / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+function releaseImage(image: HTMLImageElement | null) {
+  if (image) {
+    image.onload = null;
+    image.onerror = null;
+    URL.revokeObjectURL(image.src);
+  }
+}
+
 export default function ResizeImagePage() {
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
-  const [resultUrl, setResultUrl] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const [width, setWidth] = useState(800);
   const [height, setHeight] = useState(600);
   const [lockRatio, setLockRatio] = useState(true);
   const [busy, setBusy] = useState(false);
   const [originalSize, setOriginalSize] = useState(0);
-  const [resultSize, setResultSize] = useState(0);
+  const resultSize = result?.size ?? 0;
   const [format, setFormat] = useState<OutputFormat>('image/jpeg');
   const [quality, setQuality] = useState(85);
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const ratioRef = useRef(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const revision = useRef(0);
 
-  const handleFile = useCallback((files: FileList | null) => {
-    if (!files?.[0]) {
-      return;
-    }
-    const file = files[0];
-    if (!file.type.startsWith('image/')) {
-      setError('لطفاً یک فایل تصویری انتخاب کنید');
-      return;
-    }
+  useEffect(
+    () => () => {
+      revision.current++;
+      releaseImage(imgRef.current);
+    },
+    [],
+  );
+
+  useEffect(
+    () => () => {
+      if (result) {
+        URL.revokeObjectURL(result.url);
+      }
+    },
+    [result],
+  );
+
+  // Canvas encoding can finish after the user edits a setting or replaces the image.
+  const invalidate = useCallback(() => {
+    revision.current++;
+    setResult(null);
+    setBusy(false);
     setError(null);
-    setOriginalSize(file.size);
-    const url = URL.createObjectURL(file);
-    setOriginalUrl(url);
-    setResultUrl(null);
-    setResultSize(0);
-    const img = new window.Image();
-    img.onload = () => {
-      imgRef.current = img;
-      ratioRef.current = img.naturalWidth / img.naturalHeight;
-      setWidth(img.naturalWidth);
-      setHeight(img.naturalHeight);
-    };
-    img.src = url;
   }, []);
 
-  const handleWidthChange = useCallback(
-    (val: number) => {
-      const clamped = Math.min(Math.max(1, val), MAX_DIMENSION);
-      setWidth(clamped);
-      if (lockRatio && imgRef.current) {
-        setHeight(Math.round(clamped / ratioRef.current));
+  const handleFile = useCallback(
+    (file: File | undefined) => {
+      if (!file) {
+        return;
       }
+      invalidate();
+      releaseImage(imgRef.current);
+      imgRef.current = null;
+      setOriginalUrl(null);
+      if (!file.type.startsWith('image/')) {
+        setError('لطفاً یک فایل تصویری انتخاب کنید');
+        return;
+      }
+      const img = new window.Image();
+      imgRef.current = img;
+      const fail = () => {
+        if (imgRef.current !== img) {
+          return;
+        }
+        releaseImage(img);
+        imgRef.current = null;
+        setError('تصویر خوانده نشد. فایل دیگری انتخاب کنید.');
+      };
+      img.onerror = fail;
+      img.onload = () => {
+        if (imgRef.current !== img) {
+          return;
+        }
+        if (!img.naturalWidth || !img.naturalHeight) {
+          fail();
+          return;
+        }
+        const initial = fitDimensions(img.naturalWidth, img.naturalHeight);
+        setWidth(initial.width);
+        setHeight(initial.height);
+        setOriginalSize(file.size);
+        setOriginalUrl(img.src);
+      };
+      img.src = URL.createObjectURL(file);
     },
-    [lockRatio],
+    [invalidate],
   );
 
-  const handleHeightChange = useCallback(
-    (val: number) => {
-      const clamped = Math.min(Math.max(1, val), MAX_DIMENSION);
-      setHeight(clamped);
-      if (lockRatio && imgRef.current) {
-        setWidth(Math.round(clamped * ratioRef.current));
-      }
-    },
-    [lockRatio],
-  );
+  function changeDimension(axis: 'width' | 'height', value: number) {
+    const img = imgRef.current;
+    if (!img) {
+      return;
+    }
+    invalidate();
+    const pixels = Math.max(1, Math.min(MAX_DIMENSION, Math.round(value)));
+    const ratio = img.naturalWidth / img.naturalHeight;
+    const next =
+      axis === 'width'
+        ? fitDimensions(pixels, lockRatio ? pixels / ratio : height)
+        : fitDimensions(lockRatio ? pixels * ratio : width, pixels);
+    setWidth(next.width);
+    setHeight(next.height);
+  }
 
-  const resize = useCallback(() => {
-    if (!imgRef.current || !canvasRef.current) {
+  const resize = () => {
+    const img = imgRef.current;
+    const canvas = canvasRef.current;
+    if (!img || !canvas || !originalUrl || busy) {
+      return;
+    }
+    invalidate();
+    const current = revision.current;
+    const option = FORMATS.find((item) => item.value === format);
+    if (!option) {
       return;
     }
     setBusy(true);
-    setError(null);
     try {
-      const img = imgRef.current;
-      const canvas = canvasRef.current;
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext('2d');
@@ -109,38 +169,39 @@ export default function ResizeImagePage() {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, width, height);
-      const mime = format;
-      const q = mime === 'image/png' ? undefined : quality / 100;
       canvas.toBlob(
         (blob) => {
-          if (blob) {
-            if (resultUrl) {
-              URL.revokeObjectURL(resultUrl);
-            }
-            setResultUrl(URL.createObjectURL(blob));
-            setResultSize(blob.size);
+          if (revision.current !== current) {
+            return;
           }
           setBusy(false);
+          if (!blob?.size || blob.type !== format) {
+            setError('ساخت تصویر با این فرمت ممکن نشد. فرمت دیگری را انتخاب کنید.');
+            return;
+          }
+          setResult({
+            url: URL.createObjectURL(blob),
+            filename: `resized-${width}x${height}.${option.ext}`,
+            size: blob.size,
+          });
         },
-        mime,
-        q,
+        format,
+        format === 'image/png' ? undefined : quality / 100,
       );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در پردازش تصویر');
+    } catch {
+      setError('پردازش تصویر انجام نشد. اندازهٔ کوچک‌تری انتخاب کنید.');
       setBusy(false);
     }
-  }, [width, height, format, quality, resultUrl]);
+  };
 
-  const download = useCallback(() => {
-    if (!resultUrl) {
-      return;
+  function download() {
+    if (result) {
+      const a = document.createElement('a');
+      a.href = result.url;
+      a.download = result.filename;
+      a.click();
     }
-    const ext = FORMATS.find((f) => f.value === format)?.ext ?? 'jpg';
-    const a = document.createElement('a');
-    a.href = resultUrl;
-    a.download = `resized-${width}x${height}.${ext}`;
-    a.click();
-  }, [resultUrl, width, height, format]);
+  }
 
   return (
     <div className="space-y-6">
@@ -164,7 +225,10 @@ export default function ResizeImagePage() {
           type="file"
           accept="image/*"
           className="hidden"
-          onChange={(e) => handleFile(e.target.files)}
+          onChange={(e) => {
+            handleFile(e.currentTarget.files?.[0]);
+            e.currentTarget.value = '';
+          }}
           aria-label="انتخاب تصویر"
         />
         <Button onClick={() => fileInputRef.current?.click()} fullWidth>
@@ -172,7 +236,10 @@ export default function ResizeImagePage() {
         </Button>
 
         {error ? (
-          <div className="p-3 bg-[rgb(var(--color-danger-rgb)/0.1)] rounded-lg text-sm text-danger">
+          <div
+            role="alert"
+            className="p-3 bg-[rgb(var(--color-danger-rgb)/0.1)] rounded-lg text-sm text-danger"
+          >
             {error}
           </div>
         ) : null}
@@ -190,7 +257,7 @@ export default function ResizeImagePage() {
                   min="1"
                   max={MAX_DIMENSION}
                   value={width}
-                  onChange={(e) => handleWidthChange(Number(e.target.value))}
+                  onChange={(e) => changeDimension('width', Number(e.target.value))}
                   className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
                   aria-label="عرض تصویر"
                 />
@@ -205,7 +272,7 @@ export default function ResizeImagePage() {
                   min="1"
                   max={MAX_DIMENSION}
                   value={height}
-                  onChange={(e) => handleHeightChange(Number(e.target.value))}
+                  onChange={(e) => changeDimension('height', Number(e.target.value))}
                   className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
                   aria-label="ارتفاع تصویر"
                 />
@@ -217,7 +284,13 @@ export default function ResizeImagePage() {
                     <button
                       type="button"
                       key={f.value}
-                      onClick={() => setFormat(f.value)}
+                      aria-pressed={format === f.value}
+                      onClick={() => {
+                        if (format !== f.value) {
+                          invalidate();
+                          setFormat(f.value);
+                        }
+                      }}
                       className={`flex-1 px-2 py-2 rounded text-xs font-semibold transition-all ${
                         format === f.value
                           ? 'bg-primary text-(--text-inverted)'
@@ -238,7 +311,10 @@ export default function ResizeImagePage() {
                   min="10"
                   max="100"
                   value={quality}
-                  onChange={(e) => setQuality(Number(e.target.value))}
+                  onChange={(e) => {
+                    invalidate();
+                    setQuality(Number(e.target.value));
+                  }}
                   disabled={format === 'image/png'}
                   className="w-full mt-1"
                   aria-label="کیفیت خروجی"
@@ -251,6 +327,7 @@ export default function ResizeImagePage() {
                 type="button"
                 onClick={() => setLockRatio(!lockRatio)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${lockRatio ? 'bg-primary text-(--text-inverted)' : 'bg-(--surface-2) text-(--text-secondary) border border-(--border-light)'}`}
+                aria-label="حفظ نسبت تصویر"
                 aria-pressed={lockRatio}
               >
                 {lockRatio ? '🔒' : '🔓'}
@@ -262,8 +339,14 @@ export default function ResizeImagePage() {
 
             {originalSize > 0 && (
               <div className="flex flex-wrap gap-4 text-xs text-(--text-muted)">
-                <span>اصلی: {formatBytes(originalSize)}</span>
-                {resultSize > 0 && <span>خروجی: {formatBytes(resultSize)}</span>}
+                <span>
+                  اصلی: <bdi dir="ltr">{formatBytes(originalSize)}</bdi>
+                </span>
+                {resultSize > 0 && (
+                  <span>
+                    خروجی: <bdi dir="ltr">{formatBytes(resultSize)}</bdi>
+                  </span>
+                )}
                 {resultSize > 0 && (
                   <span className={resultSize < originalSize ? 'text-green-600' : 'text-red-500'}>
                     {resultSize < originalSize
@@ -285,21 +368,25 @@ export default function ResizeImagePage() {
                     height={300}
                     className="w-full h-auto"
                     unoptimized
-                    priority
+                    loading="eager"
                   />
                 </div>
               </div>
               <div className="space-y-2">
                 <div className="text-xs text-(--text-muted)">
-                  خروجی ({width}×{height})
+                  خروجی (
+                  <bdi dir="ltr">
+                    {width}×{height}
+                  </bdi>
+                  )
                 </div>
                 <div className="relative rounded-lg border border-(--border-light) overflow-hidden bg-(--bg-subtle)">
-                  {resultUrl ? (
+                  {result ? (
                     <Image
-                      src={resultUrl}
+                      src={result.url}
                       alt="تصویر خروجی"
-                      width={400}
-                      height={300}
+                      width={width}
+                      height={height}
                       className="w-full h-auto"
                       unoptimized
                     />
@@ -312,7 +399,7 @@ export default function ResizeImagePage() {
               </div>
             </div>
 
-            {resultUrl ? (
+            {result ? (
               <Button onClick={download} fullWidth>
                 دانلود تصویر
               </Button>
