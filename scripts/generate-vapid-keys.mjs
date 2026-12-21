@@ -1,24 +1,33 @@
 #!/usr/bin/env node
 
-/**
- * Generate VAPID keys for Web Push Notifications
- * 
- * Usage: node scripts/generate-vapid-keys.js
- * 
- * This script generates a VAPID key pair for web push notifications.
- * The keys should be stored as environment variables:
- * - VAPID_PUBLIC_KEY
- * - VAPID_PRIVATE_KEY
- * - VAPID_EMAIL (contact email for the push service)
- */
+// Run with node scripts/generate-vapid-keys.mjs. Move the output into your
+// secret store before configuring the server. Never paste it into logs or Git.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import webpush from 'web-push';
 
-const webpush = require('web-push');
+export function saveVapidKeys(home = homedir()) {
+  try {
+    const directory = join(home, '.persiantoolbox');
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const keys = webpush.generateVAPIDKeys();
+    const settings = [
+      'VAPID_PUBLIC_KEY="' + keys.publicKey + '"',
+      'VAPID_PRIVATE_KEY="' + keys.privateKey + '"',
+      'VAPID_EMAIL="mailto:admin@persiantoolbox.ir"',
+      '',
+    ];
+    writeFileSync(join(directory, 'vapid.env'), settings.join('\n'), { flag: 'wx', mode: 0o600 });
+    console.log('کلیدها در پوشهٔ شخصی شما در .persiantoolbox/vapid.env ذخیره شدند.');
+    return 0;
+  } catch {
+    console.error('ذخیرهٔ کلیدها ممکن نشد. وجود فایل قبلی و مجوز نوشتن را بررسی کنید.');
+    return 1;
+  }
+}
 
-const vapidKeys = webpush.generateVAPIDKeys();
-
-console.log('\n=== VAPID Keys Generated ===\n');
-console.log('Add these to your .env.local file:\n');
-console.log(`VAPID_PUBLIC_KEY="${vapidKeys.publicKey}"`);
-console.log(`VAPID_PRIVATE_KEY="${vapidKeys.privateKey}"`);
-console.log(`VAPID_EMAIL="mailto:admin@persiantoolbox.ir"`);
-console.log('\n=== End of VAPID Keys ===\n');
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = saveVapidKeys();
+}

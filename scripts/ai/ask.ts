@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 
@@ -279,6 +280,26 @@ function estimateCost(provider: string, usage: UsageEstimate | undefined): numbe
   return Number(usd.toFixed(6));
 }
 
+// Restrict diagnostics to locally defined categories and numeric status codes.
+class ProviderFailure extends Error {
+  constructor(
+    readonly kind: 'settings' | 'response' | 'http',
+    readonly status?: number,
+  ) {
+    super(kind);
+  }
+}
+
+function failureSummary(error: unknown) {
+  if (error instanceof ProviderFailure) {
+    if (error.kind === 'settings') return 'تنظیمات سرویس کامل نیست';
+    if (error.kind === 'response') return 'پاسخ متنی دریافت نشد';
+    if (Number.isInteger(error.status)) return 'HTTP ' + error.status;
+  }
+  if (error instanceof Error && error.name === 'AbortError') return 'مهلت درخواست پایان یافت';
+  return 'ارتباط با سرویس ناموفق بود';
+}
+
 async function callProvider(
   provider: Provider,
   messages: Message[],
@@ -288,7 +309,7 @@ async function callProvider(
 ): Promise<ProviderResponse> {
   const apiKey = process.env[provider.apiKeyEnv];
   if (!apiKey) {
-    throw new Error(`${provider.apiKeyEnv} تعریف نشده`);
+    throw new ProviderFailure('settings');
   }
 
   const startedAt = Date.now();
@@ -305,15 +326,13 @@ async function callProvider(
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    const data = await resp.json();
     if (!resp.ok) {
-      const errorMessage = typeof data?.error === 'string' ? data.error : JSON.stringify(data);
-      throw new Error(`${provider.displayName} - HTTP ${resp.status}: ${errorMessage}`);
+      throw new ProviderFailure('http', resp.status);
     }
-
+    const data = await resp.json();
     const text = provider.extractText(data);
-    if (!text) {
-      throw new Error(`${provider.displayName} پاسخ متنی نداد`);
+    if (typeof text !== 'string' || !text.trim()) {
+      throw new ProviderFailure('response');
     }
 
     const usage = getUsageEstimate(data);
@@ -404,12 +423,11 @@ async function run(args: CliArgs) {
     { role: 'user', content: args.prompt },
   ];
 
-  let lastError: Error | null = null;
   for (const providerId of args.providerOrder) {
     const provider = getProviderById(providerId);
     if (!provider) {
       // eslint-disable-next-line no-console
-      console.error(`[skip] Provider ${providerId} پیکربندی نشده`);
+      console.error('[skip] سرویس ناشناخته است');
       continue;
     }
     try {
@@ -428,7 +446,15 @@ async function run(args: CliArgs) {
         }),
       };
 
-      writeCache(args.cacheFile, key, JSON.stringify(output));
+      if (!args.disableCache) {
+        try {
+          writeCache(args.cacheFile, key, JSON.stringify(output));
+        } catch {
+          // A local IO failure must not send the prompt to another provider.
+          // eslint-disable-next-line no-console
+          console.error('ذخیرهٔ پاسخ در حافظهٔ محلی ممکن نشد.');
+        }
+      }
 
       if (args.json) {
         // eslint-disable-next-line no-console
@@ -455,18 +481,12 @@ async function run(args: CliArgs) {
       }
       return;
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
       // eslint-disable-next-line no-console
-      console.error(`[fallback] ${provider.displayName} fail: ${lastError.message}`);
+      console.error('[fallback]', provider.displayName, failureSummary(error));
     }
   }
 
-  const message = lastError ? lastError.message : 'همه providerها ناموفق بود';
-  if (!args.json) {
-    // eslint-disable-next-line no-console
-    console.error(message);
-  }
-  throw new Error(message);
+  throw new Error('No available provider');
 }
 
 async function getPromptFromStdin(): Promise<string> {
@@ -481,26 +501,33 @@ async function getPromptFromStdin(): Promise<string> {
   });
 }
 
-const cli = parseArgs(process.argv.slice(2));
+export async function runCli(argv: string[]) {
+  let args: CliArgs;
+  try {
+    args = parseArgs(argv);
+  } catch {
+    // eslint-disable-next-line no-console
+    console.error('مقدار max-tokens باید مثبت و temp بین صفر و دو باشد.');
+    return 1;
+  }
 
-(async () => {
-  const finalPrompt = cli.prompt.length > 0 ? cli.prompt : await getPromptFromStdin();
-  if (!finalPrompt) {
-    usage();
-    process.exitCode = 1;
-    return;
+  try {
+    const prompt = args.prompt || (await getPromptFromStdin());
+    if (!prompt) {
+      usage();
+      return 1;
+    }
+    await run({ ...args, prompt });
+    return 0;
+  } catch {
+    // eslint-disable-next-line no-console
+    console.error('دریافت پاسخ ممکن نشد.');
+    return 1;
   }
-  if (finalPrompt !== cli.prompt) {
-    const fallback = {
-      ...cli,
-      prompt: finalPrompt,
-    };
-    await run(fallback);
-    return;
-  }
-  await run(cli);
-})().catch((error) => {
-  // eslint-disable-next-line no-console
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void runCli(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}

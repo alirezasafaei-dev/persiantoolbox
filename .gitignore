@@ -16,6 +16,9 @@ docs/api/
 !.env.example
 !.env.production.example
 
+# Private CLI responses
+/.cache/ai-cache.jsonl
+
 # Playwright
 /test-results/
 /playwright-report/

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 import { getNewsletterService } from '@/lib/server/newsletter-service';
+import { readNewsletterAddress } from '@/lib/server/newsletter-input';
+import { BadRequestError } from '@/lib/server/api-errors';
 
 export async function POST(request: Request) {
   try {
@@ -13,22 +15,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email } = await request.json();
-
-    if (!email || typeof email !== 'string') {
-      return NextResponse.json({ ok: false, error: 'ایمیل الزامی است.' }, { status: 400 });
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      return NextResponse.json({ ok: false, error: 'فرمت ایمیل نامعتبر است.' }, { status: 400 });
-    }
+    const email = await readNewsletterAddress(request);
 
     const service = getNewsletterService();
     const result = await service.unsubscribe(email);
 
     return NextResponse.json(result);
-  } catch {
+  } catch (error) {
+    if (error instanceof BadRequestError) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
+    }
     return NextResponse.json({ ok: false, error: 'خطا در لغو عضویت.' }, { status: 500 });
   }
 }

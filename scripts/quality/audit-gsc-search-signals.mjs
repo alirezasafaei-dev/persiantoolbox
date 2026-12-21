@@ -2,6 +2,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { parseJsonLd } from './report-values.mjs';
 
 const args = process.argv.slice(2);
 
@@ -54,14 +55,6 @@ const extractCanonical = (html) => {
   return '';
 };
 
-const decodeJsonLdText = (value) =>
-  value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#34;', '"')
-    .replaceAll('&amp;', '&')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>');
-
 const extractJsonLdDocuments = (html) => {
   const documents = [];
   const warnings = [];
@@ -71,14 +64,14 @@ const extractJsonLdDocuments = (html) => {
 
   while ((match = pattern.exec(html)) !== null) {
     index += 1;
-    const raw = decodeJsonLdText(match[1]?.trim() ?? '');
+    const raw = match[1]?.trim() ?? '';
     if (!raw) {
       warnings.push(`jsonld-empty:${index}`);
       continue;
     }
 
     try {
-      documents.push(JSON.parse(raw));
+      documents.push(parseJsonLd(raw));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       warnings.push(`jsonld-parse-error:${index}:${message}`);

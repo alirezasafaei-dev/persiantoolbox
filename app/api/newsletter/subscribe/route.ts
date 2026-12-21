@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 import { getNewsletterService } from '@/lib/server/newsletter-service';
-import { BadRequestError, RateLimitError } from '@/lib/server/api-errors';
+import { RateLimitError } from '@/lib/server/api-errors';
+import { readNewsletterAddress } from '@/lib/server/newsletter-input';
 import { handleApiError } from '@/lib/server/api-error-handler';
 
 export async function POST(request: Request) {
@@ -12,16 +13,7 @@ export async function POST(request: Request) {
       throw new RateLimitError();
     }
 
-    const { email } = await request.json();
-
-    if (!email || typeof email !== 'string') {
-      throw new BadRequestError('ایمیل الزامی است.');
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      throw new BadRequestError('فرمت ایمیل نامعتبر است.');
-    }
+    const email = await readNewsletterAddress(request);
 
     const service = getNewsletterService();
     const result = await service.subscribe(email);
