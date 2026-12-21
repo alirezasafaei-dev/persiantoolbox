@@ -1,10 +1,15 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { availableParallelism } from 'node:os';
 import path from 'path';
+
+// Concurrent V8 instrumentation can starve the PDF resource-limit test on Windows.
+const windowsCoverage = process.platform === 'win32' && process.argv.includes('--coverage');
 
 export default defineConfig({
   plugins: [react()],
   test: {
+    ...(windowsCoverage ? { maxWorkers: Math.min(4, availableParallelism()) } : {}),
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],

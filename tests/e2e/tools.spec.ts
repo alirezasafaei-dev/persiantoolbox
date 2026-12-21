@@ -79,6 +79,28 @@ test.describe('Tool flows', () => {
   });
 
   for (const width of [1440, 390]) {
+    test(`gross-to-net salary updates for insured days at width ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto('/salary');
+      await waitForSalaryPageReady(page);
+      await page.locator('#salary-children').fill('۱');
+      const insuredDays = page.locator('#salary-insured-days');
+      const gross = page.locator('.salary-card-gross');
+      await insuredDays.fill('۷۱۹');
+      await recalculateSalary(page);
+      await expect(gross).toBeVisible();
+      const before = await gross.innerText();
+
+      await insuredDays.fill('۷۲۰');
+      await recalculateSalary(page);
+      await expect(gross).toBeVisible();
+      await expect(gross).not.toHaveText(before, { useInnerText: true });
+
+      await insuredDays.fill('۷۱۹');
+      await recalculateSalary(page);
+      await expect(gross).toHaveText(before, { useInnerText: true });
+    });
+
     test(`salary and tax deductions use verified 1405 rules at width ${width}`, async ({
       page,
     }) => {
