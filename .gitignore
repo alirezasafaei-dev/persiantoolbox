@@ -64,10 +64,13 @@ docs/release/reports/rc-gates-*.json
 
 .obsidian/
 __pycache__/
+.venv/
 packages/telegram-bot/node_modules
 packages/telegram-bot/pnpm-lock.yaml
 packages/telegram-bot/cf-worker/node_modules
 packages/telegram-bot/cf-worker/.wrangler
+packages/telegram-bot/cf-worker/.dev.vars
+packages/telegram-bot/cf-worker/.dev.vars.*
 public/pdf.worker.min.mjs
 public/pdfjs/cmaps/
 public/pdfjs/standard_fonts/
