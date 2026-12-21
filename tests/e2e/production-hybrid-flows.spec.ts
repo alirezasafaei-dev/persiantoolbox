@@ -74,10 +74,31 @@ test.describe('Text/date/validation tool flows', () => {
     );
   });
 
-  test('national ID validator loads', async ({ page }) => {
-    await page.goto('/validation-tools/national-id');
-    const heading = page.locator('h1, h2').first();
-    await expect(heading).toBeVisible({ timeout: 15000 });
+  test('national ID validator keeps an extra digit visible and prevents copying', async ({
+    page,
+    baseURL,
+  }) => {
+    const path = '/validation-tools/national-id';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin && route.request().method() === 'GET'
+        ? route.continue()
+        : route.abort(),
+    );
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'کد ملی ۱۰ رقمی' });
+    await input.fill('۰۰۰۰۰۰۰۰۰۰۰');
+    await expect(input).toHaveValue('000-000-00000');
+    await expect(page.getByText('کد ملی باید دقیقاً ۱۰ رقم باشد.')).toBeVisible();
+    const copy = page.getByRole('button', { name: 'کپی مقدار', exact: true });
+    await expect(copy).toBeDisabled();
+    await input.fill('۰۰۰۰۰۰۰۰۰۰');
+    await expect(page.getByText('کد ملی وارد شده معتبر نیست.')).toBeVisible();
+    await input.fill('۰۰۰');
+    await expect(copy).toBeDisabled();
   });
 });
 

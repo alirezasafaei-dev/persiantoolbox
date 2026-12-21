@@ -358,6 +358,24 @@ test.describe('Processing disclosures without JavaScript', () => {
   }
 });
 
+test.describe('National ID guide without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('explains why the example fails and links to the validator', async ({ page }) => {
+    const response = await page.goto('/blog/2026-06-17-national-id-validation-complete-guide', {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText(/رقم کنترلی مورد انتظار ۹ است/)).toContainText(
+      'این نمونه از نظر ساختاری نامعتبر است',
+    );
+    await expect(
+      page.getByRole('link', { name: 'ابزار اعتبارسنجی کد ملی', exact: true }),
+    ).toHaveAttribute('href', '/validation-tools/national-id');
+  });
+});
+
 test.describe('Blog categories without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
