@@ -2,67 +2,20 @@
 
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
   jalaliToGregorian,
   gregorianToJalali,
-  daysInGregorianMonth,
+  differenceInDays,
+  differenceInYmd,
   compareDateParts,
   isValidJalaliDate,
   isValidGregorianDate,
 } from '@/features/date-tools/date-tools.logic';
 
-function gregorianToJd(year: number, month: number, day: number): number {
-  const a = Math.floor((14 - month) / 12);
-  const y = year + 4800 - a;
-  const m = month + 12 * a - 3;
-  return (
-    day +
-    Math.floor((153 * m + 2) / 5) +
-    365 * y +
-    Math.floor(y / 4) -
-    Math.floor(y / 100) +
-    Math.floor(y / 400) -
-    32045
-  );
-}
-
-function jalaliDaysInMonth(year: number, month: number): number {
-  if (month <= 6) {
-    return 31;
-  }
-  if (month <= 11) {
-    return 30;
-  }
-  const epbase = year - 474;
-  const epyear = 474 + (epbase % 2820);
-  const leap = (epyear * 682 - 110) % 2816 < 682;
-  return leap ? 30 : 29;
-}
-
-function computeAge(
-  birthG: { year: number; month: number; day: number },
-  refG: { year: number; month: number; day: number },
-): { years: number; months: number; days: number; totalDays: number } {
-  const jd1 = gregorianToJd(birthG.year, birthG.month, birthG.day);
-  const jd2 = gregorianToJd(refG.year, refG.month, refG.day);
-  const totalDays = jd2 - jd1;
-  if (totalDays < 0) {
-    return { years: 0, months: 0, days: 0, totalDays: 0 };
-  }
-  let years = refG.year - birthG.year;
-  let months = refG.month - birthG.month;
-  let days = refG.day - birthG.day;
-  if (days < 0) {
-    months--;
-    const prevMonth = refG.month === 1 ? 12 : refG.month - 1;
-    const prevYear = refG.month === 1 ? refG.year - 1 : refG.year;
-    days += daysInGregorianMonth(prevYear, prevMonth);
-  }
-  if (months < 0) {
-    years--;
-    months += 12;
-  }
-  return { years, months, days, totalDays };
+function parseDatePart(value: string): number | null {
+  const digits = toEnglishDigits(value).trim();
+  return /^\d+$/.test(digits) ? Number(digits) : null;
 }
 
 export default function AgeCalculatorPage() {
@@ -77,10 +30,10 @@ export default function AgeCalculatorPage() {
   }, []);
 
   const result = useMemo(() => {
-    const y = parseInt(birthYear);
-    const m = parseInt(birthMonth);
-    const d = parseInt(birthDay);
-    if (isNaN(y) || isNaN(m) || isNaN(d)) {
+    const y = parseDatePart(birthYear);
+    const m = parseDatePart(birthMonth);
+    const d = parseDatePart(birthDay);
+    if (y === null || m === null || d === null) {
       return null;
     }
     if (mode === 'jalali' && !isValidJalaliDate({ year: y, month: m, day: d })) {
@@ -100,25 +53,14 @@ export default function AgeCalculatorPage() {
         return null;
       }
       return {
-        ...computeAge(birthG, today),
+        ...differenceInYmd(birthG, today),
+        totalDays: differenceInDays(birthG, today),
         persian: gregorianToJalali(birthG.year, birthG.month, birthG.day),
       };
     } catch {
       return null;
     }
   }, [mode, birthYear, birthMonth, birthDay, today]);
-
-  const maxDay = useMemo(() => {
-    const y = parseInt(birthYear);
-    const m = parseInt(birthMonth);
-    if (isNaN(y) || isNaN(m) || m < 1 || m > 12) {
-      return 31;
-    }
-    if (mode === 'jalali') {
-      return jalaliDaysInMonth(y, m);
-    }
-    return daysInGregorianMonth(y, m) || 30;
-  }, [mode, birthYear, birthMonth]);
 
   return (
     <div className="space-y-8">
@@ -162,7 +104,8 @@ export default function AgeCalculatorPage() {
             </label>
             <input
               id="age-year"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={birthYear}
               onChange={(e) => setBirthYear(e.target.value)}
               placeholder={mode === 'jalali' ? '۱۳۷۵' : '1996'}
@@ -176,12 +119,11 @@ export default function AgeCalculatorPage() {
             </label>
             <input
               id="age-month"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={birthMonth}
               onChange={(e) => setBirthMonth(e.target.value)}
               placeholder="۶"
-              min="1"
-              max="12"
               className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
               aria-label="ماه تولد"
             />
@@ -192,12 +134,11 @@ export default function AgeCalculatorPage() {
             </label>
             <input
               id="age-day"
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={birthDay}
               onChange={(e) => setBirthDay(e.target.value)}
               placeholder="۱۵"
-              min="1"
-              max={maxDay}
               className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
               aria-label="روز تولد"
             />
@@ -245,7 +186,10 @@ export default function AgeCalculatorPage() {
             {result.years} سال و {result.months} ماه و {result.days} روز
           </div>
           <div className="text-sm text-(--text-muted) mt-2">
-            معادل شمسی: {result.persian.year}/{String(result.persian.month).padStart(2, '0')}/
+            سال، ماه و روز بر پایهٔ تقویم میلادی محاسبه شده‌اند.
+          </div>
+          <div className="text-sm text-(--text-muted) mt-2">
+            تاریخ تولد شمسی: {result.persian.year}/{String(result.persian.month).padStart(2, '0')}/
             {String(result.persian.day).padStart(2, '0')}
           </div>
         </Card>

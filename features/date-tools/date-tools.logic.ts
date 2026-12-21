@@ -376,23 +376,29 @@ export function differenceInYmd(
   months: number;
   days: number;
 } {
-  let years = end.year - start.year;
-  let months = end.month - start.month;
-  let days = end.day - start.day;
-
-  if (days < 0) {
-    months -= 1;
-    const prevMonth = end.month === 1 ? 12 : end.month - 1;
-    const prevYear = end.month === 1 ? end.year - 1 : end.year;
-    days += daysInGregorianMonth(prevYear, prevMonth);
+  if (compareDateParts(start, end) > 0) {
+    const { years, months, days } = differenceInYmd(end, start);
+    return { years: 0 - years, months: 0 - months, days: 0 - days };
   }
 
-  if (months < 0) {
-    years -= 1;
-    months += 12;
+  let wholeMonths = (end.year - start.year) * 12 + end.month - start.month;
+  let anchor = {
+    ...end,
+    day: Math.min(start.day, daysInGregorianMonth(end.year, end.month)),
+  };
+
+  // In shorter months, the final day is the birth day's anniversary.
+  if (anchor.day > end.day) {
+    wholeMonths -= 1;
+    const previous = getUtcDateParts(createUtcDate({ ...end, day: 0 }));
+    anchor = { ...previous, day: Math.min(start.day, previous.day) };
   }
 
-  return { years, months, days };
+  return {
+    years: Math.floor(wholeMonths / 12),
+    months: wholeMonths % 12,
+    days: differenceInDays(anchor, end),
+  };
 }
 
 export function addDays(date: DateParts, offsetDays: number): DateParts {
