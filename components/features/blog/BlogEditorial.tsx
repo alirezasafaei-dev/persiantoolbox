@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -18,7 +19,7 @@ function FeaturedPost({ post }: { post: BlogPostMeta }) {
 
   return (
     <Link
-      href={`/blog/${post.slug}`}
+      href={blogPostPath(post.slug)}
       className="group grid grid-cols-1 overflow-hidden rounded-xl border border-(--border-light) bg-(--surface-1) shadow-subtle transition-all duration-300 hover:shadow-strong hover:border-(--border-medium)"
     >
       {post.coverImage ? (
@@ -80,7 +81,7 @@ function PostCard({ post, index }: { post: BlogPostMeta; index: number }) {
 
   return (
     <Link
-      href={`/blog/${post.slug}`}
+      href={blogPostPath(post.slug)}
       className="group flex flex-col rounded-lg border border-(--border-light) bg-(--surface-1) overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:border-primary hover:shadow-medium"
     >
       {post.coverImage ? (
@@ -265,7 +266,7 @@ export default function BlogEditorial() {
           <h2 className="text-lg font-bold text-(--text-primary) mb-4">گزیده تحریریه</h2>
           <div className="grid gap-4 md:grid-cols-2">
             {secondary.map((post, index) => (
-              <PostCard key={post.slug} post={post} index={index + 1} />
+              <PostCard key={blogPostPath(post.slug)} post={post} index={index + 1} />
             ))}
           </div>
         </section>
@@ -294,7 +295,7 @@ export default function BlogEditorial() {
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {latest.map((post, index) => (
-            <PostCard key={post.slug} post={post} index={index} />
+            <PostCard key={blogPostPath(post.slug)} post={post} index={index} />
           ))}
         </div>
       </section>
@@ -306,8 +307,8 @@ export default function BlogEditorial() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {series.map((post) => (
               <Link
-                key={post.slug}
-                href={`/blog/${post.slug}`}
+                key={blogPostPath(post.slug)}
+                href={blogPostPath(post.slug)}
                 className="group flex items-center gap-3 rounded-lg border border-(--border-light) bg-(--surface-1) p-4 transition-all duration-200 hover:border-primary"
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">

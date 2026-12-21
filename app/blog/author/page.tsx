@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import Link from 'next/link';
 import SiteShell from '@/components/ui/SiteShell';
 import { buildMetadata } from '@/lib/seo';
@@ -73,8 +74,8 @@ export default function AuthorIndexPage() {
                   <h3 className="text-sm font-bold text-(--text-primary)">آخرین مقالات:</h3>
                   {posts.slice(0, 3).map((post) => (
                     <Link
-                      key={post.slug}
-                      href={`/blog/${post.slug}`}
+                      key={blogPostPath(post.slug)}
+                      href={blogPostPath(post.slug)}
                       className="block rounded-md p-2 text-sm text-primary hover:bg-(--surface-2) transition-colors"
                     >
                       {post.title}

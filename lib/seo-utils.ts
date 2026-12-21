@@ -1,6 +1,8 @@
 // lib/seo-utils.ts
 // Pure functions for SEO tools. All local processing. No side effects.
 
+import { SaxesParser } from 'saxes';
+import { htmlElements, attribute, elementText } from '@/lib/seo-markup';
 import { normalizeArabicToPersian } from '@/lib/persian-writing/normalizeCharacters';
 
 // Common Persian stopwords for density analysis (small curated list)
@@ -282,35 +284,14 @@ export function generateMetaDescriptions(topic: string, keyword?: string): strin
   return suggestions.slice(0, 3);
 }
 
-// HTML parsers - safe client DOMParser
+// Parse into plain data without attaching user markup to a browser document.
 export function parseHeadingsFromHtml(html: string): { tag: string; text: string }[] {
-  if (typeof window === 'undefined') {
-    return [];
-  } // server guard, use in client
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const headings: { tag: string; text: string }[] = [];
-    const els = doc.querySelectorAll('h1,h2,h3,h4,h5,h6');
-    els.forEach((el) => {
-      const tag = (el.tagName || '').toUpperCase();
-      const text = (el.textContent ?? '').trim().replace(/\s+/g, ' ');
-      if (
-        text &&
-        (tag === 'H1' ||
-          tag === 'H2' ||
-          tag === 'H3' ||
-          tag === 'H4' ||
-          tag === 'H5' ||
-          tag === 'H6')
-      ) {
-        headings.push({ tag, text });
-      }
-    });
-    return headings;
-  } catch {
-    return [];
-  }
+  return htmlElements(html, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+    .map((heading) => ({
+      tag: heading.tagName.toUpperCase(),
+      text: elementText(heading).trim().replace(/\s+/g, ' '),
+    }))
+    .filter((item) => item.text);
 }
 
 export type HeadingReport = {
@@ -368,34 +349,10 @@ export function analyzeHeadingStructure(html: string): HeadingReport {
 }
 
 export function extractCanonicalFromHtml(html: string): string[] {
-  const results: string[] = [];
-  // DOMParser path (browser + jsdom)
-  try {
-    if (typeof window !== 'undefined' && window.DOMParser) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(html, 'text/html');
-      const links = Array.from(doc.querySelectorAll('link[rel="canonical"]'));
-      links.forEach((l) => {
-        const href = l.getAttribute('href') ?? (l as HTMLLinkElement).href;
-        if (href) {
-          results.push(href);
-        }
-      });
-    }
-  } catch {
-    // Fall back to regex parsing below.
-  }
-  if (results.length === 0) {
-    // regex fallback
-    const matches = html.match(/<link[^>]*rel=["']canonical["'][^>]*>/gi) ?? [];
-    matches.forEach((m) => {
-      const h = m.match(/href=["']([^"']+)["']/i);
-      if (h?.[1]) {
-        results.push(h[1]);
-      }
-    });
-  }
-  return results;
+  return htmlElements(html, ['link'])
+    .filter((link) => attribute(link, 'rel')?.toLowerCase().split(/\s+/).includes('canonical'))
+    .map((link) => attribute(link, 'href')?.trim())
+    .filter((href): href is string => !!href);
 }
 
 export type CanonicalReport = {
@@ -428,30 +385,14 @@ export function analyzeCanonical(html: string, pageUrl?: string): CanonicalRepor
 export type OgTag = { property?: string | undefined; name?: string | undefined; content: string };
 
 export function extractOgTags(html: string): OgTag[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const metas = Array.from(
-      doc.querySelectorAll(
-        'meta[property^="og:"], meta[name^="og:"], meta[property^="twitter:"], meta[name^="twitter:"]',
-      ),
-    );
-    return metas
-      .map((m) => {
-        const el = m as HTMLMetaElement;
-        return {
-          property: el.getAttribute('property') ?? undefined,
-          name: el.getAttribute('name') ?? undefined,
-          content: el.getAttribute('content') ?? '',
-        } as OgTag;
-      })
-      .filter((t) => t.content);
-  } catch {
-    return [];
-  }
+  const isSocial = (key?: string) => /^(?:og|twitter):/i.test(key ?? '');
+  return htmlElements(html, ['meta'])
+    .map((meta) => ({
+      property: attribute(meta, 'property'),
+      name: attribute(meta, 'name'),
+      content: attribute(meta, 'content') ?? '',
+    }))
+    .filter((item) => item.content && (isSocial(item.property) || isSocial(item.name)));
 }
 
 export type OgReport = {
@@ -572,7 +513,7 @@ export function analyzeRobotsTxt(content: string): RobotsReport {
   };
 }
 
-// Sitemap parser (simple, no external dep)
+// Sitemap XML is parsed as text. No stylesheet, remote DTD or resource is loaded.
 export type SitemapReport = {
   urlCount: number;
   locs: string[];
@@ -587,33 +528,58 @@ export function analyzeSitemapXml(xml: string): SitemapReport {
   const locs: string[] = [];
   const warnings: string[] = [];
   let isValidXml = true;
-  try {
-    if (typeof window !== 'undefined' && window.DOMParser) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(xml, 'text/xml');
-      if (doc.querySelector('parsererror')) {
-        isValidXml = false;
-      }
-      const locEls = doc.querySelectorAll('loc');
-      locEls.forEach((el) => {
-        const v = (el.textContent ?? '').trim();
-        if (v) {
-          locs.push(v);
-        }
-      });
+  const lastmods: string[] = [];
+  const parser = new SaxesParser();
+  let field = '';
+  let text = '';
+  const append = (chunk: string) => {
+    if (field) {
+      text += chunk;
     }
+  };
+  parser.on('error', () => {
+    isValidXml = false;
+  });
+  parser.on('opentag', ({ name }) => {
+    if (name === 'loc' || name === 'lastmod') {
+      field = name;
+      text = '';
+    }
+  });
+  parser.on('text', append);
+  parser.on('cdata', append);
+  parser.on('closetag', ({ name }) => {
+    if (name === field) {
+      const value = text.trim();
+      if (name === 'loc' && value) {
+        locs.push(value);
+      }
+      if (name === 'lastmod') {
+        lastmods.push(value);
+      }
+      field = '';
+      text = '';
+    }
+  });
+  try {
+    parser.write(xml).close();
   } catch {
     isValidXml = false;
   }
-  if (locs.length === 0) {
-    // regex fallback always
-    const matches = xml.match(/<loc>([^<]+)<\/loc>/gi) ?? [];
-    matches.forEach((m) => {
-      const v = m.replace(/<\/?loc>/gi, '').trim();
-      if (v) {
-        locs.push(v);
+
+  // A malformed XML declaration can consume the rest of a paste. Preserve
+  // useful URL diagnostics from complete elements without marking it valid.
+  if (!isValidXml && !locs.length) {
+    const recoverDates = !lastmods.length;
+    for (const el of htmlElements(xml, ['loc', 'lastmod'])) {
+      const value = elementText(el).trim();
+      if (el.tagName === 'loc' && value) {
+        locs.push(value);
       }
-    });
+      if (el.tagName === 'lastmod' && recoverDates) {
+        lastmods.push(value);
+      }
+    }
   }
 
   const seen = new Map<string, number>();
@@ -624,10 +590,6 @@ export function analyzeSitemapXml(xml: string): SitemapReport {
 
   const invalidLocs = locs.filter((l) => !/^https?:\/\//i.test(l));
   const badLastmod: string[] = [];
-  // crude lastmod check via regex
-  const lastmods = (xml.match(/<lastmod>([^<]+)<\/lastmod>/gi) ?? []).map((m) =>
-    m.replace(/<\/?lastmod>/gi, '').trim(),
-  );
   lastmods.forEach((lm) => {
     if (!/^\d{4}-\d{2}-\d{2}/.test(lm)) {
       badLastmod.push(lm);
@@ -667,23 +629,18 @@ export function analyzeIndexability(
   let hasNoindex = false;
   let hasNofollow = false;
 
-  if (typeof window !== 'undefined') {
-    try {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(html, 'text/html');
-      const robotsMetas = doc.querySelectorAll('meta[name="robots"], meta[name="googlebot"]');
-      robotsMetas.forEach((m) => {
-        const c = ((m as HTMLMetaElement).content ?? '').toLowerCase();
-        metaRobots.push(c);
-        if (c.includes('noindex')) {
-          hasNoindex = true;
-        }
-        if (c.includes('nofollow')) {
-          hasNofollow = true;
-        }
-      });
-    } catch {
-      // Keep paste-only analysis resilient for malformed HTML.
+  for (const meta of htmlElements(html, ['meta'])) {
+    const name = attribute(meta, 'name')?.toLowerCase();
+    if (name !== 'robots' && name !== 'googlebot') {
+      continue;
+    }
+    const content = (attribute(meta, 'content') ?? '').toLowerCase();
+    metaRobots.push(content);
+    if (content.includes('noindex')) {
+      hasNoindex = true;
+    }
+    if (content.includes('nofollow')) {
+      hasNofollow = true;
     }
   }
 
@@ -781,16 +738,11 @@ export type LinkInfo = {
 };
 
 export function extractAndClassifyLinks(html: string, baseHost?: string): LinkInfo[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const anchors = Array.from(doc.querySelectorAll('a[href]'));
-    return anchors.map((a) => {
-      const href = (a.getAttribute('href') ?? '').trim();
-      const text = (a.textContent ?? '').trim().slice(0, 60);
+  return htmlElements(html, ['a'])
+    .filter((a) => attribute(a, 'href') !== undefined)
+    .map((a) => {
+      const href = (attribute(a, 'href') ?? '').trim();
+      const text = elementText(a).trim().slice(0, 60);
       let type: LinkInfo['type'] = 'other';
       if (!href) {
         type = 'empty';
@@ -818,9 +770,6 @@ export function extractAndClassifyLinks(html: string, baseHost?: string): LinkIn
       }
       return { href, text, type };
     });
-  } catch {
-    return [];
-  }
 }
 
 // Schema generators - safe JSON

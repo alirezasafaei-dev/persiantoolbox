@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -60,7 +61,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const metadata = {
       title: `${post.title} - جعبه ابزار فارسی`,
       description: post.description,
-      path: `/blog/${post.slug}`,
+      path: blogPostPath(post.slug),
       keywords: [
         'مقاله',
         post.title,
@@ -123,7 +124,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     { name: 'خانه', url: siteUrl },
     { name: 'بلاگ', url: `${siteUrl}/blog` },
     { name: categoryLabel, url: `${siteUrl}${getCategoryRoute(post.category)}` },
-    { name: post.title, url: `${siteUrl}/blog/${post.slug}` },
+    { name: post.title, url: `${siteUrl}${blogPostPath(post.slug)}` },
   ];
 
   return (

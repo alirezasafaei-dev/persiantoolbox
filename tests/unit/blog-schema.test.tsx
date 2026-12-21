@@ -1,14 +1,14 @@
+import { attribute, elementText, htmlElements } from '@/lib/seo-markup';
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import BlogPostSchema from '@/components/seo/BlogPostSchema';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 function extractJson(node: string): Record<string, unknown> | null {
-  const match = node.match(/<script[^>]*>([\s\S]*?)<\/script>/);
-  if (!match?.[1]) {
-    return null;
-  }
-  return JSON.parse(match[1]);
+  const script = htmlElements(node, ['script']).find(
+    (item) => attribute(item, 'type') === 'application/ld+json',
+  );
+  return script ? JSON.parse(elementText(script)) : null;
 }
 
 describe('BlogPostSchema', () => {

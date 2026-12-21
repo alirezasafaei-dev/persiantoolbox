@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import Link from 'next/link';
 import {
   getAllCategories,
@@ -108,9 +109,9 @@ export default function BlogSidebar({ tags }: Props) {
           <h3 className="mb-3 text-sm font-bold text-(--text-primary)">مقاله‌های پیشنهادی</h3>
           <ol className="space-y-3">
             {recommendedPosts.map((post, index) => (
-              <li key={post.slug}>
+              <li key={blogPostPath(post.slug)}>
                 <Link
-                  href={`/blog/${post.slug}`}
+                  href={blogPostPath(post.slug)}
                   className="group flex gap-3 rounded-sm p-1 text-right transition-colors hover:bg-(--surface-2)"
                 >
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">

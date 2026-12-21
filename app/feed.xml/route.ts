@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import { getAllPosts } from '@/lib/blog';
 import { siteUrl } from '@/lib/seo';
 import { BRAND } from '@/lib/brand';
@@ -19,7 +20,7 @@ export function GET() {
 
   const items = posts
     .map((post) => {
-      const link = `${siteUrl}/blog/${post.slug}`;
+      const link = escapeXml(`${siteUrl}${blogPostPath(post.slug)}`);
       const pubDate = new Date(`${post.date}T00:00:00+03:30`).toUTCString();
       return `    <item>
       <title>${escapeXml(post.title)}</title>
@@ -48,6 +49,7 @@ ${items}
 
   return new Response(xml, {
     headers: {
+      'X-Content-Type-Options': 'nosniff',
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=60',
     },

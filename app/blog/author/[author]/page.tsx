@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -97,8 +98,8 @@ export default async function AuthorPage({ params }: { params: Promise<{ author:
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {posts.map((post) => (
             <Link
-              key={post.slug}
-              href={`/blog/${post.slug}`}
+              key={blogPostPath(post.slug)}
+              href={blogPostPath(post.slug)}
               className="group rounded-lg border border-(--border-light) bg-(--surface-1) p-5 transition-all hover:border-primary/30 hover:shadow-medium"
             >
               <h2 className="text-base font-bold text-(--text-primary) group-hover:text-primary transition-colors line-clamp-2">

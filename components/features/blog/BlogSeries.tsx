@@ -1,5 +1,6 @@
 'use client';
 
+import { blogPostPath } from '@/lib/blog-path';
 import Link from 'next/link';
 import type { SeriesInfo } from '@/lib/blog';
 import { normalizeSeriesLabel } from '@/lib/blog-normalize';
@@ -36,9 +37,9 @@ export default function BlogSeries({ series, currentSlug }: Props) {
         {series.posts.map((post, index) => {
           const isCurrent = post.slug === currentSlug;
           return (
-            <li key={post.slug}>
+            <li key={blogPostPath(post.slug)}>
               <Link
-                href={`/blog/${post.slug}`}
+                href={blogPostPath(post.slug)}
                 className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${
                   isCurrent
                     ? 'bg-[rgb(var(--color-primary-rgb)/0.1)] text-primary font-bold'
@@ -69,7 +70,7 @@ export default function BlogSeries({ series, currentSlug }: Props) {
       <div className="flex items-center justify-between pt-2 border-t border-(--border-light)">
         {series.prevPost ? (
           <Link
-            href={`/blog/${series.prevPost.slug}`}
+            href={blogPostPath(series.prevPost.slug)}
             className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-(--color-primary-hover)"
           >
             <span aria-hidden="true">→</span>
@@ -80,7 +81,7 @@ export default function BlogSeries({ series, currentSlug }: Props) {
         )}
         {series.nextPost ? (
           <Link
-            href={`/blog/${series.nextPost.slug}`}
+            href={blogPostPath(series.nextPost.slug)}
             className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-(--color-primary-hover)"
           >
             مقاله بعدی

@@ -1,11 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
-import { remark } from 'remark';
-import remarkGfm from 'remark-gfm';
-import remarkRehype from 'remark-rehype';
-import rehypeHighlight from 'rehype-highlight';
-import rehypeStringify from 'rehype-stringify';
+import { isBlogSlug } from '@/lib/blog-path';
+import { renderBlogMarkdown } from '@/lib/blog-markdown';
 import { getCanonicalCategory, normalizeCategoryLabel } from '@/lib/blog-normalize';
 import { isBlogPostVisible } from '@/lib/blog-publication';
 
@@ -114,10 +111,14 @@ export function getAllPostSlugs(): string[] {
   return fs
     .readdirSync(dir)
     .filter((name) => name.endsWith('.md'))
-    .map((name) => name.replace(/\.md$/, ''));
+    .map((name) => name.slice(0, -3))
+    .filter(isBlogSlug);
 }
 
 function getRawPostBySlug(slug: string): RawPostRecord {
+  if (!isBlogSlug(slug)) {
+    throw new Error('Invalid blog slug');
+  }
   ensurePostsDirectory();
   const fullPath = path.join(getPostsDir(), `${slug}.md`);
   const fileContents = fs.readFileSync(fullPath, 'utf8');
@@ -198,14 +199,7 @@ function mapPostRecord(
 
 export function getPostBySlug(slug: string): BlogPost {
   const { data, content } = getRawPostBySlug(slug);
-  const processedContent = remark()
-    .use(remarkGfm)
-    .use(remarkRehype)
-    .use(rehypeHighlight)
-    .use(rehypeStringify)
-    .processSync(content);
-
-  return mapPostRecord(slug, data, content, String(processedContent));
+  return mapPostRecord(slug, data, content, renderBlogMarkdown(content));
 }
 
 let _publishedPostIndexCache: BlogPostMeta[] | null = null;
@@ -273,7 +267,7 @@ function getPublishedPostIndex(): BlogPostMeta[] {
   if (isDiskCacheValid()) {
     try {
       const cached = JSON.parse(fs.readFileSync(getCachePath(), 'utf8')) as BlogPostMeta[];
-      if (Array.isArray(cached)) {
+      if (Array.isArray(cached) && cached.every((post) => isBlogSlug(post?.slug))) {
         _publishedPostIndexCache = cached;
         return cached;
       }

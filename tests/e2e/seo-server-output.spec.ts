@@ -1,3 +1,4 @@
+import { attribute, elementText, htmlElements } from '@/lib/seo-markup';
 import { expect, test } from '@playwright/test';
 
 test('trust table distinguishes messages, errors and saved calculations', async ({ request }) => {
@@ -29,15 +30,19 @@ test('serves homepage identity and page schema before JavaScript runs', async ({
   const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
   expect(nonce).toBeTruthy();
   const html = await response.text();
-  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
-    .filter((match) => /\btype="application\/ld\+json"/.test(match[1] ?? ''))
-    .map((match) => ({ attributes: match[1] ?? '', data: JSON.parse(match[2] ?? '{}') }));
+  const scripts = htmlElements(html, ['script'])
+    .filter((script) => attribute(script, 'type') === 'application/ld+json')
+    .map((script) => ({
+      id: attribute(script, 'id'),
+      nonce: attribute(script, 'nonce'),
+      data: JSON.parse(elementText(script)),
+    }));
 
   for (const id of ['root-structured-data', 'home-json-ld']) {
-    const matching = scripts.filter((script) => script.attributes.includes(`id="${id}"`));
+    const matching = scripts.filter((script) => script.id === id);
     expect(matching, `${id} must appear once in the HTTP response`).toHaveLength(1);
     expect(matching[0]?.data['@context']).toBe('https://schema.org');
-    expect(matching[0]?.attributes).toContain(`nonce="${nonce}"`);
+    expect(matching[0]?.nonce).toBe(nonce);
   }
   expect(JSON.stringify(scripts)).toContain('github.com/alirezasafaei-dev/persiantoolbox');
 });
