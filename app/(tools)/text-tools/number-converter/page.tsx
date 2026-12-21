@@ -1,8 +1,7 @@
-import Script from 'next/script';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import ToolPageShell from '@/components/ui/ToolPageShell';
-import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
-import { buildMetadata, siteUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 
 const NumberConverterPage = dynamic(() =>
@@ -21,49 +20,13 @@ export const metadata = buildMetadata({
 export default function NumberConverterRoute() {
   return (
     <ToolPageShell tool={tool}>
-      <BreadcrumbSchema
-        items={[
-          { name: 'خانه', url: siteUrl },
-          { name: 'ابزارهای متنی', url: `${siteUrl}/text-tools` },
-          { name: 'تبدیل اعداد' },
-        ]}
-      />
-      <Script
-        id="number-converter-howto"
-        type="application/ld+json"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'HowTo',
-            name: 'نحوه تبدیل اعداد',
-            description: 'راهنمای گام به گام تبدیل اعداد به حروف فارسی',
-            step: [
-              {
-                '@type': 'HowToStep',
-                name: 'وارد کردن عدد',
-                text: 'عدد مورد نظر خود را در کادر وارد کنید',
-              },
-              {
-                '@type': 'HowToStep',
-                name: 'انتخاب نوع تبدیل',
-                text: 'نوع تبدیل مانند عدد به حروف فارسی، حروف به عدد یا عدد به حروف انگلیسی را انتخاب کنید',
-              },
-              {
-                '@type': 'HowToStep',
-                name: 'مشاهده نتیجه',
-                text: 'نتیجه تبدیل را مشاهده و کپی کنید',
-              },
-            ],
-            tool: {
-              '@type': 'HowToTool',
-              name: 'تبدیل اعداد',
-              url: `${siteUrl}/text-tools/number-converter`,
-            },
-          }),
-        }}
-      />
       <NumberConverterPage />
+      <Link
+        href="/blog/2026-06-18-number-converter-guide"
+        className="inline-block text-sm font-semibold text-primary underline underline-offset-4"
+      >
+        راهنمای تبدیل رقم‌ها و حفظ صفرهای ابتدایی
+      </Link>
     </ToolPageShell>
   );
 }

@@ -376,6 +376,41 @@ test.describe('National ID guide without JavaScript', () => {
   });
 });
 
+test.describe('Digit converter guide without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('links the converter and its guide in both directions', async ({ page, baseURL }) => {
+    const tool = '/text-tools/number-converter';
+    const guide = '/blog/2026-06-18-number-converter-guide';
+    const origin = new URL(tool, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    expect((await page.goto(tool, { waitUntil: 'domcontentloaded' }))?.status()).toBe(200);
+    const link = page.getByRole('link', { name: 'راهنمای تبدیل رقم‌ها و حفظ صفرهای ابتدایی' });
+    await expect(link).toHaveAttribute('href', guide);
+    const breadcrumbs = await page
+      .locator('script[type="application/ld+json"]')
+      .evaluateAll((scripts) =>
+        scripts
+          .flatMap((script) => {
+            const schema = JSON.parse(script.textContent ?? '{}');
+            return schema['@graph'] ?? [schema];
+          })
+          .filter((schema) => schema['@type'] === 'BreadcrumbList'),
+      );
+    expect(breadcrumbs).toHaveLength(1);
+    await link.click();
+    await expect(page).toHaveURL(new URL(guide, origin).href);
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'تبدیل اعداد', exact: true })).toHaveAttribute(
+      'href',
+      tool,
+    );
+    await expect(page.getByRole('heading', { name: /تبدیل رقم‌های عربی/ })).toBeVisible();
+  });
+});
+
 test.describe('Blog categories without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
