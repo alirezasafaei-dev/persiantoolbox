@@ -145,7 +145,11 @@ test.describe('Network privacy - local-first verification', () => {
   test('local-first input is not leaked by external requests', async ({ page }) => {
     const sensitiveText = 'test content for privacy check';
     const allowedHosts = ['localhost', '127.0.0.1', 'persiantoolbox.ir'];
-    const knownTelemetryHosts = new Set([
+    const knownExternalHosts = new Set([
+      'fonts.gstatic.com',
+      'fonts.googleapis.com',
+      'trustseal.enamad.ir',
+      'alirezasafaeisystems.ir',
       'www.googletagmanager.com',
       'www.google-analytics.com',
       'region1.google-analytics.com',
@@ -178,14 +182,7 @@ test.describe('Network privacy - local-first verification', () => {
 
     const unexpected = externalRequests.filter(({ url }) => {
       const parsed = new URL(url);
-      return (
-        !knownTelemetryHosts.has(parsed.hostname) &&
-        !url.includes('fonts.gstatic.com') &&
-        !url.includes('fonts.googleapis.com') &&
-        !url.includes('trustseal.enamad.ir') &&
-        !url.includes('blob:') &&
-        !url.includes('alirezasafaeisystems.ir')
-      );
+      return parsed.protocol !== 'blob:' && !knownExternalHosts.has(parsed.hostname);
     });
 
     const leaked = externalRequests.filter(({ url, postData }) => {

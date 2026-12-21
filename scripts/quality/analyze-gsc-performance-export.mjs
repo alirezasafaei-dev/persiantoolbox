@@ -3,6 +3,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { markdownCell, toNumber } from './report-values.mjs';
 
 const argv = process.argv.slice(2);
 const getArg = (name, fallback) => {
@@ -117,10 +118,6 @@ async function readExport(source) {
   return result;
 }
 
-const toNumber = (value) => {
-  const parsed = Number(String(value ?? '').replaceAll(',', '').replace('%', '').trim());
-  return Number.isFinite(parsed) ? parsed : 0;
-};
 const toRatio = (value) => {
   const text = String(value ?? '').trim();
   if (!text) {
@@ -164,14 +161,10 @@ function hostOf(rawUrl) {
   }
 }
 
-function escapeCell(value) {
-  return String(value ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ');
-}
-
 function markdownTable(headers, rows) {
   const head = `| ${headers.join(' | ')} |`;
   const separator = `|${headers.map(() => '---').join('|')}|`;
-  const body = rows.map((row) => `| ${row.map(escapeCell).join(' | ')} |`).join('\n');
+  const body = rows.map((row) => `| ${row.map(markdownCell).join(' | ')} |`).join('\n');
   return `${head}\n${separator}\n${body}`;
 }
 
@@ -307,27 +300,28 @@ async function main() {
     `${JSON.stringify(report, null, 2)}\n`,
   );
 
-  const topPageRows = report.topPages.slice(0, 15).map((page) => [
-    page.path,
-    page.clicks,
-    page.impressions,
-    percent(page.ctr),
-    page.position.toFixed(2),
-    page.hosts.join(', '),
-  ]);
-  const opportunityRows = opportunities.slice(0, 15).map((page) => [
-    page.path,
-    page.clicks,
-    page.impressions,
-    percent(page.ctr),
-    page.position.toFixed(2),
-  ]);
-  const hostRows = duplicateHosts.slice(0, 20).map((page) => [
-    page.path,
-    page.clicks,
-    page.impressions,
-    page.hosts.join(', '),
-  ]);
+  const topPageRows = report.topPages
+    .slice(0, 15)
+    .map((page) => [
+      page.path,
+      page.clicks,
+      page.impressions,
+      percent(page.ctr),
+      page.position.toFixed(2),
+      page.hosts.join(', '),
+    ]);
+  const opportunityRows = opportunities
+    .slice(0, 15)
+    .map((page) => [
+      page.path,
+      page.clicks,
+      page.impressions,
+      percent(page.ctr),
+      page.position.toFixed(2),
+    ]);
+  const hostRows = duplicateHosts
+    .slice(0, 20)
+    .map((page) => [page.path, page.clicks, page.impressions, page.hosts.join(', ')]);
   const growth = report.comparisons;
 
   const markdown = `# Google Search Console performance analysis

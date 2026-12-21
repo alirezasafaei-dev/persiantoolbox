@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
+import { markdownCell } from './quality/report-values.mjs';
 
 const root = process.cwd();
 const contentDir = path.join(root, 'content', 'blog');
@@ -183,12 +184,10 @@ function writeReports() {
   const rows =
     issues.length > 0
       ? issues
-          .map(
-            (issue) =>
-              `| ${issue.level} | ${issue.slug} | ${issue.field} | ${issue.message.replace(/\|/g, '\\|')} | ${
-                issue.imagePath ?? ''
-              } |`,
-          )
+          .map((issue) => {
+            const cells = [issue.level, issue.slug, issue.field, issue.message, issue.imagePath];
+            return '| ' + cells.map(markdownCell).join(' | ') + ' |';
+          })
           .join('\n')
       : '| info | all | images | No image issues found. | |';
 
@@ -215,7 +214,10 @@ if (!fs.existsSync(contentDir)) {
   throw new Error(`Missing content directory: ${contentDir}`);
 }
 
-const files = fs.readdirSync(contentDir).filter((file) => file.endsWith('.md')).sort();
+const files = fs
+  .readdirSync(contentDir)
+  .filter((file) => file.endsWith('.md'))
+  .sort();
 for (const file of files) {
   auditPost(file);
 }
