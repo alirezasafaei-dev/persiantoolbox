@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { connection } from 'next/server';
+import { tehranToday } from '@/features/date-tools/days-until';
 import ToolPageShell from '@/components/ui/ToolPageShell';
 import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
@@ -7,11 +9,6 @@ import { getToolByPathOrThrow } from '@/lib/tools-registry';
 const InteractiveCalendar = dynamic(() =>
   import('@/components/features/date-tools/PersianCalendar').then((m) => m.default),
 );
-
-function PersianCalendarPage() {
-  const initialDate = new Date().toISOString().slice(0, 10);
-  return <InteractiveCalendar initialDate={initialDate} />;
-}
 
 const tool = getToolByPathOrThrow('/date-tools/persian-calendar');
 
@@ -22,10 +19,11 @@ export const metadata = buildMetadata({
   keywords: tool.keywords,
 });
 
-export default function PersianCalendarRoute() {
+export default async function PersianCalendarRoute() {
+  await connection();
   return (
     <ToolPageShell tool={tool}>
-      <PersianCalendarPage />
+      <InteractiveCalendar initialDate={tehranToday()} />
       <p className="text-sm leading-7 text-(--text-secondary)">
         برای پیدا کردن معادل یک تاریخ، از ابزار{' '}
         <Link

@@ -793,10 +793,11 @@ const rawToolsRegistry: RawToolEntry[] = [
     id: 'persian-calendar',
     path: '/date-tools/persian-calendar',
     title: 'تقویم فارسی رایگان - جعبه ابزار فارسی',
-    description: 'تقویم فارسی (هجری خورشیدی) با نمایش ماه‌ها و روزها',
+    description:
+      'تاریخ امروز ایران را به وقت تهران با روز هفته و معادل میلادی ببینید. در تقویم فارسی بین ماه‌ها جابه‌جا شوید و با یک دکمه به امروز برگردید.',
     keywords: ['تقویم فارسی', 'تقویم شمسی', 'persian calendar', 'تقویم ۱۴۰۵'],
     indexable: true,
-    lastModified: '2026-06-16',
+    lastModified: '2026-12-21',
     kind: 'tool',
     category: categoryOrThrow('date'),
   },
