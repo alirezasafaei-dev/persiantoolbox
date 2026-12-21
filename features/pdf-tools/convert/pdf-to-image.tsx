@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { Button, Card } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
@@ -614,6 +615,13 @@ export default function PdfToImagePage() {
                 </div>
               ))}
             </div>
+            <p className="text-sm text-(--text-secondary)">
+              برای استخراج متن از صفحهٔ اسکن‌شده، تصویر همان صفحه را دانلود کنید و در{' '}
+              <Link href="/tools/persian-ocr" className="font-semibold text-primary underline">
+                ابزار OCR فارسی
+              </Link>{' '}
+              باز کنید.
+            </p>
           </Card>
         )}
         <RecentHistoryCard
