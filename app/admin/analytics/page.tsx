@@ -16,7 +16,12 @@ type AnalyticsData = {
   range: DateRange;
   dailyViewsAvailable: boolean;
   toolFunnelAvailable: boolean;
-  toolFunnel: Array<{ toolId: string; starts: number | null; completions: number | null }>;
+  toolFunnel: Array<{
+    toolId: string;
+    starts: number | null;
+    completions: number | null;
+    outputCopies: number | null;
+  }>;
   topPaths: Array<{ path: string; views: number }>;
   topEvents: Array<{ event: string; count: number }>;
   dailyViews: Array<{ date: string; views: number }>;
@@ -24,7 +29,7 @@ type AnalyticsData = {
   lastUpdated: string | null;
 };
 
-type DateRange = 'all' | '28d' | '7d' | '30d';
+type DateRange = 'all' | 'today' | '28d' | '7d' | '30d';
 
 function sumRecordedCounts(counts: Array<number | null> = []): number | null {
   const recorded = counts.filter((count) => count !== null);
@@ -40,6 +45,7 @@ const DATE_RANGES: { value: DateRange; label: string }[] = [
   { value: '30d', label: '۳۰ روز اخیر' },
   { value: '7d', label: '۷ روز اخیر' },
   { value: '28d', label: '۲۸ روز اخیر' },
+  { value: 'today', label: 'امروز به وقت UTC' },
 ];
 
 function toCSV(data: AnalyticsData): string {
@@ -69,6 +75,15 @@ function toCSV(data: AnalyticsData): string {
   lines.push('Date,Views');
   for (const d of data.dailyViews) {
     lines.push(`${d.date},${d.views}`);
+  }
+  lines.push('', '--- Tool Counts ---', `Range,${data.range} UTC`);
+  if (data.toolFunnelAvailable) {
+    lines.push('Tool,Starts,Completions,Output Copies');
+    for (const { toolId, starts, completions, outputCopies } of data.toolFunnel) {
+      lines.push(`${toolId},${starts ?? ''},${completions ?? ''},${outputCopies ?? ''}`);
+    }
+  } else {
+    lines.push('Status,Unavailable');
   }
   return lines.join('\n');
 }
@@ -387,6 +402,12 @@ export default function AnalyticsPage() {
                           header: 'تکمیل',
                           sortable: true,
                           render: (row) => renderToolCount(row['completions']),
+                        },
+                        {
+                          key: 'outputCopies',
+                          header: 'کپی خروجی',
+                          sortable: true,
+                          render: (row) => renderToolCount(row['outputCopies']),
                         },
                       ]}
                       data={toolFunnel}

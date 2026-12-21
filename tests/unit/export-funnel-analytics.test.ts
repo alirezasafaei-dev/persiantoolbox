@@ -1,9 +1,10 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ANALYTICS_EVENTS,
   trackAnalyticsEvent,
   trackExportFunnel,
 } from '@/shared/analytics/events';
+import { ANALYTICS_CONSENT_KEY, writeAnalyticsConsent } from '@/shared/consent/analyticsConsent';
 
 vi.mock('@/lib/monitoring', () => ({
   analytics: {
@@ -11,9 +12,22 @@ vi.mock('@/lib/monitoring', () => ({
   },
 }));
 
+const consent = {
+  analytics_storage: true,
+  ad_storage: false,
+  ad_user_data: false,
+  ad_personalization: false,
+  version: 'v2',
+} as const;
+
 describe('Export funnel analytics events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    writeAnalyticsConsent(consent);
+  });
+
+  afterEach(() => {
+    window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
   });
 
   it('defines all required export funnel events', () => {
@@ -36,6 +50,39 @@ describe('Export funnel analytics events', () => {
         expect.objectContaining({ product: 'business' }),
       );
     });
+  });
+
+  it('does not send an event from before consent was granted', async () => {
+    const { analytics } = await import('@/lib/monitoring');
+    writeAnalyticsConsent({ ...consent, analytics_storage: false });
+    trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_START);
+    writeAnalyticsConsent(consent);
+    trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_OUTPUT_COPY);
+
+    await vi.waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('tool_output_copy', undefined),
+    );
+    expect(analytics.trackEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards deferred events when another tab revokes and renews consent', async () => {
+    const { analytics } = await import('@/lib/monitoring');
+    trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_START);
+    const denied = JSON.stringify({ ...consent, analytics_storage: false });
+    const renewed = JSON.stringify(consent);
+    for (const value of [denied, renewed]) {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: ANALYTICS_CONSENT_KEY, newValue: value }),
+      );
+    }
+    await vi.dynamicImportSettled();
+    expect(analytics.trackEvent).not.toHaveBeenCalled();
+    trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_OUTPUT_COPY);
+
+    await vi.waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('tool_output_copy', undefined),
+    );
+    expect(analytics.trackEvent).toHaveBeenCalledTimes(1);
   });
 
   it('trackExportFunnel sends privacy-safe metadata only', async () => {

@@ -1,6 +1,12 @@
+import {
+  ANALYTICS_CONSENT_EVENT,
+  ANALYTICS_CONSENT_KEY,
+  readAnalyticsConsent,
+} from '@/shared/consent/analyticsConsent';
+
 /**
  * Event taxonomy for privacy-safe analytics.
- * All events require consent (contextualAds) before emission.
+ * All events require analytics consent before emission.
  * Use these constants instead of string literals.
  */
 
@@ -19,6 +25,7 @@ export const ANALYTICS_EVENTS = {
   TOOL_RESULT_VIEW: 'tool_result_view',
   TOOL_EXPORT_CLICK: 'tool_export_click',
   TOOL_COMPLETE: 'tool_complete',
+  TOOL_OUTPUT_COPY: 'tool_output_copy',
 
   // Engagement
   HELP_OPEN: 'help_open',
@@ -68,6 +75,35 @@ export const ANALYTICS_EVENTS = {
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[keyof typeof ANALYTICS_EVENTS];
 
+let consentRevision = 0;
+let observingConsent = false;
+
+function observeConsentChanges(): void {
+  if (observingConsent) {
+    return;
+  }
+  observingConsent = true;
+  window.addEventListener(ANALYTICS_CONSENT_EVENT, () => {
+    consentRevision += 1;
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === ANALYTICS_CONSENT_KEY || event.key === null) {
+      consentRevision += 1;
+    }
+  });
+}
+
+/** Recheck the same grant after an asynchronous action, even across tabs. */
+export function captureAnalyticsConsent(): (() => boolean) | null {
+  if (typeof window === 'undefined' || !readAnalyticsConsent()?.analytics_storage) {
+    return null;
+  }
+  observeConsentChanges();
+  const revisionAtEvent = consentRevision;
+  return () =>
+    revisionAtEvent === consentRevision && readAnalyticsConsent()?.analytics_storage === true;
+}
+
 /**
  * Track an analytics event with metadata.
  * Only emits if consent is granted and analytics is enabled.
@@ -76,18 +112,23 @@ export function trackAnalyticsEvent(
   event: AnalyticsEvent,
   metadata?: Record<string, unknown>,
 ): void {
-  if (typeof window === 'undefined') {
+  const canSend = captureAnalyticsConsent();
+  if (!canSend) {
     return;
   }
-  // Dynamic import to avoid SSR issues
+
   import('@/lib/monitoring')
     .then(({ analytics }) => {
-      analytics.trackEvent(event, metadata);
+      if (canSend()) {
+        analytics.trackEvent(event, metadata);
+      }
     })
     .catch(() => {});
   import('@/shared/analytics/plausible')
     .then(({ trackPlausibleEvent }) => {
-      trackPlausibleEvent(event, metadata);
+      if (canSend()) {
+        trackPlausibleEvent(event, metadata);
+      }
     })
     .catch(() => {});
 }

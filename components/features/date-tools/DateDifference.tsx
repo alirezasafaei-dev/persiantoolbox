@@ -1,7 +1,8 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
+import { useToolFunnel } from '@/shared/analytics/useToolFunnel';
 import {
   differenceInDays,
   getLocalDateParts,
@@ -29,6 +30,7 @@ type DateInputsProps = {
 };
 
 const EMPTY_DATE: DateInputState = { year: '', month: '', day: '' };
+const FUNNEL_METADATA = { tool_id: 'date-difference' };
 
 function readDateInputs(root: HTMLDivElement, target: DateInputsProps['target']): DateInputState {
   const read = (field: keyof DateInputState) =>
@@ -139,13 +141,21 @@ export default function DateDifferencePage() {
   const [calendar, setCalendar] = useState<SupportedCalendar>('jalali');
   const [startDate, setStartDate] = useState<DateInputState>(EMPTY_DATE);
   const [endDate, setEndDate] = useState<DateInputState>(EMPTY_DATE);
+  const { start, complete } = useToolFunnel(FUNNEL_METADATA);
   const dateInputsRef = useRef<HTMLDivElement>(null);
+  const enteredBeforeHydration = useRef(false);
 
   useLayoutEffect(() => {
     const root = dateInputsRef.current;
     if (root) {
-      setStartDate(readDateInputs(root, 'start'));
-      setEndDate(readDateInputs(root, 'end'));
+      const earlyStart = readDateInputs(root, 'start');
+      const earlyEnd = readDateInputs(root, 'end');
+      enteredBeforeHydration.current = [
+        ...Object.values(earlyStart),
+        ...Object.values(earlyEnd),
+      ].some((value) => value.trim() !== '');
+      setStartDate(earlyStart);
+      setEndDate(earlyEnd);
     }
   }, []);
 
@@ -182,9 +192,18 @@ export default function DateDifferencePage() {
     }
   }, [calendar, endDate, startDate]);
 
-  const updateDate = (target: 'start' | 'end', field: keyof DateInputState, value: string) => {
+  useEffect(() => {
+    if (calculation.result) {
+      complete();
+    }
+  }, [calculation.result, complete]);
+
+  const updateDate = (target: 'start' | 'end', fields: Partial<DateInputState>) => {
+    if (!enteredBeforeHydration.current && Object.values(fields).some((part) => part?.trim())) {
+      start();
+    }
     const updater = target === 'start' ? setStartDate : setEndDate;
-    updater((current) => ({ ...current, [field]: value }));
+    updater((current) => ({ ...current, ...fields }));
   };
 
   const switchCalendar = (nextCalendar: SupportedCalendar) => {
@@ -233,16 +252,16 @@ export default function DateDifferencePage() {
             label="تاریخ شروع"
             value={startDate}
             calendar={calendar}
-            onChange={(field, value) => updateDate('start', field, value)}
-            onSetDate={setStartDate}
+            onChange={(field, value) => updateDate('start', { [field]: value })}
+            onSetDate={(date) => updateDate('start', date)}
           />
           <DateInputs
             target="end"
             label="تاریخ پایان"
             value={endDate}
             calendar={calendar}
-            onChange={(field, value) => updateDate('end', field, value)}
-            onSetDate={setEndDate}
+            onChange={(field, value) => updateDate('end', { [field]: value })}
+            onSetDate={(date) => updateDate('end', date)}
           />
         </div>
         <p className="text-sm leading-7 text-(--text-secondary)">
