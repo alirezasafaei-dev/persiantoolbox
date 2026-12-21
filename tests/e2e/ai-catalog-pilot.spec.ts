@@ -94,3 +94,72 @@ test.describe('Discover catalog before hydration', () => {
     });
   }
 });
+
+test.describe('Iranian AI comparison guide', () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`links the whole cover to the article on mobile in ${colorScheme} mode`, async ({
+      page,
+      request,
+      baseURL,
+    }) => {
+      const title = '۳ سرویس هوش مصنوعی ایرانی با سهمیهٔ رایگان برای چت فارسی';
+      const articlePath = '/blog/iranian-ai-free-plans';
+      const coverPath = '/images/blog/iranian-ai-free-plans/cover.webp';
+      const canonical = `https://persiantoolbox.ir${articlePath}`;
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.emulateMedia({ colorScheme });
+      const origin = new URL('/ai', baseURL).origin;
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+
+      expect((await page.goto('/ai', { waitUntil: 'domcontentloaded' }))?.status()).toBe(200);
+      const region = page.getByRole('region', { name: 'راهنمای منتخب' });
+      const card = region.getByRole('link', { name: title, exact: true });
+      await expect(card).toHaveAttribute('href', articlePath);
+      await expect(card.getByRole('heading', { name: title })).toBeVisible();
+      await expect
+        .poll(() =>
+          card
+            .locator('img')
+            .evaluate((img) => (img instanceof HTMLImageElement ? img.naturalWidth : 0)),
+        )
+        .toBe(1200);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+      await card.focus();
+      await expect(card).toBeFocused();
+      await expect(card).toHaveCSS('outline-width', '2px');
+      const response = page.waitForResponse((res) => new URL(res.url()).pathname === articlePath);
+      await card.press('Enter');
+      expect((await response).status()).toBe(200);
+
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+      await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', canonical);
+      await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /^index,/);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+        'content',
+        `https://persiantoolbox.ir${coverPath}`,
+      );
+      await expect(page.getByRole('link', { name: 'تعرفهٔ رسمی وان‌ایکس‌ای‌آی' })).toHaveAttribute(
+        'href',
+        'https://1xai.ir/plans',
+      );
+      await expect(
+        page.getByRole('link', { name: 'ویرایشگر فارسی جعبه ابزار فارسی' }),
+      ).toHaveAttribute('href', '/writing-tools/persian-writing-studio');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+      const image = await request.get(coverPath);
+      expect(image.status()).toBe(200);
+      expect(image.headers()['content-type']).toContain('image/webp');
+      const sitemap = await request.get('/sitemap.xml');
+      expect(sitemap.status()).toBe(200);
+      expect(await sitemap.text()).toContain(`<loc>${canonical}</loc>`);
+    });
+  }
+});
