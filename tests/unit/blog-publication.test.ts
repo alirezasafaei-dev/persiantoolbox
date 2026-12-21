@@ -14,12 +14,18 @@ describe('blog publication scheduling', () => {
     expect(getDateInTimeZone(instant)).toBe('2026-07-21');
   });
 
+  it('keeps explicit time zones independent across repeated publication checks', () => {
+    const midnight = new Date('2026-07-21T20:30:00.000Z');
+    expect(getDateInTimeZone(midnight)).toBe('2026-07-22');
+    expect(getDateInTimeZone(midnight, 'UTC')).toBe('2026-07-21');
+    expect(getDateInTimeZone(new Date(midnight.getTime() - 1))).toBe('2026-07-21');
+    expect(getDateInTimeZone(midnight)).toBe('2026-07-22');
+  });
+
   it('keeps future posts hidden until their publication day in Tehran', () => {
     const post = { published: true, date: '2026-07-22' };
     expect(isBlogPostVisible(post, new Date('2026-07-21T12:00:00.000Z'))).toBe(false);
-    expect(getBlogPublicationStatus(post, new Date('2026-07-21T12:00:00.000Z'))).toBe(
-      'scheduled',
-    );
+    expect(getBlogPublicationStatus(post, new Date('2026-07-21T12:00:00.000Z'))).toBe('scheduled');
   });
 
   it('publishes at the beginning of the configured calendar day', () => {
