@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { attribute, elementText, htmlElements } from '@/lib/seo-markup';
 import { expect, test, type Locator } from '@playwright/test';
 import JSZip from 'jszip';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -22,6 +23,84 @@ async function downloadBytes(link: Locator) {
   if (!path) throw new Error('No local download path');
   return readFile(path);
 }
+
+test('serves one PDF breadcrumb and the bilingual OCR steps before hydration', async ({
+  request,
+}) => {
+  for (const route of ['/pdf-tools/convert/pdf-to-image', '/tools/persian-ocr']) {
+    const response = await request.get(route);
+    expect(response.status()).toBe(200);
+    const scripts = htmlElements(await response.text(), ['script'])
+      .filter((node) => attribute(node, 'type') === 'application/ld+json')
+      .map((node) => ({ data: JSON.parse(elementText(node)), nonce: attribute(node, 'nonce') }));
+    const entities = scripts.flatMap(({ data }) => data['@graph'] ?? [data]);
+    expect(entities.filter((node) => node['@type'] === 'BreadcrumbList')).toHaveLength(1);
+    if (route === '/tools/persian-ocr') {
+      const howTo = scripts.filter(({ data }) => data['@type'] === 'HowTo');
+      expect(howTo).toHaveLength(1);
+      const nonce = response.headers()['content-security-policy']?.match(/'nonce-([^']+)'/)?.[1];
+      expect(nonce).toBeTruthy();
+      expect(howTo[0]?.nonce).toBe(nonce);
+      expect(howTo[0]?.data.step).toHaveLength(3);
+      expect(howTo[0]?.data.step[0].text).toContain(
+        'فارسی و انگلیسی را هم‌زمان در مرورگر می‌خواند',
+      );
+    }
+  }
+});
+
+test('follows the scanned PDF handoff and extracts text from the downloaded image', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  const image = await sharp(
+    Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="700" height="160"><rect width="700" height="160" fill="white"/><text x="35" y="100" font-family="sans-serif" font-size="48">TOOLBOX TEST 123</text></svg>',
+    ),
+  )
+    .png()
+    .toBuffer();
+  const pdf = await PDFDocument.create();
+  const scan = await pdf.embedPng(image);
+  pdf.addPage([700, 160]).drawImage(scan, { x: 0, y: 0 });
+  const origin = new URL('/pdf-tools/uses', baseURL).origin;
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === origin && route.request().method() === 'GET'
+      ? route.continue()
+      : route.abort(),
+  );
+  await page.goto('/pdf-tools/uses');
+  await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+  await page.getByRole('link', { name: 'تبدیل صفحه PDF به تصویر', exact: true }).click();
+  const input = page.getByLabel('انتخاب فایل PDF');
+  const fixture = {
+    name: 'synthetic-scan.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await pdf.save()),
+  };
+  await expect(async () => {
+    await input.setInputFiles([]);
+    await input.setInputFiles(fixture);
+    await expect(page.getByText(fixture.name, { exact: false })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await page.locator('#pdf-to-image-scale').selectOption('1');
+  const ocrLink = page.getByRole('link', { name: 'ابزار OCR فارسی', exact: true });
+  await expect(ocrLink).toHaveCount(0);
+  await page.getByRole('button', { name: 'تبدیل به تصویر', exact: true }).click();
+  const downloaded = await downloadBytes(page.locator('a[download="page-1.png"]'));
+  await expect(ocrLink).toHaveAttribute('href', '/tools/persian-ocr');
+  await ocrLink.click();
+  await page.getByLabel('انتخاب فایل تصویری', { exact: true }).setInputFiles({
+    name: 'page-1.png',
+    mimeType: 'image/png',
+    buffer: downloaded,
+  });
+  await expect(page.getByText('page-1.png', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'استخراج متن', exact: true }).click();
+  await expect(page.locator('pre')).toContainText('TOOLBOX', { timeout: 90_000 });
+});
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the PDF drop zone shows keyboard focus in ${colorScheme} mode`, async ({ page }) => {

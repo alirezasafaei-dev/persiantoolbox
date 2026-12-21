@@ -40,4 +40,10 @@ describe('Persian OCR GSC intent contract', () => {
     expect(TARGET_DESCRIPTION.length).toBeGreaterThanOrEqual(90);
     expect(TARGET_DESCRIPTION.length).toBeLessThanOrEqual(160);
   });
+
+  it('describes automatic bilingual recognition in HowTo markup', () => {
+    const page = read(PAGE_PATH);
+    expect(page).toContain('فارسی و انگلیسی را هم‌زمان در مرورگر می‌خواند');
+    expect(page).not.toContain('زبان متن را انتخاب کنید');
+  });
 });

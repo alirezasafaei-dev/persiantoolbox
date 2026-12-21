@@ -1,5 +1,5 @@
-import Script from 'next/script';
 import dynamic from 'next/dynamic';
+import { getCspNonce } from '@/lib/csp';
 import { buildMetadata } from '@/lib/seo';
 import { getToolByPathOrThrow } from '@/lib/tools-registry';
 import ToolPageShell from '@/components/ui/ToolPageShell';
@@ -18,13 +18,14 @@ export const metadata = buildMetadata({
   path: tool.path,
 });
 
-export default function PersianOcrRoute() {
+export default async function PersianOcrRoute() {
+  const nonce = await getCspNonce();
   return (
     <ToolPageShell tool={tool}>
-      <Script
+      <script
         id="persian-ocr-howto"
         type="application/ld+json"
-        strategy="afterInteractive"
+        nonce={nonce ?? undefined}
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
             '@context': 'https://schema.org',
@@ -34,13 +35,8 @@ export default function PersianOcrRoute() {
             step: [
               {
                 '@type': 'HowToStep',
-                name: 'تصویر را بارگذاری کنید',
-                text: 'تصویر حاوی متن فارسی یا انگلیسی را از کامپیوتر آپلود کنید',
-              },
-              {
-                '@type': 'HowToStep',
-                name: 'زبان متن را انتخاب کنید',
-                text: 'زبان متن موجود در تصویر (فارسی یا انگلیسی) را مشخص کنید',
+                name: 'تصویر را انتخاب کنید',
+                text: 'تصویر را از دستگاه انتخاب کنید. ابزار فارسی و انگلیسی را هم‌زمان در مرورگر می‌خواند.',
               },
               {
                 '@type': 'HowToStep',
@@ -53,7 +49,7 @@ export default function PersianOcrRoute() {
                 text: 'متن استخراج شده از تصویر را کپی و استفاده کنید',
               },
             ],
-          }),
+          }).replace(/</g, '\\u003c'),
         }}
       />
       <PersianOcr />

@@ -26,5 +26,8 @@ describe('PDF use-case navigation', () => {
       'href',
       '/tools/persian-ocr',
     );
+    expect(
+      screen.getByRole('link', { name: 'راهنمای تشخیص PDF اسکن‌شده و بازبینی متن OCR' }),
+    ).toHaveAttribute('href', '/blog/make-scanned-pdf-searchable-with-ocr');
   });
 });

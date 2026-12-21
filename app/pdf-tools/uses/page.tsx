@@ -50,6 +50,10 @@ const useCases = [
       { name: 'استخراج متن از تصویر با OCR فارسی', path: '/tools/persian-ocr' },
       { name: 'افزودن واترمارک', path: '/pdf-tools/watermark/add-watermark' },
     ],
+    guide: {
+      name: 'راهنمای تشخیص PDF اسکن‌شده و بازبینی متن OCR',
+      path: '/blog/make-scanned-pdf-searchable-with-ocr',
+    },
     icon: '🏛️',
   },
 ];
@@ -78,7 +82,7 @@ export default function PdfUseCasesPage() {
 
         <section className="space-y-6">
           {useCases.map((useCase) => (
-            <div
+            <section
               key={useCase.title}
               className="rounded-lg border border-(--border-light) bg-(--surface-1) p-6 space-y-4"
             >
@@ -102,7 +106,15 @@ export default function PdfUseCasesPage() {
                   </Link>
                 ))}
               </div>
-            </div>
+              {useCase.guide ? (
+                <Link
+                  href={useCase.guide.path}
+                  className="inline-block text-sm font-semibold text-primary underline"
+                >
+                  {useCase.guide.name}
+                </Link>
+              ) : null}
+            </section>
           ))}
         </section>
 
