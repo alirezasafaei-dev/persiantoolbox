@@ -27,11 +27,34 @@ describe('NationalIdValidator localized input', () => {
     expect(input).not.toHaveAttribute('aria-invalid');
   });
 
-  it.each(['۰۰۱۰۳۵۰۸۲۸', '۱۱۱۱۱۱۱۱۱۱', '۰۰۱'])('rejects invalid localized input %s', (value) => {
+  it.each(['۰۰۱۰۳۵۰۸۲۸', '۱۱۱۱۱۱۱۱۱۱'])('rejects invalid localized input %s', (value) => {
     const input = renderValidator();
     fireEvent.change(input, { target: { value } });
     expect(screen.getByText('نامعتبر', { exact: true })).toBeInTheDocument();
     expect(input).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('guides users through incomplete entry without showing a validation failure', () => {
+    const input = renderValidator();
+    fireEvent.change(input, { target: { value: '۰۰۱' } });
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('نامعتبر', { exact: true })).not.toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription('هر ۱۰ رقم کد ملی را وارد کنید.');
+    expect(screen.getByRole('button', { name: 'کپی مقدار' })).toBeDisabled();
+  });
+
+  it('keeps an extra pasted digit visible and blocks copying until the length is corrected', () => {
+    const input = renderValidator();
+    fireEvent.change(input, { target: { value: '۰۰۱۰۳۵۰۸۲۹۰' } });
+    expect(input).toHaveValue('001-035-08290');
+    expect(input).toHaveAccessibleDescription('کد ملی باید دقیقاً ۱۰ رقم باشد.');
+    expect(screen.getByRole('button', { name: 'کپی مقدار' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /^مخفی$/ }));
+    expect(input).toHaveValue('00103508290');
+    fireEvent.change(input, { target: { value: '۰۰۱۰۳۵۰۸۲۹' } });
+    expect(screen.getByText('معتبر', { exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'کپی مقدار' })).toBeEnabled();
   });
 
   it('preserves normalized digits through hide/show and clears stale results', () => {
