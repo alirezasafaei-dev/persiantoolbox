@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,6 +17,7 @@ const shellScripts = [
   'ops/deploy/rollback.sh',
   'scripts/deploy/assert-production-safety.sh',
   'scripts/deploy/bootstrap-production-layout.sh',
+  'scripts/deploy/check-production-disk-space.sh',
   'scripts/deploy/post-deploy-verify.sh',
   'scripts/deploy/provision-static-asset-store.sh',
   'scripts/deploy/sync-retained-static-assets.sh',
@@ -40,6 +41,44 @@ describe('production deployment safety contracts', () => {
     }
     expect(step).toContain(`\n          ${heap}\n`);
     expect(step).toContain('bash deploy-blue-green.sh');
+  });
+
+  it.each([
+    ['153600', 1, '150 MiB available, 4096 MiB required'],
+    ['4194303', 1, '4095 MiB available, 4096 MiB required'],
+    ['4194304', 0, '4096 MiB available on the release filesystem'],
+    ['unknown', 1, 'could not determine available disk space'],
+  ] as const)('checks the production disk with %s available KiB', (available, status, message) => {
+    const result = spawnSync('bash', ['-s', '--', available], {
+      encoding: 'utf8',
+      input: `df() {
+          if [[ "$*" != '-Pk -- .' ]]; then
+            printf 'Unexpected df arguments: <%s>\\n' "$@" >&2
+            return 42
+          fi
+          printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n'
+          printf 'fixture 8388608 4194304 %s 50%% /\\n' "$DISK_FIXTURE_KIB"
+        }
+        export -f df
+        export DISK_FIXTURE_KIB="$1"
+        bash scripts/deploy/check-production-disk-space.sh ./missing/build-path\n`,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(status);
+    expect(result.stdout + result.stderr).toContain(message);
+  });
+
+  it('checks the release filesystem under the lock before writing a release', () => {
+    const engine = source('ops/deploy/deploy-production-blue-green.sh');
+    const lock = engine.indexOf('flock -n 9');
+    const check = engine.indexOf(
+      'bash "$SOURCE_DIR/scripts/deploy/check-production-disk-space.sh" "$RELEASES_DIR"',
+    );
+    expect(lock).toBeGreaterThan(-1);
+    expect(check).toBeGreaterThan(lock);
+    expect(engine.indexOf('mkdir -p "$RELEASE_DIR"')).toBeGreaterThan(check);
+    expect(engine.indexOf('rsync -a --delete')).toBeGreaterThan(check);
+    expect(engine.indexOf('pnpm install --frozen-lockfile')).toBeGreaterThan(check);
   });
 
   it('routes every production deployment through the canonical blue-green engine', () => {
@@ -311,11 +350,20 @@ describe('production deployment safety contracts', () => {
   it('creates and verifies a fresh database backup before production traffic mutation', () => {
     const workflow = source('.github/workflows/deploy-production.yml');
     const backup = source('scripts/deploy/create-production-backup.sh');
+    const diskStep = workflow.indexOf('Check production release disk space');
 
     const backupStep = workflow.indexOf('Create fresh production database backup');
     const deployStep = workflow.indexOf('Atomic blue-green deploy on VPS');
 
     expect(backupStep).toBeGreaterThan(-1);
+    expect(diskStep).toBeGreaterThan(-1);
+    expect(workflow.slice(0, diskStep)).toContain(
+      'bash -n scripts/deploy/check-production-disk-space.sh',
+    );
+    expect(workflow.slice(diskStep, backupStep)).toContain(
+      '< scripts/deploy/check-production-disk-space.sh',
+    );
+    expect(backupStep).toBeGreaterThan(diskStep);
     expect(deployStep).toBeGreaterThan(backupStep);
     expect(workflow).toContain('scripts/deploy/create-production-backup.sh');
     expect(backup).toContain('pg_dump');

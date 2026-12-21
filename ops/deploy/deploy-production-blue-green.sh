@@ -107,6 +107,7 @@ if ! flock -n 9; then
   echo "[production-deploy] another production deployment is active" >&2
   exit 1
 fi
+bash "$SOURCE_DIR/scripts/deploy/check-production-disk-space.sh" "$RELEASES_DIR"
 
 BASE_URL="${BASE_URL%/}"
 SOURCE_GIT_SHA="${SOURCE_GIT_SHA:-}"
