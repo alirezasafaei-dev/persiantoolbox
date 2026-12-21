@@ -7,6 +7,9 @@ PROJECT_ROOT="$(cd "$WORKER_DIR/../../.." && pwd)"
 
 echo "=== Deploy PersianToolbox Telegram Bot Worker ==="
 
+echo "Verifying locked Wrangler dependencies..."
+pnpm --dir "$WORKER_DIR" install --frozen-lockfile --ignore-scripts
+
 set -a
 source "$PROJECT_ROOT/.env"
 set +a
@@ -18,16 +21,11 @@ set +a
 
 cd "$WORKER_DIR"
 
-if [ ! -f node_modules/.bin/wrangler ]; then
-  echo "Installing wrangler..."
-  npm install
-fi
-
 export CLOUDFLARE_API_TOKEN
 export CLOUDFLARE_ACCOUNT_ID
 
 echo "Deploying worker..."
-DEPLOY_OUTPUT=$(npx wrangler deploy 2>&1)
+DEPLOY_OUTPUT=$(pnpm exec wrangler deploy 2>&1)
 echo "$DEPLOY_OUTPUT"
 
 WORKER_URL=$(echo "$DEPLOY_OUTPUT" | grep -oP 'https://[a-zA-Z0-9.-]+\.workers\.dev' | head -1 || true)
@@ -39,8 +37,8 @@ else
 fi
 
 echo "Setting secrets..."
-printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN 2>&1 | grep -v "wrangler.toml"
-printf '%s' "$TELEGRAM_SECRET_TOKEN" | npx wrangler secret put TELEGRAM_SECRET_TOKEN 2>&1 | grep -v "wrangler.toml"
+printf '%s' "$TELEGRAM_BOT_TOKEN" | pnpm exec wrangler secret put TELEGRAM_BOT_TOKEN 2>&1 | grep -v "wrangler.toml"
+printf '%s' "$TELEGRAM_SECRET_TOKEN" | pnpm exec wrangler secret put TELEGRAM_SECRET_TOKEN 2>&1 | grep -v "wrangler.toml"
 
 echo "Setting up webhook..."
 WEBHOOK_URL="${WORKER_URL}/webhook"
