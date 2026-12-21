@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import { siteUrl } from '@/lib/seo';
 import { getAuthorByName } from '@/lib/blog-authors';
 
@@ -26,7 +27,7 @@ export default function BlogPostSchema({
   wordCount,
   category,
 }: Props) {
-  const url = `${siteUrl}/blog/${slug}`;
+  const url = `${siteUrl}${blogPostPath(slug)}`;
   const image = coverImage ? new URL(coverImage, siteUrl).toString() : `${siteUrl}/og-default.png`;
   const authorData = getAuthorByName(author);
   const authorUrl = authorData ? `${siteUrl}/blog/author/${authorData.id}` : siteUrl;
@@ -65,7 +66,7 @@ export default function BlogPostSchema({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }}
     />
   );
 }

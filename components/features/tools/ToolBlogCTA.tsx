@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import Link from 'next/link';
 import { getAllPosts } from '@/lib/blog';
 
@@ -45,8 +46,8 @@ export default function ToolBlogCTA({ tags }: Props) {
       <div className="grid gap-3 sm:grid-cols-2">
         {display.map((post) => (
           <Link
-            key={post.slug}
-            href={`/blog/${post.slug}`}
+            key={blogPostPath(post.slug)}
+            href={blogPostPath(post.slug)}
             className="flex items-start gap-3 rounded-[var(--radius-md)] border border-[var(--border-light)] bg-[var(--surface-1)] p-3 hover:border-[var(--color-primary)] hover:bg-[rgb(var(--color-primary-rgb)/0.05)] transition-colors"
           >
             <div className="flex-1">

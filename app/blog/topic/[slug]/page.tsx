@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -168,8 +169,8 @@ export default async function TopicHubPage({ params }: PageProps) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {posts.map((post, index) => (
               <Link
-                key={post.slug}
-                href={`/blog/${post.slug}`}
+                key={blogPostPath(post.slug)}
+                href={blogPostPath(post.slug)}
                 className="group flex flex-col rounded-lg border border-(--border-light) bg-(--surface-1) overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:border-primary"
               >
                 {post.coverImage ? (

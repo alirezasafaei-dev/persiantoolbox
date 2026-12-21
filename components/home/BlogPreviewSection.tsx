@@ -1,3 +1,4 @@
+import { blogPostPath } from '@/lib/blog-path';
 import Link from 'next/link';
 import Image from 'next/image';
 import { getAllPosts, getHomepagePreviewPosts } from '@/lib/blog';
@@ -31,8 +32,8 @@ export default function BlogPreviewSection() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {posts.map((post, index) => (
           <Link
-            key={post.slug}
-            href={`/blog/${post.slug}`}
+            key={blogPostPath(post.slug)}
+            href={blogPostPath(post.slug)}
             className="group flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-light)] bg-[var(--surface-1)] p-5 transition-all duration-200 hover:-translate-y-1 hover:border-[var(--color-primary)] hover:shadow-[var(--shadow-medium)]"
           >
             {post.coverImage ? (
