@@ -205,8 +205,67 @@ test('keeps Persian calendar schema accurate after hydration', async ({ page }) 
   expect(types.filter((type) => type === 'BreadcrumbList')).toHaveLength(1);
 });
 
+test.describe('Persian calendar after hydration', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('keeps the Tehran answer distinct from the device at Nowruz', async ({ page, baseURL }) => {
+    const path = '/date-tools/persian-calendar';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    await page.setViewportSize({ width: 320, height: 850 });
+    await page.clock.setFixedTime(new Date('2026-03-20T20:31:00Z'));
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    const answer = page.locator('main time');
+    const current = page.locator('main [aria-current="date"]');
+    await expect(answer).toHaveAttribute('datetime', '2026-03-21');
+    await expect(answer).toContainText('شنبه ۱ فروردین ۱۴۰۵');
+    await expect(current).toHaveText('۲۹');
+    await page.getByRole('button', { name: 'نمایش امروز تهران' }).click();
+    await expect(current).toHaveText('۱');
+    await page.getByRole('button', { name: 'ماه بعد' }).click();
+    await expect(current).toHaveCount(0);
+    await expect(answer).toHaveAttribute('datetime', '2026-03-21');
+    await page.getByRole('button', { name: 'نمایش امروز دستگاه' }).click();
+    await expect(current).toHaveText('۲۹');
+    await expect(page.locator('main')).toContainText('۲۹ اسفند ۱۴۰۴');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('Persian calendar navigation without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
+
+  test('serves the current Tehran date as readable HTML even without the browser clock', async ({
+    page,
+  }) => {
+    const dateInTehran = () =>
+      new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Tehran',
+        calendar: 'gregory',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+    const before = dateInTehran();
+    const response = await page.goto('/date-tools/persian-calendar', {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response?.status()).toBe(200);
+    const day = page.locator('main time');
+    await expect(day).toHaveCount(1);
+    await expect(day).toBeVisible();
+    expect([before, dateInTehran()]).toContain(await day.getAttribute('datetime'));
+    await expect(day).toHaveText(/[۰-۹]{1,2} .+ [۰-۹]{4}.*برابر با [۰-۹]{1,2} .+ [۰-۹]{4}/);
+    await expect(page.locator('main [aria-current="date"]')).toHaveCount(1);
+  });
 
   test('links the calendar to the separate date converter', async ({ page, baseURL }) => {
     const path = '/date-tools/persian-calendar';

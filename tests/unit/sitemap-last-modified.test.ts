@@ -46,6 +46,7 @@ describe('sitemap lastModified integrity', () => {
 
   it.each([
     ['/text-tools/address-fa-to-en', '2026-11-13'],
+    ['/date-tools/persian-calendar', '2026-12-21'],
     ['/tools/invoice-generator', '2026-11-21'],
     ['/career-tools/work-certificate', '2026-11-27'],
     ['/date-tools/date-difference', '2026-12-20'],

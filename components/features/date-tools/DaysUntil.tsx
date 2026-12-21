@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   getUtcDateParts,
   getWeekdayName,
@@ -10,39 +10,18 @@ import {
   countdown,
   jalaliDay,
   parseTarget,
-  tehranToday,
   yearBoundaries,
   type CountdownCalendar,
 } from '@/features/date-tools/days-until';
 import { ANALYTICS_EVENTS, trackAnalyticsEvent } from '@/shared/analytics/events';
 import { useToast } from '@/shared/ui/toast-context';
+import { useTehranToday } from './useTehranToday';
 
 const meta = { tool_id: 'days-until', category: 'date-tools' };
 const number = (n: number) => n.toLocaleString('fa-IR');
 const part = (n: number) =>
   n.toLocaleString('fa-IR', { useGrouping: false, minimumIntegerDigits: 2 });
 const format = (date: DateParts) => [date.year, date.month, date.day].map(part).join('/');
-
-function subscribe(onChange: () => void) {
-  // Wake on minute boundaries so a foreground tab rolls over at Tehran midnight.
-  let timer: number;
-  function schedule() {
-    timer = window.setTimeout(refresh, 60_000 - (Date.now() % 60_000));
-  }
-  function refresh() {
-    window.clearTimeout(timer);
-    schedule();
-    onChange();
-  }
-  schedule();
-  document.addEventListener('visibilitychange', refresh);
-  window.addEventListener('pageshow', refresh);
-  return () => {
-    window.clearTimeout(timer);
-    document.removeEventListener('visibilitychange', refresh);
-    window.removeEventListener('pageshow', refresh);
-  };
-}
 
 function resultText(days: number) {
   if (days === 0) {
@@ -52,7 +31,7 @@ function resultText(days: number) {
 }
 
 export default function DaysUntil({ initialDate }: { initialDate: string }) {
-  const browserDay = useSyncExternalStore<string | null>(subscribe, tehranToday, () => null);
+  const browserDay = useTehranToday();
   const snapshot = browserDay ?? initialDate;
   const today = getUtcDateParts(new Date(`${snapshot}T00:00:00Z`));
   const [calendar, setCalendar] = useState<CountdownCalendar>('jalali');
