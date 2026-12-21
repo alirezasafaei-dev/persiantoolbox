@@ -67,7 +67,15 @@ jobs:
           corepack enable
           corepack prepare pnpm@9.15.0 --activate
       - run: pnpm install --frozen-lockfile
-      - run: pnpm ci:quick
+      # On pushes to main, deploy-gate already checks coverage. Catch regressions
+      # on the PR head using the existing test run instead of a second suite.
+      - name: Lint, type-check and test
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            pnpm ci:quick --coverage
+          else
+            pnpm ci:quick
+          fi
       - run: pnpm docs:auto:check
 
   build:

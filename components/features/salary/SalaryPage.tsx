@@ -246,6 +246,7 @@ export default function SalaryPage() {
           missionDays: parseLooseNumber(form.missionDaysText) ?? 0,
           isMarried: form.isMarried,
           numberOfChildren: parseLooseNumber(form.numberOfChildrenText) ?? 0,
+          insuranceContributionDays: parseLooseNumber(form.insuranceContributionDaysText) ?? 0,
           hasWorkerCoupon: form.hasWorkerCoupon,
           hasTransportation: form.hasTransportation,
           otherBenefits: parseLooseNumber(form.otherBenefitsText) ?? 0,
