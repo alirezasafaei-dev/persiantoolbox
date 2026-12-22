@@ -3,6 +3,15 @@
 Current evidence, ranked opportunities, and release measurement are maintained in
 the [SEO intelligence handoff](growth/seo-intelligence/LATEST.md).
 
+**۲۲ دسامبر ۲۰۲۶ · اکسل و CSV فارسی** — [شواهد، اولویت‌ها و نمونهٔ آزمون](growth/excel-tools-roadmap.fa.md)
+برای [پیگیری در #345](https://github.com/alirezasafaei-dev/persiantoolbox/issues/345).
+
+- **آمادهٔ بررسی** — دو راهنمای حقوق ۱۴۰۵ و پاسخ‌های FAQ را با بخشنامهٔ مزد و تصویب‌نامهٔ حق مسکن تطبیق دهیم.
+- **آمادهٔ ساخت نمونهٔ محلی** — کاربر دو فهرست را با کلید چندستونی مقایسه کند، تغییر حروف و ارقام را پیش از اعمال ببیند و علت هر اختلاف را تا ردیف مبدأ دنبال کند.
+- **گام بعدی مشروط** — تجمیع گزارش‌های شعب پس از آزمون حفظ ردیف‌ها و مشاهدهٔ نیاز مستقل. خروجی‌های قانونی، قیمت‌گذاری و ساخت دستهٔ جدید به شواهد جداگانه نیاز دارند.
+
+این مسیر اکتشافی در کنار اولویت‌های فعلی رشد قرار دارد. هنوز ابزار یا صفحه‌ای برای آن منتشر نشده است.
+
 **2026-11-21 verified continuation:** the [current handoff](HANDOFF.md) records
 the live release `d31c5b9c7f2e6746afbc31c56d95623d7b47bca1`, which includes
 invoice breadcrumb, decimal input and search copy corrections. Continue the
