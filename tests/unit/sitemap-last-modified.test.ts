@@ -52,6 +52,8 @@ describe('sitemap lastModified integrity', () => {
     ['/date-tools/shamsi-gregorian', '2026-12-12'],
     ['/pdf-tools', '2026-12-12'],
     ['/writing-tools/formal-letter', '2026-12-12'],
+    ['/date-tools', '2026-12-21'],
+    ['/date-tools/duration-converter', '2026-12-21'],
   ])('reports the verified substantive update date for %s', async (path, lastModified) => {
     const entry = (await sitemap()).find(({ url }) => new URL(url).pathname === path);
 
