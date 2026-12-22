@@ -30,9 +30,7 @@ export const metadata = buildMetadata({
 });
 
 export default async function WorkCertificatePage() {
-  const pack3PricingFaq = await getPack3FaqAnswer(
-    ' و نیازی به اشتراک ماهانه ندارد. خروجی رایگان با واترمارک نیز موجود است.',
-  );
+  const pack3PricingFaq = await getPack3FaqAnswer(' و نیازی به اشتراک ماهانه ندارد.');
 
   const nonce = await getCspNonce();
   const questions = [
@@ -65,7 +63,7 @@ export default async function WorkCertificatePage() {
       name: 'هزینه خروجی حرفه‌ای چقدر است؟',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: pack3PricingFaq,
+        text: `دانلود مستقیم PDF و Word به دسترسی حرفه‌ای نیاز دارد. چاپ رایگان است و فایل HTML رایگان با واترمارک ارائه می‌شود. ${pack3PricingFaq}`,
       },
     },
   ];
@@ -99,15 +97,16 @@ export default async function WorkCertificatePage() {
           className="mb-6 space-y-3 rounded-lg border border-(--border-light) bg-(--surface-1) p-5"
         >
           <h2 id="work-certificate-intro" className="text-xl font-bold text-(--text-primary)">
-            ساخت گواهی اشتغال به کار PDF و Word
+            ساخت و چاپ گواهی اشتغال به کار
           </h2>
           <p className="leading-7 text-(--text-secondary)">
-            اطلاعات شغلی و مشخصات کارفرما را وارد کنید تا یک پیش‌نویس گواهی سابقه کار قابل ویرایش
-            آماده کنید. خروجی برای بررسی و ارائه به بانک، ویزا و شرکت‌ها مناسب است.
+            اطلاعات شغلی و مشخصات کارفرما را وارد کنید و پیش‌نمایش گواهی را ببینید. چاپ رایگان است و
+            فایل HTML رایگان با واترمارک ارائه می‌شود. دانلود مستقیم PDF و Word به دسترسی حرفه‌ای
+            نیاز دارد.
           </p>
           <p className="text-sm leading-7 text-(--text-muted)">
-            این ابزار سند رسمی صادر نمی‌کند؛ متن نهایی را با اطلاعات واقعی خود و الزامات سازمان
-            دریافت‌کننده تطبیق دهید.
+            برای ارائهٔ گواهی، متن پیش‌نویس و شرایط تأیید کارفرما را با الزامات سازمان دریافت‌کننده
+            تطبیق دهید.
           </p>
         </section>
         <WorkCertificateForm />
