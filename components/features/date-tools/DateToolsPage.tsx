@@ -27,6 +27,13 @@ const dateTools = [
     path: '/date-tools/days-until',
   },
   {
+    id: 'duration-converter',
+    title: 'تبدیل واحد زمان',
+    description: 'تبدیل هفته، روز، ماه، سال و ساعت با نمایش باقیمانده',
+    icon: '⏱️',
+    path: '/date-tools/duration-converter',
+  },
+  {
     id: 'age-calculator',
     title: 'محاسبه سن',
     description: 'محاسبه دقیق سن بر اساس تاریخ تولد شمسی یا میلادی',

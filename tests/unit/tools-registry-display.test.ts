@@ -16,6 +16,9 @@ describe('tools registry display entries', () => {
 
     const dateEntries = getCategoryDisplayEntries('date-tools');
     expect(dateEntries).toHaveLength(dateTools.length);
+    expect(dateEntries.filter((entry) => entry.path === '/date-tools/duration-converter')).toEqual([
+      expect.objectContaining({ kind: 'tool', indexable: true, id: 'duration-converter' }),
+    ]);
   });
 
   it('shows direct tools for categories with child tool routes', () => {
