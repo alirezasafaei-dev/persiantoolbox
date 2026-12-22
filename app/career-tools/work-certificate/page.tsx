@@ -105,8 +105,8 @@ export default async function WorkCertificatePage() {
             نیاز دارد.
           </p>
           <p className="text-sm leading-7 text-(--text-muted)">
-            برای ارائهٔ گواهی، متن پیش‌نویس و شرایط تأیید کارفرما را با الزامات سازمان دریافت‌کننده
-            تطبیق دهید.
+            برای ارائه به بانک، ویزا و شرکت‌ها، متن پیش‌نویس و شرایط تأیید کارفرما را با الزامات
+            دریافت‌کننده تطبیق دهید.
           </p>
         </section>
         <WorkCertificateForm />

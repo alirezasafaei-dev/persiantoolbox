@@ -97,7 +97,10 @@ describe('GSC growth P0 SEO regressions', () => {
   it('exposes work-certificate use cases in the server-rendered page copy', () => {
     const source = readSource('app/career-tools/work-certificate/page.tsx');
 
-    expect(source).toContain('گواهی اشتغال به کار PDF و Word');
+    expect(source).toContain('ساخت و چاپ گواهی اشتغال به کار');
+    expect(source.replace(/\s+/g, ' ')).toContain(
+      'دانلود مستقیم PDF و Word به دسترسی حرفه‌ای نیاز دارد.',
+    );
     expect(source).toContain('بانک، ویزا و شرکت‌ها');
     expect(source).toContain('پیش‌نویس');
   });
