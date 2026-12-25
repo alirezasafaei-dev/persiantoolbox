@@ -4,7 +4,7 @@ import { parseBlogDocument } from '@/lib/blog-document';
 import { isBlogSlug } from '@/lib/blog-path';
 import { renderBlogMarkdown } from '@/lib/blog-markdown';
 import { getCanonicalCategory, normalizeCategoryLabel } from '@/lib/blog-normalize';
-import { isBlogPostVisible } from '@/lib/blog-publication';
+import { filterVisibleBlogPosts } from '@/lib/blog-publication';
 
 function sortByPrimaryThenDate(
   primaryDiff: number,
@@ -201,6 +201,37 @@ export function getPostBySlug(slug: string): BlogPost {
   return mapPostRecord(slug, data, content, renderBlogMarkdown(content));
 }
 
+/** Read current article metadata without parsing or rendering its Markdown body. */
+export function getPostMetadataBySlug(slug: string): BlogPostMeta {
+  const { data, content } = getRawPostBySlug(slug);
+  return toBlogPostMeta(mapPostRecord(slug, data, content, ''));
+}
+
+function toBlogPostMeta(post: BlogPost): BlogPostMeta {
+  return {
+    slug: post.slug,
+    title: post.title,
+    date: post.date,
+    modifiedDate: post.modifiedDate,
+    author: post.author,
+    category: post.category,
+    tags: post.tags,
+    description: post.description,
+    coverImage: post.coverImage,
+    coverAlt: post.coverAlt,
+    imageCaption: post.imageCaption,
+    published: post.published,
+    wordCount: post.content.split(/\s+/).filter(Boolean).length,
+    series: post.series,
+    seriesOrder: post.seriesOrder,
+    difficulty: post.difficulty,
+    featured: post.featured,
+    featuredRank: post.featuredRank,
+    faq: post.faq,
+    relatedPosts: post.relatedPosts,
+  };
+}
+
 let _publishedPostIndexCache: BlogPostMeta[] | null = null;
 
 function isDiskCacheValid(): boolean {
@@ -230,29 +261,7 @@ function buildPublishedPostIndex(): BlogPostMeta[] {
   return getAllPostSlugs()
     .map((slug) => {
       const { data, content } = getRawPostBySlug(slug);
-      const post = mapPostRecord(slug, data, content, '');
-      return {
-        slug: post.slug,
-        title: post.title,
-        date: post.date,
-        modifiedDate: post.modifiedDate,
-        author: post.author,
-        category: post.category,
-        tags: post.tags,
-        description: post.description,
-        coverImage: post.coverImage,
-        coverAlt: post.coverAlt,
-        imageCaption: post.imageCaption,
-        published: post.published,
-        wordCount: content.split(/\s+/).filter(Boolean).length,
-        series: post.series,
-        seriesOrder: post.seriesOrder,
-        difficulty: post.difficulty,
-        featured: post.featured,
-        featuredRank: post.featuredRank,
-        faq: post.faq,
-        relatedPosts: post.relatedPosts,
-      };
+      return toBlogPostMeta(mapPostRecord(slug, data, content, ''));
     })
     .filter((post) => post.published)
     .sort((a, b) => (a.date > b.date ? -1 : 1));
@@ -290,7 +299,7 @@ function getPublishedPostIndex(): BlogPostMeta[] {
 }
 
 export function getAllPosts(now: Date = new Date()): BlogPostMeta[] {
-  return getPublishedPostIndex().filter((post) => isBlogPostVisible(post, now));
+  return filterVisibleBlogPosts(getPublishedPostIndex(), now);
 }
 
 export function getPublishedPostsByCategory(category: string): BlogPostMeta[] {

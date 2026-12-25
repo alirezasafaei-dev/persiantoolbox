@@ -60,6 +60,17 @@ export function getBlogPublicationStatus(
   return post.date <= getDateInTimeZone(now) ? 'published' : 'scheduled';
 }
 
+/** Evaluate a collection against one Tehran calendar-day snapshot. */
+export function filterVisibleBlogPosts<T extends BlogPublicationCandidate>(
+  posts: readonly T[],
+  now: Date = new Date(),
+): T[] {
+  const today = getDateInTimeZone(now);
+  return posts.filter(
+    (post) => post.published && isValidBlogPublicationDate(post.date) && post.date <= today,
+  );
+}
+
 export function isBlogPostVisible(post: BlogPublicationCandidate, now: Date = new Date()): boolean {
   return getBlogPublicationStatus(post, now) === 'published';
 }
