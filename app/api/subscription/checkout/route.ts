@@ -6,6 +6,14 @@ import { isSameOrigin } from '@/lib/server/csrf';
 import { validateObject, commonSchemas } from '@/lib/server/validation';
 import { logger } from '@/lib/server/logger';
 import { getPlanByIdAsync } from '@/lib/server/subscriptionPlans';
+import { isAnnualCheckoutEnabled } from '@/lib/pricing/annual-rollout';
+import { getStrictResolvedPricing } from '@/lib/server/pricingStorage';
+import {
+  ANNUAL_INTENT_SOURCE,
+  ANNUAL_PERIOD_DAYS,
+  ensureAnnualSigningAvailable,
+  isAnnualPlan,
+} from '@/lib/payments/annual-intent';
 import type { PlanId } from '@/lib/subscriptionPlans';
 import { createPaymentCheckout } from '@/lib/payments/payment-integration';
 import { hasPaymentAwaitingFulfillment } from '@/lib/payments/payment-followup';
@@ -66,6 +74,27 @@ export async function POST(request: Request) {
   }
 
   const { planId } = validation.data as { planId: string };
+  const input = body as Record<string, unknown>;
+  const billingPeriod = input['billingPeriod'] === undefined ? 'monthly' : input['billingPeriod'];
+  if (billingPeriod !== 'monthly' && billingPeriod !== 'yearly') {
+    return NextResponse.json({ ok: false, errors: ['دوره اشتراک نامعتبر است.'] }, { status: 400 });
+  }
+  if (billingPeriod === 'yearly' && !isAnnualCheckoutEnabled()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: 'ANNUAL_CHECKOUT_DISABLED',
+        errors: ['خرید اشتراک سالانه فعلاً فعال نیست.'],
+      },
+      { status: 503 },
+    );
+  }
+  if (billingPeriod === 'yearly' && !isAnnualPlan(planId)) {
+    return NextResponse.json(
+      { ok: false, errors: ['این طرح به صورت سالانه عرضه نمی‌شود.'] },
+      { status: 400 },
+    );
+  }
   try {
     if (await hasPaymentAwaitingFulfillment(user.id)) {
       return NextResponse.json(
@@ -92,9 +121,44 @@ export async function POST(request: Request) {
     );
   }
 
-  const plan = await getPlanByIdAsync(planId as PlanId);
+  let plan;
+  try {
+    if (billingPeriod === 'yearly') {
+      ensureAnnualSigningAvailable();
+      const pricing = await getStrictResolvedPricing();
+      const configured = pricing.plans.find((entry) => entry.id === planId);
+      const price = pricing.yearlyPrices[planId as PlanId];
+      plan =
+        configured && price !== undefined
+          ? { ...configured, price, periodDays: ANNUAL_PERIOD_DAYS }
+          : undefined;
+    } else {
+      plan = await getPlanByIdAsync(planId as PlanId);
+    }
+  } catch {
+    return NextResponse.json(
+      { ok: false, errors: ['ثبت پرداخت در حال حاضر در دسترس نیست.'] },
+      { status: 503 },
+    );
+  }
   if (!plan || !Number.isSafeInteger(plan.price) || plan.price <= 0) {
     return NextResponse.json({ ok: false, errors: ['طرح اشتراک نامعتبر است.'] }, { status: 400 });
+  }
+
+  if (
+    (billingPeriod === 'yearly' || 'amountToman' in input || 'periodDays' in input) &&
+    (input['amountToman'] !== plan.price || input['periodDays'] !== plan.periodDays)
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: 'PRICE_QUOTE_CHANGED',
+        errors: [
+          'مبلغ یا مدت اشتراک تغییر کرده است. لطفاً صفحه تعرفه‌ها را دوباره بارگذاری و بررسی کنید.',
+        ],
+      },
+      { status: 409 },
+    );
   }
 
   try {
@@ -103,12 +167,13 @@ export async function POST(request: Request) {
       user.id,
       plan.price,
       'zarinpal',
-      `اشتراک ${plan.title}`,
+      `اشتراک ${plan.title}${billingPeriod === 'yearly' ? ' (۳۶۵ روز)' : ''}`,
       callbackUrl,
       {
         planId: plan.id,
         periodDays: plan.periodDays,
         priceSource: 'server-pricing',
+        ...(billingPeriod === 'yearly' ? { billingPeriod, priceSource: ANNUAL_INTENT_SOURCE } : {}),
       },
     );
 
@@ -120,6 +185,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, payUrl: checkoutUrl, checkoutUrl });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (message === 'ACTIVE_PLAN_CHANGE_BLOCKED') {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: message,
+          errors: [
+            'برای حفظ مدت باقی‌مانده اشتراک فعال، تغییر نوع طرح در این دوره مجاز نیست. می‌توانید همان طرح را تمدید کنید.',
+          ],
+        },
+        { status: 409 },
+      );
+    }
     if (message === 'PAYMENT_FOLLOWUP_REQUIRED') {
       return NextResponse.json(
         {

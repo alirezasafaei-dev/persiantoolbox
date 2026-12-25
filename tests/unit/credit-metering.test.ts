@@ -9,7 +9,8 @@ vi.mock('@/lib/subscriptions/subscription-manager', () => ({
   getActiveSubscription: vi.fn(),
 }));
 
-import { query } from '@/lib/server/db';
+import { query, withTransaction } from '@/lib/server/db';
+import { getTehranCreditPeriods } from '@/lib/server/tehran-credit-period';
 import { getActiveSubscription } from '@/lib/subscriptions/subscription-manager';
 import {
   cancelReservation,
@@ -20,6 +21,7 @@ import {
 
 const mockQuery = vi.mocked(query);
 const mockGetActiveSubscription = vi.mocked(getActiveSubscription);
+let retryResponse: { rows: Record<string, unknown>[]; rowCount: number };
 
 function mockSubscription(planId: string) {
   return {
@@ -49,15 +51,35 @@ function mockBalance(
     monthly_limit: 10,
     daily_used: 0,
     daily_limit: 3,
-    monthly_reset_at: Date.now() + 30 * 86400000,
-    daily_reset_at: Date.now() + 86400000,
+    monthly_reset_at: getTehranCreditPeriods(Date.now()).monthStart,
+    daily_reset_at: getTehranCreditPeriods(Date.now()).dayStart,
     ...overrides,
   };
 }
 
 describe('Credit Metering', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    retryResponse = { rows: [], rowCount: 0 };
+    vi.mocked(withTransaction).mockImplementation(async (callback) =>
+      callback((async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM users')) return { rows: [{ id: 'user-1' }], rowCount: 1 };
+        if (sql.includes('FROM subscriptions')) {
+          const subscription = await mockGetActiveSubscription('user-1');
+          return subscription
+            ? {
+                rows: [
+                  { plan_id: subscription.planId, expires_at: Date.parse(subscription.endDate) },
+                ],
+                rowCount: 1,
+              }
+            : { rows: [], rowCount: 0 };
+        }
+        if (sql.includes("status = 'confirmed'")) return retryResponse;
+        if (sql.includes('WITH stale AS')) return Promise.resolve({ rows: [], rowCount: 0 });
+        return mockQuery(sql, params);
+      }) as typeof query),
+    );
   });
 
   describe('checkCredits', () => {
@@ -79,7 +101,7 @@ describe('Credit Metering', () => {
 
     it('denies when daily limit exceeded', async () => {
       mockGetActiveSubscription.mockResolvedValue(mockSubscription('basic'));
-      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never).mockResolvedValueOnce({
+      mockQuery.mockResolvedValueOnce({
         rows: [mockBalance({ daily_used: 3, daily_limit: 3 })],
         rowCount: 1,
       } as never);
@@ -91,7 +113,7 @@ describe('Credit Metering', () => {
 
     it('denies when monthly limit exceeded', async () => {
       mockGetActiveSubscription.mockResolvedValue(mockSubscription('basic'));
-      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never).mockResolvedValueOnce({
+      mockQuery.mockResolvedValueOnce({
         rows: [mockBalance({ monthly_used: 10, monthly_limit: 10 })],
         rowCount: 1,
       } as never);
@@ -103,7 +125,7 @@ describe('Credit Metering', () => {
 
     it('denies legal product when remaining credits are insufficient', async () => {
       mockGetActiveSubscription.mockResolvedValue(mockSubscription('basic'));
-      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never).mockResolvedValueOnce({
+      mockQuery.mockResolvedValueOnce({
         rows: [mockBalance({ monthly_used: 9, monthly_limit: 10 })],
         rowCount: 1,
       } as never);
@@ -115,7 +137,7 @@ describe('Credit Metering', () => {
 
     it('allows legal product when enough credits remain', async () => {
       mockGetActiveSubscription.mockResolvedValue(mockSubscription('basic'));
-      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never).mockResolvedValueOnce({
+      mockQuery.mockResolvedValueOnce({
         rows: [mockBalance({ monthly_used: 8, monthly_limit: 10 })],
         rowCount: 1,
       } as never);
@@ -127,21 +149,20 @@ describe('Credit Metering', () => {
 
     it('allows retry within 30 min window', async () => {
       mockGetActiveSubscription.mockResolvedValue(mockSubscription('basic'));
-      mockQuery
-        .mockResolvedValueOnce({
-          rows: [
-            {
-              id: 'tx-1',
-              user_id: 'user-1',
-              product: 'business',
-              credit_cost: 1,
-              status: 'confirmed',
-              created_at: Date.now() - 60000,
-            },
-          ],
-          rowCount: 1,
-        } as never)
-        .mockResolvedValueOnce({ rows: [mockBalance()], rowCount: 1 } as never);
+      retryResponse = {
+        rows: [
+          {
+            id: 'tx-1',
+            user_id: 'user-1',
+            product: 'business',
+            credit_cost: 1,
+            status: 'confirmed',
+            created_at: Date.now() - 60000,
+          },
+        ],
+        rowCount: 1,
+      };
+      mockQuery.mockResolvedValueOnce({ rows: [mockBalance()], rowCount: 1 } as never);
 
       const result = await checkCredits('user-1', 'business');
       expect(result.allowed).toBe(true);
@@ -206,9 +227,18 @@ describe('Credit Metering', () => {
     });
 
     it('refunds the exact reserved credit_cost while decrementing one daily export', async () => {
-      const txQuery = vi.fn()
+      const txQuery = vi
+        .fn()
         .mockResolvedValueOnce({
-          rows: [{ id: 'tx-1', user_id: 'user-1', status: 'reserved', credit_cost: 2 }],
+          rows: [
+            {
+              id: 'tx-1',
+              user_id: 'user-1',
+              status: 'reserved',
+              credit_cost: 2,
+              created_at: Date.now(),
+            },
+          ],
           rowCount: 1,
         })
         .mockResolvedValue({ rows: [], rowCount: 1 });
@@ -217,10 +247,17 @@ describe('Credit Metering', () => {
 
       await cancelReservation('tx-1');
 
-      expect(txQuery).toHaveBeenCalledWith(
-        expect.stringContaining('monthly_used - $1'),
-        [2, expect.any(Number), 'user-1'],
-      );
+      expect(txQuery).toHaveBeenCalledWith(expect.stringContaining('monthly_used - $1'), [
+        2,
+        expect.any(Number),
+        'user-1',
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Number),
+      ]);
+      expect(txQuery.mock.calls[2]?.[0]).toContain('monthly_reset_at >= $4');
       expect(txQuery.mock.calls[2]?.[0]).toContain('daily_used - 1');
     });
   });
@@ -228,9 +265,7 @@ describe('Credit Metering', () => {
   describe('Privacy', () => {
     it('export_transactions never stores document content', async () => {
       mockGetActiveSubscription.mockResolvedValue(mockSubscription('basic'));
-      mockQuery
-        .mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
-        .mockResolvedValueOnce({ rows: [mockBalance()], rowCount: 1 } as never);
+      mockQuery.mockResolvedValueOnce({ rows: [mockBalance()], rowCount: 1 } as never);
 
       const result = await checkCredits('user-1', 'business');
       expect(result.allowed).toBe(true);

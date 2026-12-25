@@ -6,6 +6,7 @@ import SiteShell from '@/components/ui/SiteShell';
 import { buildMetadata, siteUrl } from '@/lib/seo';
 import {
   getPostBySlug,
+  getPostMetadataBySlug,
   getAllPostSlugs,
   getRelatedPosts,
   getSeriesProgress,
@@ -43,7 +44,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   try {
-    const post = getPostBySlug(slug);
+    const post = getPostMetadataBySlug(slug);
     if (!isBlogPostVisible(post)) {
       return { title: 'مقاله یافت نشد', robots: { index: false, follow: false } };
     }

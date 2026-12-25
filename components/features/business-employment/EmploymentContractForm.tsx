@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import { useExportToken } from '@/shared/hooks/useExportToken';
+import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
 import type {
   EmploymentData,
@@ -69,7 +70,11 @@ type Props = {
   isPremium?: boolean;
 };
 
-export default function EmploymentContractForm({ isPremium = false }: Props) {
+export default function EmploymentContractForm({ isPremium: premiumOverride = false }: Props) {
+  const subscriptionStatus = useSubscriptionStatus();
+  const isPremium = premiumOverride || subscriptionStatus.isPremium;
+  const exportPending = useRef(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [data, setData] = useState<EmploymentData>(INITIAL_DATA);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
@@ -163,33 +168,46 @@ export default function EmploymentContractForm({ isPremium = false }: Props) {
   }, [html, trackExportClick]);
 
   const handleExportPdf = useCallback(async () => {
-    if (!html) {
+    if (exportPending.current) {
       return;
     }
-    trackExportClick('pdf');
-    if (featureGate.hasWatermark) {
-      await downloadPdf(html, 'قرارداد-کار.pdf');
-      return;
-    }
-    const result = await requestToken('employment-contract');
-    if (!result) {
-      trackTokenIssued('pdf', 'error');
-      setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-      return;
-    }
-    trackTokenIssued('pdf', 'success');
+    exportPending.current = true;
+    setIsExporting(true);
+    setErrors([]);
     try {
-      await downloadPdf(html, 'قرارداد-کار.pdf');
-      if (result.reservationId) {
-        await confirmExport(result.reservationId);
-        trackExportConfirm('pdf');
+      if (!html) {
+        return;
+      }
+      trackExportClick('pdf');
+      if (featureGate.hasWatermark) {
+        await downloadPdf(html, 'قرارداد-کار.pdf');
+        return;
+      }
+      const result = await requestToken('employment-contract');
+      if (!result) {
+        trackTokenIssued('pdf', 'error');
+        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
+        return;
+      }
+      trackTokenIssued('pdf', 'success');
+      try {
+        await downloadPdf(html, 'قرارداد-کار.pdf');
+        if (result.reservationId) {
+          await confirmExport(result.reservationId);
+          trackExportConfirm('pdf');
+        }
+      } catch {
+        if (result.reservationId) {
+          await cancelReservation(result.reservationId);
+          trackExportCancel('pdf');
+        }
+        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
       }
     } catch {
-      if (result.reservationId) {
-        await cancelReservation(result.reservationId);
-        trackExportCancel('pdf');
-      }
-      setErrors(['خطا در دانلود فایل. اعتبار شما برگردانده شد.']);
+      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
+    } finally {
+      exportPending.current = false;
+      setIsExporting(false);
     }
   }, [
     html,
@@ -204,33 +222,46 @@ export default function EmploymentContractForm({ isPremium = false }: Props) {
   ]);
 
   const handleExportDocx = useCallback(async () => {
-    trackExportClick('docx');
-    if (featureGate.hasWatermark) {
-      await downloadDocx(data, 'قرارداد-کار.docx');
+    if (exportPending.current) {
       return;
     }
-    const result = await requestToken('employment-contract');
-    if (!result) {
-      trackTokenIssued('docx', 'error');
-      setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-      return;
-    }
-    trackTokenIssued('docx', 'success');
+    exportPending.current = true;
+    setIsExporting(true);
+    setErrors([]);
     try {
-      await downloadDocx(data, 'قرارداد-کار.docx');
-      if (result.reservationId) {
-        await confirmExport(result.reservationId);
-        trackExportConfirm('docx');
+      trackExportClick('docx');
+      if (featureGate.hasWatermark) {
+        await downloadDocx(html, 'قرارداد-کار.docx');
+        return;
+      }
+      const result = await requestToken('employment-contract');
+      if (!result) {
+        trackTokenIssued('docx', 'error');
+        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
+        return;
+      }
+      trackTokenIssued('docx', 'success');
+      try {
+        await downloadDocx(html, 'قرارداد-کار.docx');
+        if (result.reservationId) {
+          await confirmExport(result.reservationId);
+          trackExportConfirm('docx');
+        }
+      } catch {
+        if (result.reservationId) {
+          await cancelReservation(result.reservationId);
+          trackExportCancel('docx');
+        }
+        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
       }
     } catch {
-      if (result.reservationId) {
-        await cancelReservation(result.reservationId);
-        trackExportCancel('docx');
-      }
-      setErrors(['خطا در دانلود فایل. اعتبار شما برگردانده شد.']);
+      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
+    } finally {
+      exportPending.current = false;
+      setIsExporting(false);
     }
   }, [
-    data,
+    html,
     featureGate.hasWatermark,
     requestToken,
     confirmExport,
@@ -657,12 +688,12 @@ export default function EmploymentContractForm({ isPremium = false }: Props) {
                   چاپ
                 </Button>
                 {featureGate.canExportPdf ? (
-                  <Button onClick={handleExportPdf} variant="primary">
-                    چاپ / ذخیره PDF
+                  <Button onClick={handleExportPdf} disabled={isExporting} variant="primary">
+                    دانلود PDF
                   </Button>
                 ) : null}
                 {featureGate.canExportDocx && isDocxAvailable() ? (
-                  <Button onClick={handleExportDocx} variant="primary">
+                  <Button onClick={handleExportDocx} disabled={isExporting} variant="primary">
                     دانلود Word
                   </Button>
                 ) : null}

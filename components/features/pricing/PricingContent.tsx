@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { isFeatureEnabled } from '@/lib/features/availability';
+import { isAnnualCheckoutEnabled } from '@/lib/pricing/annual-rollout';
 import { formatPrice } from '@/lib/pricing/exportCredits';
 import { getYearlyMonthlyEquivalent, type PublicPricingConfig } from '@/lib/pricing/pricingConfig';
 import { usePricingConfig } from '@/shared/hooks/usePricingConfig';
@@ -54,9 +55,14 @@ function buildSubscriptionPlans(
       });
       continue;
     }
-    const yearlyPrice = pricing.yearlyPrices[planId] ?? plan.price * 12;
+    const yearlyPrice = pricing.yearlyPrices[planId];
+    if (!yearlyPrice || !Number.isSafeInteger(yearlyPrice)) {
+      continue;
+    }
     plans.push({
       ...plan,
+      price: yearlyPrice,
+      periodDays: 365,
       priceLabel: `${formatPrice(yearlyPrice)} تومان / سالانه`,
       monthlyLabel: `${formatPrice(getYearlyMonthlyEquivalent(yearlyPrice))} تومان / ماه`,
       recommended: plan.recommended ?? planId === 'standard',
@@ -68,12 +74,16 @@ function buildSubscriptionPlans(
 export default function PricingContent({ initialPricing }: PricingContentProps) {
   const { pricing } = usePricingConfig(initialPricing);
   const billingActive = isFeatureEnabled('checkout');
+  const annualActive = isAnnualCheckoutEnabled();
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>('monthly');
   const [trial, setTrial] = useState<TrialStatus | null>(null);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('billing') === 'yearly') {
+      setBillingPeriod('yearly');
+    }
     fetch('/api/trial', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : { ok: false }))
       .then((d) => {
@@ -96,13 +106,21 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
     [pricing, billingPeriod],
   );
 
-  const handleCheckout = async (planId: string) => {
+  const handleCheckout = async (
+    plan: { id: string; price: number; periodDays: number },
+    period: BillingPeriod,
+  ) => {
+    if (period === 'yearly' && !annualActive) {
+      return;
+    }
+    const planId = plan.id;
     setError(null);
     setLoading(planId);
     try {
       const meRes = await fetch('/api/auth/me?include=subscription', { cache: 'no-store' });
       if (meRes.status === 401) {
-        window.location.href = '/account?from=pricing';
+        window.location.href =
+          period === 'yearly' ? '/account?from=pricing&billing=yearly' : '/account?from=pricing';
         return;
       }
 
@@ -122,7 +140,12 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
       const res = await fetch('/api/subscription/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId }),
+        body: JSON.stringify({
+          planId,
+          billingPeriod: period,
+          amountToman: plan.price,
+          periodDays: plan.periodDays,
+        }),
       });
 
       const data = await res.json();
@@ -260,8 +283,8 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
           </ul>
           <button
             type="button"
-            onClick={() => handleCheckout(pack3.id)}
-            disabled={!billingActive || loading === pack3.id}
+            onClick={() => handleCheckout(pack3, 'monthly')}
+            disabled={!billingActive || loading !== null}
             className="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-bold text-(--text-inverted) transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {getCheckoutLabel(pack3.id, 'خرید بسته ۳ خروجی')}
@@ -326,6 +349,11 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
                     {plan.priceLabel}
                   </span>
                 </div>
+                {billingPeriod === 'yearly' ? (
+                  <p className="text-xs text-(--text-muted)">
+                    پرداخت یکجا برای ۳۶۵ روز؛ تمدید دستی، بدون برداشت خودکار.
+                  </p>
+                ) : null}
                 {plan.monthlyLabel ? (
                   <p className="text-xs text-success font-semibold">{plan.monthlyLabel}</p>
                 ) : null}
@@ -355,15 +383,21 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
               </ul>
               <button
                 type="button"
-                onClick={() => handleCheckout(plan.id)}
-                disabled={!billingActive || loading === plan.id}
+                onClick={() => handleCheckout(plan, billingPeriod)}
+                disabled={
+                  !billingActive ||
+                  loading !== null ||
+                  (billingPeriod === 'yearly' && !annualActive)
+                }
                 className={`inline-flex w-full items-center justify-center rounded-md px-4 py-2.5 text-sm font-bold transition-all border ${
                   plan.recommended
                     ? 'bg-primary text-(--text-inverted) border-primary'
                     : 'border-(--border-light) bg-(--surface-1) text-(--text-primary) hover:border-primary'
                 } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
-                {getCheckoutLabel(plan.id, 'خرید اشتراک')}
+                {billingPeriod === 'yearly' && !annualActive
+                  ? 'خرید سالانه فعلاً غیرفعال است'
+                  : getCheckoutLabel(plan.id, 'خرید اشتراک')}
               </button>
             </div>
           ))}

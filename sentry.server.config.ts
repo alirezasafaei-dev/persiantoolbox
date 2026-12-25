@@ -5,5 +5,6 @@ Sentry.init({
 
   tracesSampleRate: process.env.NODE_ENV === 'development' ? 1.0 : 0.1,
 
-  includeLocalVariables: true,
+  // Keep error monitoring and tracing, without starting the V8 debugger worker.
+  includeLocalVariables: false,
 });
