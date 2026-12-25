@@ -9,6 +9,7 @@ export const BRAND = {
   phone: '۰۲۱-۹۱۰۳۵۳۹۸',
   address: 'کرمانشاه، خیابان ۲۲ بهمن',
   telegramUrl: 'https://t.me/persiantoolbox',
+  supportTelegramUrl: 'https://t.me/alirezasafaeisystems',
   repository: {
     owner: 'alirezasafaei-dev',
     name: 'persiantoolbox',
