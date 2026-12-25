@@ -1,5 +1,7 @@
 'use client';
 
+import DateToolReady from './DateToolReady';
+
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import {
   getUtcDateParts,
@@ -118,7 +120,7 @@ export default function DaysUntil({ initialDate }: { initialDate: string }) {
   }
 
   return (
-    <div className="space-y-5">
+    <DateToolReady className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-(--text-secondary)">
           امروز به وقت تهران{' '}
@@ -269,6 +271,6 @@ export default function DaysUntil({ initialDate }: { initialDate: string }) {
           است.
         </p>
       </section>
-    </div>
+    </DateToolReady>
   );
 }

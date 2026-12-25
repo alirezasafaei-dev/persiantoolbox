@@ -1,5 +1,7 @@
 'use client';
 
+import DateToolReady from './DateToolReady';
+
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
 import {
@@ -55,7 +57,7 @@ export default function AgeCalculatorPage() {
   }, [mode, birthYear, birthMonth, birthDay, today]);
 
   return (
-    <div className="space-y-8">
+    <DateToolReady className="space-y-8">
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-primary-rgb)/0.15),transparent_55%)]" />
         <div className="relative space-y-4">
@@ -195,6 +197,6 @@ export default function AgeCalculatorPage() {
           </div>
         </Card>
       ) : null}
-    </div>
+    </DateToolReady>
   );
 }

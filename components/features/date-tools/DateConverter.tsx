@@ -1,5 +1,7 @@
 'use client';
 
+import DateToolReady from './DateToolReady';
+
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react';
 import {
   convertDate,
@@ -165,7 +167,7 @@ export default function DateConverterPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <DateToolReady className="space-y-4">
       <h1 className="text-xl! font-bold leading-relaxed! text-(--text-primary) sm:text-3xl!">
         تبدیل تاریخ شمسی و میلادی
       </h1>
@@ -257,6 +259,6 @@ export default function DateConverterPage() {
           سال بنویسید.
         </p>
       </div>
-    </div>
+    </DateToolReady>
   );
 }

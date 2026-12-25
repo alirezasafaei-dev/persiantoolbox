@@ -1,5 +1,7 @@
 'use client';
 
+import DateToolReady from './DateToolReady';
+
 import { useState } from 'react';
 import { Card } from '@/components/ui';
 import { lookupHoliday } from '@/features/date-tools/holidays';
@@ -18,7 +20,7 @@ export default function HolidayCheckerPage() {
   const format = (d: { year: number; month: number; day: number }) =>
     `${d.year}/${String(d.month).padStart(2, '0')}/${String(d.day).padStart(2, '0')}`;
   return (
-    <div className="space-y-8">
+    <DateToolReady className="space-y-8">
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
         <h1 className="text-3xl md:text-4xl font-bold text-(--text-primary)">بررسی تعطیلات رسمی</h1>
         <p className="mt-4 text-(--text-muted)">
@@ -121,6 +123,6 @@ export default function HolidayCheckerPage() {
           </div>
         </Card>
       ) : null}
-    </div>
+    </DateToolReady>
   );
 }
