@@ -478,7 +478,8 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
             </p>
             <p>
               بله! بسته ۳ خروجی فقط {pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه
-              ندارد. هر خروجی تمیز ۱ اعتبار مصرف می‌کند.
+              ندارد. این بسته ۳ اعتبار دارد؛ خروجی تمیز ابزارهای عادی ۱ اعتبار و قراردادهای حقوقی ۲
+              اعتبار مصرف می‌کند.
             </p>
           </div>
           <div>

@@ -1,14 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, Button } from '@/components/ui';
-import { DISCLAIMER, type ContractTemplateId } from '@/lib/contract-tools/types';
-import { renderContract, hashText } from '@/lib/contract-tools/render';
+import {
+  DISCLAIMER,
+  validateRentalLease,
+  validateConstructionContractor,
+  type ContractTemplateId,
+} from '@/lib/contract-tools/types';
+import { renderContract } from '@/lib/contract-tools/render';
 import { getTemplate, getAllTemplates } from '@/lib/contract-tools/templates';
 import ContractFormFields from './ContractFormFields';
 import ContractClauseSelector from './ContractClauseSelector';
 import ContractPreview from './ContractPreview';
-import ExportPanel from './ExportPanel';
+import ExportPanel, { productForContract } from './ExportPanel';
+import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
+import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import DraftHistory from './DraftHistory';
 import { saveDraft, createDraftId, type DraftRecord } from '@/lib/contract-tools/draft-storage';
 import Link from 'next/link';
@@ -37,12 +44,47 @@ export default function ContractWizard({ initialTemplateId }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [selectedClauses, setSelectedClauses] = useState<string[]>([]);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
-  const [renderedText, setRenderedText] = useState('');
-  const [, setTextHash] = useState('');
+  const { isPremium } = useSubscriptionStatus();
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const [draftId] = useState(() => createDraftId());
 
   const template = selectedTemplateId ? getTemplate(selectedTemplateId) : undefined;
   const allTemplates = getAllTemplates();
+  const product = productForContract(selectedTemplateId);
+  const renderedText = useMemo(
+    () =>
+      template ? renderContract(template.templateId, template, values, selectedClauses, true) : '',
+    [template, values, selectedClauses],
+  );
+  const cleanText = useMemo(
+    () =>
+      template ? renderContract(template.templateId, template, values, selectedClauses, false) : '',
+    [template, values, selectedClauses],
+  );
+  const validation = useMemo(() => {
+    const normalized = { ...values };
+    // Validate Iranian/Persian digit input without changing the rendered values.
+    for (const field of [
+      'landlord.nationalId',
+      'tenant.nationalId',
+      'client.nationalId',
+      'contractor.nationalId',
+    ]) {
+      if (normalized[field]) {
+        normalized[field] = normalized[field].replace(/[۰-۹٠-٩]/g, (d) =>
+          String(d.charCodeAt(0) & 15),
+        );
+      }
+    }
+    if (template?.templateId === 'rental-lease') {
+      return validateRentalLease(normalized);
+    }
+    if (template?.templateId === 'construction-contractor') {
+      return validateConstructionContractor(normalized);
+    }
+    return {};
+  }, [template, values]);
+  useEffect(() => setDisclaimerAccepted(false), [template, values, selectedClauses]);
 
   useEffect(() => {
     if (template) {
@@ -96,24 +138,12 @@ export default function ContractWizard({ initialTemplateId }: Props) {
     setStep('details');
   }, []);
 
-  const generatePreview = useCallback(() => {
-    if (!template) {
-      return;
-    }
-    const text = renderContract(template.templateId, template, values, selectedClauses, true);
-    setRenderedText(text);
-    hashText(text).then(setTextHash);
-  }, [template, values, selectedClauses]);
-
   const goNext = useCallback(() => {
-    if (step === 'preview') {
-      generatePreview();
-    }
     const idx = STEP_ORDER.indexOf(step);
     if (idx < STEP_ORDER.length - 1) {
       setStep(STEP_ORDER[idx + 1] as (typeof STEP_ORDER)[number]);
     }
-  }, [step, generatePreview]);
+  }, [step]);
 
   const goBack = useCallback(() => {
     const idx = STEP_ORDER.indexOf(step);
@@ -281,11 +311,24 @@ export default function ContractWizard({ initialTemplateId }: Props) {
               <span className="text-xs text-(--text-secondary) leading-5">{DISCLAIMER}</span>
             </label>
 
+            {Object.keys(validation).length > 0 ? (
+              <div className="text-sm text-(--text-muted)">
+                <p>برای دریافت نسخه حرفه‌ای، موارد زیر را تکمیل کنید:</p>
+                <ul className="list-disc ps-5">
+                  {Object.values(validation).map((message, index) => (
+                    <li key={index}>{message}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {disclaimerAccepted ? (
               <ExportPanel
                 renderedText={renderedText}
                 templateId={selectedTemplateId}
-                isPremium={false}
+                isPremium={isPremium}
+                cleanText={cleanText}
+                paidReady={Object.keys(validation).length === 0}
+                onUpgrade={() => setShowUpgrade(true)}
               />
             ) : null}
           </div>
@@ -301,6 +344,16 @@ export default function ContractWizard({ initialTemplateId }: Props) {
         )}
       </div>
 
+      {showUpgrade && product ? (
+        <UpgradeModal
+          product={product}
+          onClose={() => setShowUpgrade(false)}
+          onUpgradeSuccess={() => {
+            setShowUpgrade(false);
+            window.location.reload();
+          }}
+        />
+      ) : null}
       <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5 text-center space-y-2">
         <p className="text-xs text-(--text-muted) leading-5">{DISCLAIMER}</p>
         <Link href="/contract-tools" className="text-xs text-primary hover:underline">

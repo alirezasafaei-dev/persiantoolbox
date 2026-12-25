@@ -44,7 +44,7 @@ export default async function PricingRoute() {
         name: 'آیا بدون اشتراک هم می‌توانم خروجی حرفه‌ای بگیرم؟',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: `بله! بسته ۳ خروجی فقط ${pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه ندارد.`,
+          text: `بله! بسته ۳ خروجی فقط ${pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه ندارد. این بسته ۳ اعتبار دارد؛ خروجی تمیز ابزارهای عادی ۱ اعتبار و قراردادهای حقوقی ۲ اعتبار مصرف می‌کند.`,
         },
       },
       {
