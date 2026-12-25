@@ -321,7 +321,15 @@ export async function reserveCredit(
          SET monthly_used = $1, daily_used = $2, plan_id = $3,
              monthly_limit = $4, daily_limit = $5, updated_at = $6
          WHERE user_id = $7`,
-        [monthlyUsed + creditCost, dailyUsed + 1, planId, monthlyLimit, dailyLimit, nowMs(), userId],
+        [
+          monthlyUsed + creditCost,
+          dailyUsed + 1,
+          planId,
+          monthlyLimit,
+          dailyLimit,
+          nowMs(),
+          userId,
+        ],
       );
       monthlyUsed += creditCost;
       dailyUsed += 1;
@@ -381,7 +389,7 @@ export async function cancelReservation(reservationId: string, userId?: string):
   await withTransaction(async (q) => {
     const tx = await q<CreditTransactionRow>(
       `SELECT id, user_id, status, credit_cost FROM export_transactions
-       WHERE id = $1 AND ($2::text IS NULL OR user_id = $2)`,
+       WHERE id = $1 AND ($2::text IS NULL OR user_id = $2) FOR UPDATE`,
       [reservationId, userId ?? null],
     );
 
@@ -391,7 +399,7 @@ export async function cancelReservation(reservationId: string, userId?: string):
 
     const now = nowMs();
     await q(
-      "UPDATE export_transactions SET status = 'cancelled', completed_at = $1 WHERE id = $2",
+      "UPDATE export_transactions SET status = 'cancelled', completed_at = $1 WHERE id = $2 AND status = 'reserved'",
       [now, reservationId],
     );
 
@@ -410,27 +418,29 @@ const STALE_RESERVATION_MINUTES = 10;
 
 export async function cleanupStaleReservations(): Promise<number> {
   const cutoff = nowMs() - STALE_RESERVATION_MINUTES * 60 * 1000;
-  const stale = await query<{ id: string; user_id: string; credit_cost: number }>(
-    `UPDATE export_transactions SET status = 'expired', completed_at = $1
-     WHERE status = 'reserved' AND created_at < $2
-     RETURNING id, user_id, credit_cost`,
-    [nowMs(), cutoff],
-  );
+  return withTransaction(async (q) => {
+    const now = nowMs();
+    const stale = await q<{ id: string; user_id: string; credit_cost: number }>(
+      `UPDATE export_transactions SET status = 'expired', completed_at = $1
+       WHERE status = 'reserved' AND created_at < $2
+       RETURNING id, user_id, credit_cost`,
+      [now, cutoff],
+    );
 
-  if (stale.rowCount && stale.rowCount > 0) {
-    for (const row of stale.rows) {
-      await query(
+    // Refunds and status transitions commit together; a failure leaves reservations retryable.
+    for (const row of stale.rows.sort((a, b) => a.user_id.localeCompare(b.user_id))) {
+      await q(
         `UPDATE export_credits
          SET monthly_used = GREATEST(0, monthly_used - $1),
              daily_used = GREATEST(0, daily_used - 1),
              updated_at = $2
          WHERE user_id = $3`,
-        [row.credit_cost, nowMs(), row.user_id],
+        [row.credit_cost, now, row.user_id],
       );
     }
-  }
 
-  return stale.rowCount ?? 0;
+    return stale.rowCount ?? 0;
+  });
 }
 
 export async function getCreditBalance(userId: string): Promise<{
