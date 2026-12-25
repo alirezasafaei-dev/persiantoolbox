@@ -1,7 +1,5 @@
 'use client';
 
-import DateToolReady from './DateToolReady';
-
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import { useToolFunnel } from '@/shared/analytics/useToolFunnel';
@@ -218,7 +216,7 @@ export default function DateDifferencePage() {
   };
 
   return (
-    <DateToolReady className="space-y-4">
+    <div className="space-y-4">
       <section aria-labelledby="calendar-type-heading">
         <h2 id="calendar-type-heading" className="sr-only">
           نوع تقویم را انتخاب کنید
@@ -332,6 +330,6 @@ export default function DateDifferencePage() {
           </p>
         </section>
       ) : null}
-    </DateToolReady>
+    </div>
   );
 }

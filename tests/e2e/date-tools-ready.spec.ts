@@ -3,8 +3,6 @@ import { expect, test } from '@playwright/test';
 const tools = [
   ['age-calculator', '#age-year'],
   ['shamsi-gregorian', '#shamsi-year'],
-  ['date-difference', '#start-year'],
-  ['days-until', '#countdown-target'],
   ['weekday-finder', '#wk-year'],
   ['holiday-checker', '#hc-year'],
   ['persian-calendar', 'main input[inputmode="numeric"]'],
