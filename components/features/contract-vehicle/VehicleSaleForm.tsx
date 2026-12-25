@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import { useExportToken } from '@/shared/hooks/useExportToken';
+import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
 import type { VehicleData } from '@/lib/contract-vehicle/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateVehicle } from '@/lib/contract-vehicle/types';
@@ -61,7 +62,11 @@ const INITIAL_DATA: VehicleData = {
 
 type Props = { isPremium?: boolean };
 
-export default function VehicleSaleForm({ isPremium = false }: Props) {
+export default function VehicleSaleForm({ isPremium: premiumOverride = false }: Props) {
+  const subscriptionStatus = useSubscriptionStatus();
+  const isPremium = premiumOverride || subscriptionStatus.isPremium;
+  const exportPending = useRef(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [data, setData] = useState<VehicleData>(INITIAL_DATA);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -148,33 +153,46 @@ export default function VehicleSaleForm({ isPremium = false }: Props) {
   }, [html, trackExportClick]);
 
   const handleExportPdf = useCallback(async () => {
-    if (!html) {
+    if (exportPending.current) {
       return;
     }
-    trackExportClick('pdf');
-    if (featureGate.hasWatermark) {
-      await downloadPdf(html, 'مبایعه‌نامه-خودرو.pdf');
-      return;
-    }
-    const result = await requestToken('vehicle-sale');
-    if (!result) {
-      trackTokenIssued('pdf', 'error');
-      setErrors(['خطا در دریافت توکن خروجی.']);
-      return;
-    }
-    trackTokenIssued('pdf', 'success');
+    exportPending.current = true;
+    setIsExporting(true);
+    setErrors([]);
     try {
-      await downloadPdf(html, 'مبایعه‌نامه-خودرو.pdf');
-      if (result.reservationId) {
-        await confirmExport(result.reservationId);
-        trackExportConfirm('pdf');
+      if (!html) {
+        return;
+      }
+      trackExportClick('pdf');
+      if (featureGate.hasWatermark) {
+        await downloadPdf(html, 'مبایعه‌نامه-خودرو.pdf');
+        return;
+      }
+      const result = await requestToken('vehicle-sale');
+      if (!result) {
+        trackTokenIssued('pdf', 'error');
+        setErrors(['خطا در دریافت توکن خروجی.']);
+        return;
+      }
+      trackTokenIssued('pdf', 'success');
+      try {
+        await downloadPdf(html, 'مبایعه‌نامه-خودرو.pdf');
+        if (result.reservationId) {
+          await confirmExport(result.reservationId);
+          trackExportConfirm('pdf');
+        }
+      } catch {
+        if (result.reservationId) {
+          await cancelReservation(result.reservationId);
+          trackExportCancel('pdf');
+        }
+        setErrors(['خطا در دانلود فایل.']);
       }
     } catch {
-      if (result.reservationId) {
-        await cancelReservation(result.reservationId);
-        trackExportCancel('pdf');
-      }
-      setErrors(['خطا در دانلود فایل.']);
+      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
+    } finally {
+      exportPending.current = false;
+      setIsExporting(false);
     }
   }, [
     html,
@@ -189,33 +207,46 @@ export default function VehicleSaleForm({ isPremium = false }: Props) {
   ]);
 
   const handleExportDocx = useCallback(async () => {
-    trackExportClick('docx');
-    if (featureGate.hasWatermark) {
-      await downloadDocx(data, 'مبایعه‌نامه-خودرو.docx');
+    if (exportPending.current) {
       return;
     }
-    const result = await requestToken('vehicle-sale');
-    if (!result) {
-      trackTokenIssued('docx', 'error');
-      setErrors(['خطا در دریافت توکن خروجی.']);
-      return;
-    }
-    trackTokenIssued('docx', 'success');
+    exportPending.current = true;
+    setIsExporting(true);
+    setErrors([]);
     try {
-      await downloadDocx(data, 'مبایعه‌نامه-خودرو.docx');
-      if (result.reservationId) {
-        await confirmExport(result.reservationId);
-        trackExportConfirm('docx');
+      trackExportClick('docx');
+      if (featureGate.hasWatermark) {
+        await downloadDocx(html, 'مبایعه‌نامه-خودرو.docx');
+        return;
+      }
+      const result = await requestToken('vehicle-sale');
+      if (!result) {
+        trackTokenIssued('docx', 'error');
+        setErrors(['خطا در دریافت توکن خروجی.']);
+        return;
+      }
+      trackTokenIssued('docx', 'success');
+      try {
+        await downloadDocx(html, 'مبایعه‌نامه-خودرو.docx');
+        if (result.reservationId) {
+          await confirmExport(result.reservationId);
+          trackExportConfirm('docx');
+        }
+      } catch {
+        if (result.reservationId) {
+          await cancelReservation(result.reservationId);
+          trackExportCancel('docx');
+        }
+        setErrors(['خطا در دانلود فایل.']);
       }
     } catch {
-      if (result.reservationId) {
-        await cancelReservation(result.reservationId);
-        trackExportCancel('docx');
-      }
-      setErrors(['خطا در دانلود فایل.']);
+      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
+    } finally {
+      exportPending.current = false;
+      setIsExporting(false);
     }
   }, [
-    data,
+    html,
     featureGate.hasWatermark,
     requestToken,
     confirmExport,
@@ -501,12 +532,12 @@ export default function VehicleSaleForm({ isPremium = false }: Props) {
                 چاپ
               </Button>
               {featureGate.canExportPdf ? (
-                <Button onClick={handleExportPdf} variant="primary">
-                  چاپ / ذخیره PDF
+                <Button onClick={handleExportPdf} disabled={isExporting} variant="primary">
+                  دانلود PDF
                 </Button>
               ) : null}
               {featureGate.canExportDocx && isDocxAvailable() ? (
-                <Button onClick={handleExportDocx} variant="primary">
+                <Button onClick={handleExportDocx} disabled={isExporting} variant="primary">
                   دانلود Word
                 </Button>
               ) : null}

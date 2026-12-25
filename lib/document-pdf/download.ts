@@ -5,7 +5,12 @@ const margin = 48;
 const width = 595;
 const height = 842;
 
-export async function createDocumentPdf(html: string): Promise<Uint8Array> {
+type DocumentPdfOptions = { contract?: boolean };
+
+export async function createDocumentPdf(
+  html: string,
+  options: DocumentPdfOptions = {},
+): Promise<Uint8Array> {
   // Template contents are inert. Render only text and explicitly embedded images.
   const template = document.createElement('template');
   template.innerHTML = html;
@@ -96,6 +101,25 @@ export async function createDocumentPdf(html: string): Promise<Uint8Array> {
     }
   };
   const visit = async (element: Element): Promise<void> => {
+    if (options.contract && element.matches('.signature-line')) {
+      ensure(42);
+      y -= 26;
+      page.drawLine({
+        start: { x: width - margin - 180, y },
+        end: { x: width - margin, y },
+        thickness: 0.7,
+        color: rgb(0.35, 0.35, 0.35),
+      });
+      y -= 8;
+      const label = element.textContent?.trim();
+      if (label) {
+write(label, 11);
+}
+      return;
+    }
+    if (options.contract && element.matches('.watermark')) {
+      return;
+    }
     if (element.matches('script, style, .seal, .signature-line')) {
       return;
     }
@@ -107,10 +131,21 @@ export async function createDocumentPdf(html: string): Promise<Uint8Array> {
       write(Array.from(element.children, (cell) => cell.textContent?.trim()).join(' '), 11);
       return;
     }
-    if (element.matches('h1, h2, p') || !element.children.length) {
+    if (options.contract && element.matches('.field-row, .field')) {
+      const value = Array.from(element.childNodes, (node) => node.textContent?.trim())
+        .filter(Boolean)
+        .join(' ');
+      if (value) {
+write(value, 11);
+}
+      return;
+    }
+    const contractHeading =
+      options.contract === true && element.matches('h3, .title, .section-title, .clause-title');
+    if (element.matches('h1, h2, p') || contractHeading || !element.children.length) {
       const value = element.textContent?.trim();
       if (value) {
-        const heading = element.matches('h1, h2');
+        const heading = element.matches('h1, h2') || contractHeading;
         // Line breaks in the certificate's English issuer block are explicit.
         const text = element.querySelector('br')
           ? Array.from(element.childNodes, (node) =>
@@ -133,8 +168,12 @@ export async function createDocumentPdf(html: string): Promise<Uint8Array> {
   return doc.save();
 }
 
-export async function downloadDocumentPdf(html: string, filename: string): Promise<void> {
-  const bytes = await createDocumentPdf(html);
+export async function downloadDocumentPdf(
+  html: string,
+  filename: string,
+  options: DocumentPdfOptions = {},
+): Promise<void> {
+  const bytes = await createDocumentPdf(html, options);
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
   const link = document.createElement('a');
   try {
