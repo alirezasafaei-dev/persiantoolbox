@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as checkout } from '@/app/api/subscription/checkout/route';
+import { POST as recovery } from '@/app/api/subscription/recovery/route';
 import { GET as callback, POST as confirm } from '@/app/api/subscription/confirm/route';
 import { GET as history } from '@/app/api/payments/history/route';
 import type { NextRequest } from 'next/server';
 import { query } from '@/lib/server/db';
+import * as paymentSession from '@/lib/payments/subscription-payment-session';
 
 const fixture = vi.hoisted(() => ({ userId: '' }));
 vi.mock('@/lib/server/auth', () => ({ getUserFromRequest: async () => ({ id: fixture.userId }) }));
@@ -29,6 +31,8 @@ let verifyCode: number;
 let verifyHttp: number;
 let verifyCount: number;
 let verifyResponseAmount: number;
+let inquiryCount: number;
+let inquiryGate: { authority: string; entered: () => void; release: Promise<void> } | undefined;
 
 function request(path: string, body: Record<string, unknown>) {
   return new Request(origin + path, { method: 'POST', body: JSON.stringify(body) });
@@ -97,6 +101,8 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     verifyHttp = 200;
     verifyCount = 0;
     verifyResponseAmount = 2500;
+    inquiryCount = 0;
+    inquiryGate = undefined;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -114,6 +120,12 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
         }
         expect(body.authority).toMatch(/^[a-z0-9]+$/);
         if (endpoint.pathname.endsWith('/inquiry.json')) {
+          inquiryCount++;
+          const gate = inquiryGate;
+          if (gate && gate.authority === body.authority) {
+            gate.entered();
+            await gate.release;
+          }
           if (inquiryError === 'network') throw new TypeError('Fixture network failure');
           if (inquiryError === 'timeout') throw new DOMException('Fixture timeout', 'TimeoutError');
           if (inquiryError === 'invalid')
@@ -140,6 +152,293 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     vi.unstubAllGlobals();
   });
 
+  it('explicit account recovery clears only FAILED at 30 minutes without starting a new checkout', async () => {
+    await startCheckout();
+    gatewayStatus = 'FAILED';
+    vi.setSystemTime(start + lifetime - 1);
+    expect((await buy()).status).toBe(409);
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      released: 0,
+    });
+    expect(inquiryCount).toBe(0);
+    vi.setSystemTime(start + lifetime);
+    expect((await buy()).status).toBe(409);
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: false,
+      released: 1,
+    });
+    expect((await payments())[0]).toMatchObject({
+      status: 'failed',
+      failure_code: 'ZARINPAL_AUTHORITY_EXPIRED',
+    });
+    expect(sequence).toBe(1);
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: false,
+      released: 0,
+    });
+    expect(inquiryCount).toBe(1);
+    const checkouts = await Promise.all([buy(), buy()]);
+    expect(checkouts.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(sequence).toBe(2);
+  });
+
+  it.each(['PAID', 'VERIFIED', 'IN_BANK', 'unknown'] as const)(
+    'keeps %s holds blocked, without verifying or new checkout',
+    async (status) => {
+      await startCheckout();
+      gatewayStatus = status;
+      vi.setSystemTime(start + lifetime);
+      expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+        awaiting: true,
+        released: 0,
+      });
+      expect((await payments())[0]?.status).toBe('pending');
+      expect((await buy()).status).toBe(409);
+      expect(verifyCount).toBe(0);
+      expect(sequence).toBe(1);
+    },
+  );
+
+  it.each(['network', 'http', 'timeout', 'invalid'] as const)(
+    'keeps gateway %s failure blocked',
+    async (mode) => {
+      await startCheckout();
+      gatewayStatus = 'FAILED';
+      inquiryError = mode;
+      vi.setSystemTime(start + lifetime);
+      expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+        awaiting: true,
+        released: 0,
+      });
+      expect((await payments())[0]?.status).toBe('pending');
+      expect((await buy()).status).toBe(409);
+    },
+  );
+
+  it('observes legacy payment first and does not expire until the fresh 30 minute boundary', async () => {
+    const payment = await startCheckout();
+    await query("UPDATE payments SET metadata = metadata - 'authorityObservedAt' WHERE id=$1", [
+      payment.id,
+    ]);
+    vi.setSystemTime(start + lifetime);
+    gatewayStatus = 'FAILED';
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      released: 0,
+      observed: 1,
+    });
+    vi.setSystemTime(start + lifetime * 2 - 1);
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      released: 0,
+    });
+    expect(inquiryCount).toBe(1);
+    vi.setSystemTime(start + lifetime * 2);
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: false,
+      released: 1,
+    });
+  });
+
+  it('does not inquire or release mismatched gateway amounts or tenant records', async () => {
+    const payment = await startCheckout();
+    await query('UPDATE payments SET gateway_amount_irr=2600 WHERE id=$1', [payment.id]);
+    vi.setSystemTime(start + lifetime);
+    gatewayStatus = 'FAILED';
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(randomUUID())).toMatchObject({
+      awaiting: false,
+      released: 0,
+    });
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      released: 0,
+    });
+    expect(inquiryCount).toBe(0);
+    expect((await payments())[0]?.status).toBe('pending');
+  });
+
+  it('finds an old eligible hold beyond the ten history rows', async () => {
+    const payment = await startCheckout();
+    for (let i = 0; i < 10; i++)
+      await query(
+        `INSERT INTO payments (id,user_id,amount,currency,method,status,metadata,created_at,gateway_authority,gateway_amount_irr,gateway_name)
+      VALUES ($1,$2,250,'TOMAN','zarinpal','pending',$3::jsonb,$4,$5,2500,'zarinpal')`,
+        [
+          randomUUID(),
+          fixture.userId,
+          JSON.stringify({
+            planId: 'pack-3',
+            checkoutReserved: true,
+            authorityMode: 'production',
+            authorityObservedAt: start + i + 1,
+          }),
+          start + i + 1,
+          randomUUID().replaceAll('-', ''),
+        ],
+      );
+    expect((await historyRows()).some((row: { id: string }) => row.id === payment.id)).toBe(false);
+    vi.setSystemTime(start + lifetime);
+    gatewayStatus = 'FAILED';
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      released: 1,
+    });
+    expect((await payments()).find((row) => row.id === payment.id)?.failure_code).toBe(
+      'ZARINPAL_AUTHORITY_EXPIRED',
+    );
+    expect(inquiryCount).toBe(1);
+  });
+
+  it('does not let a second click replay inquiry and does not block another account recovery', async () => {
+    const payment = await startCheckout();
+    const otherId = randomUUID();
+    await query('INSERT INTO users (id,email,password_hash,created_at) VALUES ($1,$2,$3,$4)', [
+      otherId,
+      `${otherId}@example.invalid`,
+      'fixture',
+      start,
+    ]);
+    const otherAuthority = randomUUID().replaceAll('-', '');
+    await query(
+      `INSERT INTO payments (id,user_id,amount,currency,method,status,metadata,created_at,gateway_authority,gateway_amount_irr,gateway_name)
+      VALUES ($1,$2,250,'TOMAN','zarinpal','pending',$3::jsonb,$4,$5,2500,'zarinpal')`,
+      [
+        randomUUID(),
+        otherId,
+        JSON.stringify({
+          planId: 'pack-3',
+          checkoutReserved: true,
+          authorityMode: 'production',
+          authorityObservedAt: start,
+        }),
+        start,
+        otherAuthority,
+      ],
+    );
+    vi.setSystemTime(start + lifetime);
+    gatewayStatus = 'FAILED';
+    let entered!: () => void;
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    inquiryGate = { authority: payment.gateway_authority, entered, release: gate };
+    const first = paymentSession.recoverSubscriptionPaymentHolds(fixture.userId);
+    await waiting;
+    try {
+      expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+        busy: true,
+      });
+      expect(await paymentSession.recoverSubscriptionPaymentHolds(otherId)).toMatchObject({
+        awaiting: false,
+        released: 1,
+      });
+      expect((await buy()).status).toBe(409);
+    } finally {
+      release();
+    }
+    expect(await first).toMatchObject({ awaiting: false, released: 1 });
+    expect(inquiryCount).toBe(2);
+    expect(sequence).toBe(1);
+  }, 15000);
+  it('real recovery route never processes a payment specified by a different tenant in the body', async () => {
+    const old = await startCheckout();
+    const owner = fixture.userId;
+    const foreign = randomUUID();
+    await query('INSERT INTO users (id,email,password_hash,created_at) VALUES ($1,$2,$3,$4)', [
+      foreign,
+      `${foreign}@example.invalid`,
+      'fixture',
+      start,
+    ]);
+    fixture.userId = foreign;
+    vi.setSystemTime(start + lifetime);
+    gatewayStatus = 'FAILED';
+    const response = await recovery(
+      request('/api/subscription/recovery', { userId: owner, paymentId: old.id }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ awaiting: false, released: 0 });
+    expect(inquiryCount).toBe(0);
+    fixture.userId = owner;
+    expect((await payments())[0]?.status).toBe('pending');
+    const own = await recovery(request('/api/subscription/recovery', {}));
+    expect(await own.json()).toMatchObject({ awaiting: false, released: 1 });
+    expect(inquiryCount).toBe(1);
+    expect(sequence).toBe(1);
+  });
+
+  it('completed but unfulfilled payment remains blocked without inquiry or verification', async () => {
+    const old = await startCheckout();
+    await query("UPDATE payments SET status='completed',completed_at=$1 WHERE id=$2", [
+      start,
+      old.id,
+    ]);
+    vi.setSystemTime(start + lifetime);
+    gatewayStatus = 'FAILED';
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      released: 0,
+    });
+    expect(inquiryCount).toBe(0);
+    expect(verifyCount).toBe(0);
+    expect((await payments())[0]?.status).toBe('completed');
+    expect((await buy()).status).toBe(409);
+  });
+  it('limits recovery to two inquiries per attempt and leaves further holds blocked', async () => {
+    await startCheckout();
+    for (let i = 0; i < 2; i++)
+      await query(
+        `INSERT INTO payments (id,user_id,amount,currency,method,status,metadata,created_at,gateway_authority,gateway_amount_irr,gateway_name)
+      VALUES ($1,$2,250,'TOMAN','zarinpal','pending',$3::jsonb,$4,$5,2500,'zarinpal')`,
+        [
+          randomUUID(),
+          fixture.userId,
+          JSON.stringify({
+            planId: 'pack-3',
+            checkoutReserved: true,
+            authorityMode: 'production',
+            authorityObservedAt: start,
+          }),
+          start + i + 1,
+          randomUUID().replaceAll('-', ''),
+        ],
+      );
+    vi.setSystemTime(start + lifetime + 10);
+    gatewayStatus = 'FAILED';
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      checked: 2,
+      released: 2,
+    });
+    expect(inquiryCount).toBe(2);
+    expect((await buy()).status).toBe(409);
+    expect(sequence).toBe(1);
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: false,
+      checked: 1,
+      released: 1,
+    });
+    expect(inquiryCount).toBe(3);
+    expect(sequence).toBe(1);
+  });
+
+  it('reversed inquiry does not clear hold or alter the prior record in bulk recovery', async () => {
+    await startCheckout();
+    gatewayStatus = 'REVERSED';
+    vi.setSystemTime(start + lifetime);
+    expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
+      awaiting: true,
+      released: 0,
+    });
+    expect((await payments())[0]?.status).toBe('pending');
+    expect((await buy()).status).toBe(409);
+    expect(verifyCount).toBe(0);
+  });
   it('creates only one row and one gateway session on simultaneous checkout', async () => {
     const results = await Promise.all([buy(), buy(), buy()]);
     expect(results.map((response) => response.status).sort()).toEqual([200, 409, 409]);
@@ -254,6 +553,8 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
       verifyCode = 101;
       verifyHttp = 200;
       verifyResponseAmount = 2500;
+      inquiryCount = 0;
+      inquiryGate = undefined;
       gatewayStatus = 'VERIFIED';
       expect(await outcome(payment.id)).toBe('confirmed');
       expect(await deliveryCount()).toBe(1);

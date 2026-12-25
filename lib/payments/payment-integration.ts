@@ -166,8 +166,11 @@ export async function createPayment(
   };
 }
 
-export async function getPaymentById(paymentId: string): Promise<Payment | undefined> {
-  const result = await query<PaymentRow>(
+export async function getPaymentById(
+  paymentId: string,
+  read: typeof query = query,
+): Promise<Payment | undefined> {
+  const result = await read<PaymentRow>(
     `SELECT ${PAYMENT_SELECT} FROM payments WHERE id = $1 LIMIT 1`,
     [paymentId],
   );

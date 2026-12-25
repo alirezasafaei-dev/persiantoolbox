@@ -179,3 +179,78 @@ it.each([
     vi.unstubAllGlobals();
   }
 });
+
+it('explicitly recovers old payment state without starting purchase, then re-enables checkout only after fresh account confirmation', async () => {
+  let awaiting = true;
+  let finish!: (response: Response) => void;
+  const recovery = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('/api/auth/me'))
+      return Response.json({ ...activeSubscriptionPayload(), awaitingFulfillment: awaiting });
+    if (url === '/api/subscription/recovery') return recovery;
+    return Response.json({ payments: [], entries: [] });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<AccountPage fromPricing />);
+    const trigger = await screen.findByRole('button', { name: 'بررسی دوبارهٔ وضعیت' });
+    const purchase = screen.getByRole('button', { name: 'پرداخت و فعال‌سازی' });
+    expect(purchase).toBeDisabled();
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/subscription/recovery');
+    const user = userEvent.setup();
+    await user.click(trigger);
+    await user.click(trigger);
+    expect(
+      fetchMock.mock.calls.filter(([url]) => url === '/api/subscription/recovery'),
+    ).toHaveLength(1);
+    expect(purchase).toBeDisabled();
+    awaiting = false;
+    finish(Response.json({ ok: true, awaiting: false, released: 1, observed: 0, paidReview: 0 }));
+    expect(await screen.findByText(/مانع خرید برطرف شده است/)).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'ادامهٔ انتخاب پلن' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'پرداخت و فعال‌سازی' })).toBeEnabled();
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/subscription/checkout');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  [
+    { ok: true, awaiting: true, paidReview: 1 },
+    200,
+    /درگاه حداقل یک پرداخت را انجام‌شده گزارش کرده/,
+  ],
+  [
+    { ok: true, awaiting: true, released: 0 },
+    200,
+    /هنوز وضعیت قطعی بعضی پرداخت‌های قبلی مشخص نیست/,
+  ],
+  [{ ok: false, code: 'PAYMENT_STATUS_UNAVAILABLE' }, 503, /بررسی درگاه کامل نشد/],
+] as const)(
+  'keeps purchase blocked on unresolved recovery (%s)',
+  async (result, status, notice) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/auth/me'))
+        return Response.json({ ...activeSubscriptionPayload(), awaitingFulfillment: true });
+      if (url === '/api/subscription/recovery') return Response.json(result, { status });
+      return Response.json({ payments: [], entries: [] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      render(<AccountPage fromPricing />);
+      await userEvent
+        .setup()
+        .click(await screen.findByRole('button', { name: 'بررسی دوبارهٔ وضعیت' }));
+      expect(await screen.findByText(notice)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'پرداخت و فعال‌سازی' })).toBeDisabled();
+      expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/subscription/checkout');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
