@@ -233,7 +233,7 @@ export default function DateDifferencePage() {
               type="button"
               onClick={() => switchCalendar(value)}
               aria-pressed={calendar === value}
-              className={`rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${
+              className={`min-h-11 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${
                 calendar === value
                   ? 'bg-primary text-(--text-inverted)'
                   : 'text-(--text-secondary) hover:bg-(--surface-2)'
@@ -267,7 +267,7 @@ export default function DateDifferencePage() {
         <p className="text-sm leading-7 text-(--text-secondary)">
           می‌توانید تاریخ کامل مثل{' '}
           <bdi dir="ltr">{calendar === 'jalali' ? '۱۴۰۵/۰۱/۱۱' : '2026-03-31'}</bdi> را در هر کادر
-          بچسبانید. «امروز» بر اساس تاریخ دستگاه شماست.
+          بچسبانید. «امروز» بر اساس تاریخ دستگاه شماست. سال شمسی باید بین ۱ و ۳۱۷۷ باشد.
         </p>
       </div>
 

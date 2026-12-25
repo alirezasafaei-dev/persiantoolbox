@@ -46,3 +46,17 @@ describe('weekday finder date input', () => {
     },
   );
 });
+
+it('provides a signed offset control usable with a numeric mobile keyboard', () => {
+  render(<WeekdayFinder />);
+  setDate('1403', '1', '1');
+  const offset = screen.getByLabelText('جابجایی روز');
+  expect(offset).toHaveAttribute('inputmode', 'numeric');
+  fill('جابجایی روز', '۱');
+  expect(screen.getByText('پنجشنبه', { exact: true })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'تغییر علامت جابه‌جایی' }));
+  expect(offset).toHaveValue('-1');
+  expect(screen.getByText('سه‌شنبه', { exact: true })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'تغییر علامت جابه‌جایی' }));
+  expect(offset).toHaveValue('1');
+});
