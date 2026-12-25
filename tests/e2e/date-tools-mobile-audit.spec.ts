@@ -52,7 +52,7 @@ for (const width of [320, 360, 390]) {
     await page.getByLabel('سال شمسی', { exact: true }).fill('۱۴۰۵');
     await page.getByLabel('ماه شمسی', { exact: true }).fill('۱۲');
     await page.getByLabel('روز شمسی', { exact: true }).fill('۳۰');
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('main').getByRole('alert')).toBeVisible();
     await expect(page.getByRole('button', { name: 'کپی', exact: true })).toHaveCount(0);
     await noOverflow(page);
 
@@ -67,7 +67,9 @@ for (const width of [320, 360, 390]) {
     await page.getByLabel('سال تولد').fill('2026');
     await page.getByLabel('ماه تولد').fill('12');
     await page.getByLabel('روز تولد').fill('27');
-    await expect(page.getByRole('alert')).toContainText('تاریخ تولد نمی‌تواند در آینده باشد');
+    await expect(page.locator('main').getByRole('alert')).toContainText(
+      'تاریخ تولد نمی‌تواند در آینده باشد',
+    );
     await noOverflow(page);
 
     await open('weekday-finder');
