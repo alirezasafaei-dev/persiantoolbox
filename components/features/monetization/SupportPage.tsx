@@ -6,9 +6,9 @@ import { BRAND } from '@/lib/brand';
 
 const contactMethods = [
   {
-    title: 'کانال تلگرام',
-    description: 'آخرین اخبار و بروزرسانی‌ها را دنبال کنید.',
-    href: BRAND.telegramUrl,
+    title: 'پشتیبانی تلگرام',
+    description: 'برای پرسش و پیگیری مشکلات، مستقیم پیام بدهید.',
+    href: BRAND.supportTelegramUrl,
     icon: IconZap,
     tone: 'bg-[rgb(var(--color-info-rgb)/0.12)] text-info',
     external: true,
