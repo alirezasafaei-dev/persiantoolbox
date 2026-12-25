@@ -25,7 +25,7 @@ beforeEach(() => {
   });
 });
 it('exact release capability gate matches the API; provider always mocked', async () => {
-  const enabled = false; // Phase 1. Activation commit changes this expectation to true.
+  const enabled = true; // Phase 2. Capability release remains the safe rollback target.
   expect(isAnnualCheckoutEnabled()).toBe(enabled);
   const response = await POST(
     new Request('https://persiantoolbox.ir/api/subscription/checkout', {
