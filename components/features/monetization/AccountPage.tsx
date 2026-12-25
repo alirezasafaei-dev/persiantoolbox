@@ -39,7 +39,13 @@ import {
 
 type AuthTab = 'login' | 'register';
 
-export default function AccountPage({ fromPricing = false }: { fromPricing?: boolean }) {
+export default function AccountPage({
+  fromPricing = false,
+  yearlyPricing = false,
+}: {
+  fromPricing?: boolean;
+  yearlyPricing?: boolean;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
@@ -375,9 +381,92 @@ export default function AccountPage({ fromPricing = false }: { fromPricing?: boo
   };
 
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [paymentRecoveryLoading, setPaymentRecoveryLoading] = useState(false);
+  const [paymentRecoveryNotice, setPaymentRecoveryNotice] = useState<string | null>(null);
+  const paymentRecoveryPending = useRef(false);
+  const recoveryOwner = useRef<string | null>(null);
+  useEffect(() => {
+    recoveryOwner.current = user?.id ?? null;
+    setPaymentRecoveryNotice(null);
+  }, [user?.id]);
+
+  const handlePaymentRecovery = async () => {
+    const owner = recoveryOwner.current;
+    if (!owner || paymentRecoveryPending.current || !subscriptionVerified || !awaitingFulfillment) {
+      return;
+    }
+    paymentRecoveryPending.current = true;
+    setPaymentRecoveryLoading(true);
+    setPaymentRecoveryNotice(null);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch('/api/subscription/recovery', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const result = (await response.json()) as {
+        ok?: boolean;
+        code?: string;
+        awaiting?: boolean;
+        released?: number;
+        observed?: number;
+        paidReview?: number;
+      };
+      if (recoveryOwner.current !== owner) {
+        return;
+      }
+      if (!response.ok || !result.ok || typeof result.awaiting !== 'boolean') {
+        let message = 'بررسی درگاه کامل نشد. دوباره پرداخت نکنید و بعداً وضعیت را بررسی کنید.';
+        if (result.code === 'RECOVERY_IN_PROGRESS') {
+          message = 'بررسی دیگری در حال انجام است. کمی بعد دوباره بررسی کنید؛ دوباره پرداخت نکنید.';
+        } else if (result.code === 'RATE_LIMITED') {
+          message =
+            'تعداد بررسی‌ها بیش از حد مجاز است. یک دقیقه دیگر دوباره امتحان کنید؛ دوباره پرداخت نکنید.';
+        }
+        setPaymentRecoveryNotice(message);
+        return;
+      }
+      if (!result.awaiting) {
+        setPaymentRecoveryNotice(
+          'وضعیت پرداخت‌های قبلی بررسی شد و مانع خرید برطرف شده است. برای خرید جدید باید جداگانه اقدام کنید.',
+        );
+      } else if ((result.paidReview ?? 0) > 0) {
+        setPaymentRecoveryNotice(
+          'درگاه حداقل یک پرداخت را انجام‌شده گزارش کرده است. وضعیت همان رسید و تحویل اشتراک را در تاریخچه پرداخت یا از پشتیبانی بررسی کنید. دوباره پرداخت نکنید.',
+        );
+      } else if ((result.observed ?? 0) > 0) {
+        setPaymentRecoveryNotice(
+          'زمان اعتبار یکی از نشست‌های قدیمی از درگاه بررسی شد. برای اطمینان از نتیجه قطعی ۳۰ دقیقه دیگر دوباره بررسی کنید. دوباره پرداخت نکنید.',
+        );
+      } else if ((result.released ?? 0) > 0) {
+        setPaymentRecoveryNotice(
+          'بعضی نشست‌های منقضی و ناموفق تأیید شدند، اما هنوز پرداخت دیگری نیاز به بررسی دارد. دوباره پرداخت نکنید.',
+        );
+      } else {
+        setPaymentRecoveryNotice(
+          'هنوز وضعیت قطعی بعضی پرداخت‌های قبلی مشخص نیست. از تاریخچه پرداخت یا پشتیبانی پیگیری کنید. دوباره پرداخت نکنید.',
+        );
+      }
+      await Promise.all([loadPaymentHistory(), loadAccount()]);
+    } catch {
+      if (recoveryOwner.current !== owner) {
+        return;
+      }
+      setPaymentRecoveryNotice(
+        'ارتباط با درگاه یا سرور کامل نشد. دوباره پرداخت نکنید؛ بعداً وضعیت را بررسی کنید.',
+      );
+    } finally {
+      window.clearTimeout(timeout);
+      paymentRecoveryPending.current = false;
+      setPaymentRecoveryLoading(false);
+    }
+  };
 
   const handleCheckout = async () => {
-    if (!subscriptionVerified || awaitingFulfillment) {
+    if (!subscriptionVerified || awaitingFulfillment || paymentRecoveryPending.current) {
       return;
     }
     setCheckoutLoading(true);
@@ -587,7 +676,7 @@ export default function AccountPage({ fromPricing = false }: { fromPricing?: boo
 
       {fromPricing && subscriptionVerified && !awaitingFulfillment ? (
         <Link
-          href="/pricing"
+          href={yearlyPricing ? '/pricing?billing=yearly' : '/pricing'}
           className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-(--text-inverted)"
         >
           ادامهٔ انتخاب پلن
@@ -612,6 +701,9 @@ export default function AccountPage({ fromPricing = false }: { fromPricing?: boo
         subscriptionVerified={subscriptionVerified}
         awaitingFulfillment={awaitingFulfillment}
         onRetrySubscription={() => void loadAccount()}
+        onRecoverPayments={() => void handlePaymentRecovery()}
+        recoveryLoading={paymentRecoveryLoading}
+        recoveryNotice={paymentRecoveryNotice}
         planId={planId}
         setPlanId={setPlanId}
         handleCheckout={handleCheckout}

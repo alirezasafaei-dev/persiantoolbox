@@ -12,7 +12,7 @@ export const metadata = featurePageMetadata('account', {
 export default async function AccountRoute({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; billing?: string | string[] }>;
 }) {
   if (!isFeatureEnabled('account')) {
     return (
@@ -22,10 +22,13 @@ export default async function AccountRoute({
     );
   }
 
-  const { from } = await searchParams;
+  const { from, billing } = await searchParams;
   return (
     <SiteShell>
-      <AccountPage fromPricing={from === 'pricing'} />
+      <AccountPage
+        fromPricing={from === 'pricing'}
+        yearlyPricing={from === 'pricing' && billing === 'yearly'}
+      />
     </SiteShell>
   );
 }

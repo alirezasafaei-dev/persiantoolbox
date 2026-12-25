@@ -11,6 +11,9 @@ interface SubscriptionSectionProps {
   subscriptionVerified: boolean;
   awaitingFulfillment: boolean;
   onRetrySubscription: () => void;
+  onRecoverPayments: () => void;
+  recoveryLoading: boolean;
+  recoveryNotice: string | null;
   planId: PlanId;
   setPlanId: (id: PlanId) => void;
   handleCheckout: () => Promise<void>;
@@ -22,6 +25,9 @@ export default function SubscriptionSection({
   subscriptionVerified,
   awaitingFulfillment,
   onRetrySubscription,
+  onRecoverPayments,
+  recoveryLoading,
+  recoveryNotice,
   planId,
   setPlanId,
   handleCheckout,
@@ -46,8 +52,13 @@ export default function SubscriptionSection({
               پرداخت قبلی نیاز به بررسی دارد. می‌توانید آن را در تاریخچهٔ پرداخت‌ها ادامه دهید یا
               وضعیتش را بررسی کنید.
             </p>
-            <Button type="button" variant="secondary" onClick={onRetrySubscription}>
-              بررسی دوبارهٔ وضعیت
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onRecoverPayments}
+              disabled={recoveryLoading}
+            >
+              {recoveryLoading ? 'در حال بررسی درگاه...' : 'بررسی دوبارهٔ وضعیت'}
             </Button>
             <a href="#payment-history" className="block text-primary underline">
               مشاهدهٔ تاریخچهٔ پرداخت‌ها
@@ -65,10 +76,22 @@ export default function SubscriptionSection({
         ) : (
           <div className="text-sm text-(--text-muted)">اشتراکی فعال نیست.</div>
         )}
+        {recoveryNotice ? (
+          <p role="status" className="text-sm text-(--text-muted)">
+            {recoveryNotice}
+          </p>
+        ) : null}
       </Card>
 
       <Card className="p-6 space-y-3">
         <div className="text-lg font-bold text-(--text-primary)">شروع اشتراک</div>
+        <p className="text-sm text-(--text-muted)">
+          خرید یا تمدید ۳۰روزه. برای پرداخت یک‌جای ۳۶۵روزه،{' '}
+          <Link href="/pricing?billing=yearly" className="text-primary underline">
+            تعرفه‌های سالانه
+          </Link>{' '}
+          را ببینید.
+        </p>
         <label htmlFor="plan-select" className="space-y-2 text-sm text-(--text-primary)">
           انتخاب پلن
           <select
@@ -87,7 +110,9 @@ export default function SubscriptionSection({
         <Button
           type="button"
           onClick={handleCheckout}
-          disabled={checkoutLoading || !subscriptionVerified || awaitingFulfillment}
+          disabled={
+            checkoutLoading || recoveryLoading || !subscriptionVerified || awaitingFulfillment
+          }
         >
           {checkoutLoading ? 'در حال پردازش...' : 'پرداخت و فعال‌سازی'}
         </Button>

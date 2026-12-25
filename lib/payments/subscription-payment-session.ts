@@ -1,11 +1,13 @@
-import type { getPaymentById } from '@/lib/payments/payment-integration';
 import {
   getPaymentAdapter,
+  getPaymentById,
   normalizeZarinpalAuthority,
   tomanToRial,
 } from '@/lib/payments/payment-integration';
+import { assertAnnualIntent, hasAnnualIntent } from '@/lib/payments/annual-intent';
 import { verifyPaymentCallback } from '@/lib/payments/payment-verification';
-import { query } from '@/lib/server/db';
+import { query, withTransaction } from '@/lib/server/db';
+import { hasPaymentAwaitingFulfillment } from '@/lib/payments/payment-followup';
 
 const AUTHORITY_LIFETIME_MS = 30 * 60 * 1000;
 
@@ -72,7 +74,11 @@ export function productionPaymentResume(
   return { expiresAt, resumeUrl: `https://payment.zarinpal.com/pg/StartPay/${authority}` };
 }
 
-export async function refreshSubscriptionPayment(payment: Payment) {
+export async function refreshSubscriptionPayment(
+  payment: Payment,
+  options: { expiryOnly?: boolean; read?: typeof query } = {},
+) {
+  const read = options.read ?? query;
   const historicalFailure = payment.status === 'failed' && payment.failureCode === 'GATEWAY_FAILED';
   if (payment.status !== 'pending' && payment.status !== 'completed' && !historicalFailure) {
     return 'review';
@@ -106,6 +112,24 @@ export async function refreshSubscriptionPayment(payment: Payment) {
     return 'review';
   }
 
+  if (hasAnnualIntent(metadata)) {
+    try {
+      assertAnnualIntent(
+        {
+          id: payment.id,
+          userId: payment.userId,
+          amountToman: payment.amount,
+          gatewayAmountRial: payment.gatewayAmountIrr ?? 0,
+          authority,
+          currency: payment.currency,
+          method: payment.method,
+        },
+        metadata,
+      );
+    } catch {
+      return 'review';
+    }
+  }
   const now = Date.now();
   const expiresAt = productionExpiry(metadata, now);
   const environment = process.env['ZARINPAL_MODE'] === 'sandbox' ? 'sandbox' : 'production';
@@ -114,6 +138,9 @@ export async function refreshSubscriptionPayment(payment: Payment) {
   }
 
   if (payment.status === 'completed') {
+    if (options.expiryOnly) {
+      return 'review';
+    }
     const result = await verifyPaymentCallback(authority, { Status: 'OK' }, undefined, payment);
     return result.success ? 'confirmed' : 'review';
   }
@@ -126,10 +153,15 @@ export async function refreshSubscriptionPayment(payment: Payment) {
   }
 
   if (status === 'PAID' || status === 'VERIFIED') {
+    // Account-wide recovery never verifies or delivers a purchase. The existing
+    // individual receipt confirmation remains the explicit fulfillment path.
+    if (options.expiryOnly) {
+      return 'paid_review';
+    }
     if (historicalFailure) {
       // The old application could fail a row on an inconclusive Verify. Move
       // back to pending, then require a fresh Verify to grant any entitlement.
-      const reopened = await query(
+      const reopened = await read(
         `UPDATE payments SET status = 'pending', failure_code = NULL, failure_message = NULL
          WHERE id = $1 AND user_id = $2 AND status = 'failed' AND failure_code = 'GATEWAY_FAILED'
            AND gateway_authority IS NOT DISTINCT FROM $3 AND amount = $4 AND metadata = $5::jsonb`,
@@ -165,7 +197,7 @@ export async function refreshSubscriptionPayment(payment: Payment) {
   ) {
     // A successful same-Authority inquiry establishes it already existed at
     // this observation. Use that upper bound for legacy rows, then re-inquire.
-    await query(
+    const observation = await read(
       `UPDATE payments SET metadata = metadata || $1::jsonb
        WHERE id = $2 AND user_id = $3 AND status = $4 AND gateway_authority = $5
          AND gateway_ref_id IS NULL AND amount = $6 AND metadata = $7::jsonb`,
@@ -183,7 +215,7 @@ export async function refreshSubscriptionPayment(payment: Payment) {
         JSON.stringify(metadata),
       ],
     );
-    return 'legacy_observed';
+    return observation.rowCount === 1 ? 'legacy_observed' : 'review';
   }
   if (status === 'FAILED' && expiresAt && now < expiresAt) {
     return 'pending';
@@ -193,6 +225,9 @@ export async function refreshSubscriptionPayment(payment: Payment) {
   }
 
   const reversed = status === 'REVERSED';
+  if (options.expiryOnly && reversed) {
+    return 'review';
+  }
   if (
     !reversed &&
     (!expiresAt ||
@@ -204,7 +239,7 @@ export async function refreshSubscriptionPayment(payment: Payment) {
   }
 
   // An atomic compare-and-set leaves a concurrent successful verification intact.
-  const result = await query(
+  const result = await read(
     `UPDATE payments SET status = $1, failure_code = $2, failure_message = NULL
      WHERE id = $3 AND user_id = $4 AND status = $10 AND failure_code IS NOT DISTINCT FROM $11
        AND gateway_authority IS NOT DISTINCT FROM $5
@@ -226,4 +261,64 @@ export async function refreshSubscriptionPayment(payment: Payment) {
     ],
   );
   return !reversed && result.rowCount === 1 ? 'expired' : 'review';
+}
+
+// One bounded, user-initiated recovery attempt. An account-scoped transaction
+// advisory lock prevents overlapping bulk queries across app instances. Every
+// DB operation uses this transaction's connection; no nested pool acquisition.
+// New checkout remains independently guarded by the existing payment hold.
+export async function recoverSubscriptionPaymentHolds(userId: string) {
+  return withTransaction(async (read) => {
+    const lock = await read<{ locked: boolean }>(
+      `SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 0)) AS locked`,
+      [`subscription-recovery:${userId}`],
+    );
+    if (lock.rows[0]?.locked !== true) {
+      return { busy: true, awaiting: true, checked: 0, released: 0, observed: 0, paidReview: 0 };
+    }
+    const now = Date.now();
+    // Oldest first, independent of the ten-row account history display. The
+    // canonical authority must be present; incomplete reservations are held.
+    const candidates = await read<{ id: string }>(
+      `SELECT id FROM payments WHERE user_id = $1 AND method = 'zarinpal'
+       AND gateway_authority IS NOT NULL AND gateway_ref_id IS NULL
+       AND created_at <= $2 AND (status = 'pending' OR (status = 'failed' AND failure_code = 'GATEWAY_FAILED'))
+       ORDER BY created_at ASC, id ASC LIMIT 12`,
+      [userId, now - AUTHORITY_LIFETIME_MS],
+    );
+    let checked = 0;
+    let released = 0;
+    let observed = 0;
+    let paidReview = 0;
+    // At most two provider inquiries, each subject to the adapter's 10s timeout.
+    for (const candidate of candidates.rows) {
+      const payment = await getPaymentById(candidate.id, read);
+      if (!payment || payment.userId !== userId) {
+        continue;
+      }
+      const expiry = productionExpiry(payment.metadata, now);
+      if (
+        (expiry !== undefined && expiry > now) ||
+        (expiry === undefined && payment.metadata?.['authorityObservedAt'] !== undefined)
+      ) {
+        continue;
+      }
+      if (checked >= 2) {
+        break;
+      }
+      checked++;
+      const outcome = await refreshSubscriptionPayment(payment, { expiryOnly: true, read });
+      if (outcome === 'expired') {
+        released++;
+      }
+      if (outcome === 'legacy_observed') {
+        observed++;
+      }
+      if (outcome === 'paid_review') {
+        paidReview++;
+      }
+    }
+    const awaiting = await hasPaymentAwaitingFulfillment(userId, read);
+    return { busy: false, awaiting, checked, released, observed, paidReview };
+  });
 }

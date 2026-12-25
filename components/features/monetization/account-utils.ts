@@ -34,6 +34,8 @@ export type ActivityItem = {
 export type PaymentEntry = {
   id: string;
   amount: number;
+  billingPeriod?: 'yearly';
+  periodDays?: number;
   method: string;
   status: string;
   createdAt: number;

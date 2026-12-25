@@ -18,6 +18,9 @@ type PaymentReceipt = {
   plan_id: string | null;
   delivered: boolean;
   active: boolean;
+  amount_toman: number;
+  billing_period: string | null;
+  period_days: number | null;
 };
 
 export async function getPaymentReceipt(
@@ -27,7 +30,10 @@ export async function getPaymentReceipt(
 ): Promise<PaymentReceipt | undefined> {
   const { rows } = await query<PaymentReceipt>(
     `SELECT p.id, p.status, p.metadata->>'planId' AS plan_id,
-            delivery.delivered, delivery.active
+            delivery.delivered, delivery.active,
+            p.amount AS amount_toman,
+            f.metadata->>'billingPeriod' AS billing_period,
+            CASE WHEN f.metadata->>'periodDays' IN ('30','365') THEN (f.metadata->>'periodDays')::int ELSE NULL END AS period_days
      FROM payments p
      CROSS JOIN LATERAL (
        SELECT COUNT(*) > 0 AS delivered,
@@ -35,10 +41,12 @@ export async function getPaymentReceipt(
        FROM subscriptions s
        WHERE ${matchingSubscriptionDelivery}
      ) delivery
+     LEFT JOIN payment_fulfillments f ON f.payment_id = p.id
      WHERE p.id = $1 AND p.user_id = $2`,
     [paymentId, userId, now],
   );
-  return rows[0];
+  const receipt = rows[0];
+  return receipt ? { ...receipt, amount_toman: Number(receipt.amount_toman) } : undefined;
 }
 
 export async function hasPaymentAwaitingFulfillment(

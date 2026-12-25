@@ -19,6 +19,13 @@ import {
   type PaymentConfig,
 } from '@shared/payments';
 import { hasPaymentAwaitingFulfillment } from '@/lib/payments/payment-followup';
+import {
+  annualIntentSignature,
+  ensureAnnualSigningAvailable,
+  hasAnnualIntent,
+} from '@/lib/payments/annual-intent';
+import { isAnnualCheckoutEnabled } from '@/lib/pricing/annual-rollout';
+import { assertPlanChangeAllowed } from '@/lib/payments/annual-coverage';
 import { resolvePaymentsCallbackUrl } from '@/lib/payments/payment-urls';
 
 export type PaymentStatus =
@@ -166,8 +173,11 @@ export async function createPayment(
   };
 }
 
-export async function getPaymentById(paymentId: string): Promise<Payment | undefined> {
-  const result = await query<PaymentRow>(
+export async function getPaymentById(
+  paymentId: string,
+  read: typeof query = query,
+): Promise<Payment | undefined> {
+  const result = await read<PaymentRow>(
     `SELECT ${PAYMENT_SELECT} FROM payments WHERE id = $1 LIMIT 1`,
     [paymentId],
   );
@@ -214,6 +224,13 @@ export async function createPaymentCheckout(
   metadata?: Record<string, unknown>,
 ): Promise<{ payment: Payment; checkoutUrl: string }> {
   const gatewayAmountRial = tomanToRial(amount);
+  const annual = hasAnnualIntent(metadata);
+  if (annual) {
+    if (!isAnnualCheckoutEnabled()) {
+      throw new Error('ANNUAL_CHECKOUT_DISABLED');
+    }
+    ensureAnnualSigningAvailable();
+  }
   const adapter = getPaymentAdapter();
   const payment = await withTransaction(async (txQuery) => {
     const owner = await txQuery('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
@@ -222,6 +239,9 @@ export async function createPaymentCheckout(
     }
     if (await hasPaymentAwaitingFulfillment(userId, txQuery)) {
       throw new Error('PAYMENT_FOLLOWUP_REQUIRED');
+    }
+    if (typeof metadata?.['planId'] === 'string') {
+      await assertPlanChangeAllowed(txQuery, userId, metadata['planId'], annual, Date.now());
     }
     return createPayment(
       userId,
@@ -262,7 +282,7 @@ export async function createPaymentCheckout(
   const authorityObservedAt = Date.now();
   const gatewayEnvironment = process.env['ZARINPAL_MODE'] === 'sandbox' ? 'sandbox' : 'production';
   const authorityMode = process.env['ZARINPAL_MERCHANT_ID']?.trim() ? gatewayEnvironment : 'mock';
-  const checkoutMetadata = {
+  const checkoutMetadata: Record<string, unknown> = {
     ...metadata,
     amountToman: amount,
     gatewayAmountRial,
@@ -271,6 +291,20 @@ export async function createPaymentCheckout(
     authorityObservedAt,
     authorityMode,
   };
+  if (annual) {
+    checkoutMetadata['annualIntentSignature'] = annualIntentSignature(
+      {
+        id: payment.id,
+        userId,
+        amountToman: amount,
+        gatewayAmountRial,
+        authority: gatewayAuthority,
+        currency: payment.currency,
+        method,
+      },
+      checkoutMetadata,
+    );
+  }
   const saved = await query(
     `UPDATE payments
      SET metadata = $1, gateway_authority = $2, gateway_amount_irr = $3, gateway_name = 'zarinpal'
@@ -341,6 +375,10 @@ export async function verifyPaymentCallback(
       }
       const payment = mapPayment(row);
 
+      // Annual orders must use the canonical, ledger-backed verification path.
+      if (hasAnnualIntent(payment.metadata)) {
+        return { success: false as const, error: 'Canonical verification required' };
+      }
       // 2. Idempotent: already completed with entitlement
       if (payment.status === 'completed') {
         return { success: true as const, payment };
