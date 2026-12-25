@@ -6,6 +6,8 @@ import {
   tomanToRial,
   type PaymentStatus,
 } from '@/lib/payments/payment-integration';
+import { assertAnnualIntent, hasAnnualIntent } from '@/lib/payments/annual-intent';
+import { assertPlanChangeAllowed } from '@/lib/payments/annual-coverage';
 import { resolvePaymentsCallbackUrl } from '@/lib/payments/payment-urls';
 import { query, withTransaction } from '@/lib/server/db';
 import {
@@ -162,6 +164,28 @@ function resolveGatewayAmountIrr(row: PaymentRow): number {
   return storedAmount;
 }
 
+function validateSubscriptionIntent(row: PaymentRow): void {
+  const metadata = parseMetadata(row.metadata);
+  if (!hasAnnualIntent(metadata)) {
+    return;
+  }
+  if (!metadata) {
+    throw new Error('INVALID_ANNUAL_PAYMENT_INTENT');
+  }
+  assertAnnualIntent(
+    {
+      id: row.id,
+      userId: row.user_id,
+      amountToman: Number(row.amount),
+      gatewayAmountRial: Number(row.gateway_amount_irr),
+      authority: row.gateway_authority ?? '',
+      currency: row.currency,
+      method: row.method,
+    },
+    metadata,
+  );
+}
+
 function paymentPlan(row: PaymentRow): { planId?: string; periodDays: number } {
   const metadata = parseMetadata(row.metadata);
   const rawPlanId = metadata?.['planId'];
@@ -277,11 +301,18 @@ async function fulfillSubscription(
   );
 
   const existing = existingResult.rows[0];
+  const annual = hasAnnualIntent(parseMetadata(row.metadata));
+  if (existing && existing.plan_id !== planId) {
+    await assertPlanChangeAllowed(txQuery, row.user_id, planId, annual, now);
+  }
+  const coverageStartAt =
+    existing?.plan_id === planId ? Math.max(Number(existing.expires_at), now) : now;
+  const coverageEndAt = coverageStartAt + durationMs;
   let subscriptionId: string;
   if (existing?.plan_id === planId) {
     subscriptionId = existing.id;
     await txQuery('UPDATE subscriptions SET expires_at = $1, payment_id = $2 WHERE id = $3', [
-      Math.max(Number(existing.expires_at), now) + durationMs,
+      coverageEndAt,
       row.id,
       existing.id,
     ]);
@@ -296,7 +327,7 @@ async function fulfillSubscription(
     await txQuery(
       `INSERT INTO subscriptions (id, user_id, plan_id, status, started_at, expires_at, payment_id)
        VALUES ($1, $2, $3, 'active', $4, $5, $6)`,
-      [subscriptionId, row.user_id, planId, now, now + durationMs, row.id],
+      [subscriptionId, row.user_id, planId, now, coverageEndAt, row.id],
     );
   }
 
@@ -309,13 +340,22 @@ async function fulfillSubscription(
       row.id,
       subscriptionId,
       now,
-      JSON.stringify({ planId, periodDays, source: 'gateway-callback' }),
+      JSON.stringify({
+        planId,
+        periodDays,
+        source: 'gateway-callback',
+        billingPeriod: annual ? 'yearly' : 'monthly',
+        amountToman: Number(row.amount),
+        coverageStartAt,
+        coverageEndAt,
+      }),
     ],
   );
   return subscriptionId;
 }
 
 async function handleAlreadyProcessed(row: PaymentRow): Promise<PaymentVerificationResponse> {
+  validateSubscriptionIntent(row);
   const { planId } = paymentPlan(row);
   if (!planId) {
     return row.status === 'completed'
@@ -417,6 +457,7 @@ async function finalizeSuccessfulVerification(
 
       let currentAmountIrr: number;
       try {
+        validateSubscriptionIntent(row);
         currentAmountIrr = resolveGatewayAmountIrr(row);
       } catch (error) {
         await markReconciliationRequired(
@@ -478,7 +519,7 @@ async function finalizeSuccessfulVerification(
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown fulfillment error';
-    if (message !== 'PAYMENT_DELIVERY_CONFLICT') {
+    if (message !== 'PAYMENT_DELIVERY_CONFLICT' && message !== 'ACTIVE_PLAN_CHANGE_BLOCKED') {
       // Completion and entitlement share a transaction. A later Verify 101
       // can retry either a rolled-back delivery or an already recorded one.
       return { success: false, error: 'Payment pending' };
@@ -589,6 +630,7 @@ export async function verifyPaymentCallback(
 
     let amountIrr: number;
     try {
+      validateSubscriptionIntent(initialRow);
       amountIrr = resolveGatewayAmountIrr(initialRow);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Payment amount invalid';

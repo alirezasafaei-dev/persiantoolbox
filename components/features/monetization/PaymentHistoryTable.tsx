@@ -139,6 +139,11 @@ export default function PaymentHistoryTable({
                 <td className="py-2 px-3 text-(--text-primary)">{formatDate(payment.createdAt)}</td>
                 <td className="py-2 px-3 text-(--text-primary) font-semibold">
                   {payment.amount.toLocaleString('fa-IR')} تومان
+                  {payment.billingPeriod === 'yearly' && payment.periodDays === 365 ? (
+                    <div className="text-xs font-normal text-(--text-secondary)">
+                      اشتراک سالانه (۳۶۵ روز)
+                    </div>
+                  ) : null}
                 </td>
                 <td className="py-2 px-3 text-(--text-secondary)">{payment.method}</td>
                 <td className="py-2 px-3">

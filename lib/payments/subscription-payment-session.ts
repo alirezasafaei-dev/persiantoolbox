@@ -4,6 +4,7 @@ import {
   normalizeZarinpalAuthority,
   tomanToRial,
 } from '@/lib/payments/payment-integration';
+import { assertAnnualIntent, hasAnnualIntent } from '@/lib/payments/annual-intent';
 import { verifyPaymentCallback } from '@/lib/payments/payment-verification';
 import { query, withTransaction } from '@/lib/server/db';
 import { hasPaymentAwaitingFulfillment } from '@/lib/payments/payment-followup';
@@ -111,6 +112,24 @@ export async function refreshSubscriptionPayment(
     return 'review';
   }
 
+  if (hasAnnualIntent(metadata)) {
+    try {
+      assertAnnualIntent(
+        {
+          id: payment.id,
+          userId: payment.userId,
+          amountToman: payment.amount,
+          gatewayAmountRial: payment.gatewayAmountIrr ?? 0,
+          authority,
+          currency: payment.currency,
+          method: payment.method,
+        },
+        metadata,
+      );
+    } catch {
+      return 'review';
+    }
+  }
   const now = Date.now();
   const expiresAt = productionExpiry(metadata, now);
   const environment = process.env['ZARINPAL_MODE'] === 'sandbox' ? 'sandbox' : 'production';

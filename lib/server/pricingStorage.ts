@@ -4,6 +4,7 @@ import {
   EMPTY_PRICING_OVERRIDES,
   mergePricingConfig,
   normalizePricingOverrides,
+  validatePricingPatch,
   type PricingOverrides,
   type PublicPricingConfig,
 } from '@/lib/pricing/pricingConfig';
@@ -54,6 +55,24 @@ function writeOverrides(overrides: PricingOverrides): void {
   const path = resolvePricingPath();
   ensurePricingDirectory(path);
   writeFileSync(path, JSON.stringify(overrides, null, 2), 'utf-8');
+}
+
+// Purchases cannot silently substitute defaults on unreadable/corrupted overrides.
+export async function getStrictResolvedPricing(): Promise<PublicPricingConfig> {
+  const path = resolvePricingPath();
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf-8'));
+    const validated = validatePricingPatch(raw);
+    if (!validated.ok) {
+      throw new PricingStorageUnavailableError();
+    }
+    return mergePricingConfig(normalizePricingOverrides(raw));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return mergePricingConfig(EMPTY_PRICING_OVERRIDES);
+    }
+    throw new PricingStorageUnavailableError();
+  }
 }
 
 export async function getPricingOverrides(): Promise<PricingOverrides> {

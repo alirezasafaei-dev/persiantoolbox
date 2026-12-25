@@ -85,6 +85,13 @@ export default function SubscriptionSection({
 
       <Card className="p-6 space-y-3">
         <div className="text-lg font-bold text-(--text-primary)">شروع اشتراک</div>
+        <p className="text-sm text-(--text-muted)">
+          خرید یا تمدید ۳۰روزه. برای پرداخت یک‌جای ۳۶۵روزه،{' '}
+          <Link href="/pricing?billing=yearly" className="text-primary underline">
+            تعرفه‌های سالانه
+          </Link>{' '}
+          را ببینید.
+        </p>
         <label htmlFor="plan-select" className="space-y-2 text-sm text-(--text-primary)">
           انتخاب پلن
           <select

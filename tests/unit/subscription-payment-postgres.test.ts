@@ -6,9 +6,15 @@ import { GET as callback, POST as confirm } from '@/app/api/subscription/confirm
 import { GET as history } from '@/app/api/payments/history/route';
 import type { NextRequest } from 'next/server';
 import { query } from '@/lib/server/db';
+import { up as prepareCreditFixture } from '@/lib/server/migrations/add-export-credits';
+import { getCreditBalance } from '@/lib/server/credit-metering';
+import { getPaymentReceipt } from '@/lib/payments/payment-followup';
 import * as paymentSession from '@/lib/payments/subscription-payment-session';
 
-const fixture = vi.hoisted(() => ({ userId: '' }));
+const fixture = vi.hoisted(() => ({ userId: '', annualEnabled: true }));
+vi.mock('@/lib/pricing/annual-rollout', () => ({
+  isAnnualCheckoutEnabled: () => fixture.annualEnabled,
+}));
 vi.mock('@/lib/server/auth', () => ({ getUserFromRequest: async () => ({ id: fixture.userId }) }));
 vi.mock('@/lib/features/availability', () => ({ isFeatureEnabled: () => true }));
 vi.mock('@/lib/server/csrf', () => ({ isSameOrigin: () => true }));
@@ -17,13 +23,19 @@ vi.mock('@/lib/server/rateLimit', () => ({
   rateLimit: async () => ({ allowed: true }),
 }));
 vi.mock('@/lib/server/subscriptionPlans', () => ({
-  getPlanByIdAsync: async () => ({ id: 'pack-3', title: 'fixture', price: 250, periodDays: 30 }),
+  getPlanByIdAsync: async (id: string) => ({
+    id,
+    title: 'fixture',
+    price: id === 'basic' ? 99000 : 250,
+    periodDays: 30,
+  }),
 }));
 
 const database = process.env['PT347_TEST_DATABASE_URL'];
 const start = Date.UTC(2026, 11, 12);
 const lifetime = 30 * 60 * 1000;
 const origin = 'https://persiantoolbox.ir';
+let creditFixtureReady = false;
 let sequence: number;
 let gatewayStatus: string;
 let inquiryError: 'http' | 'network' | 'timeout' | 'invalid' | undefined;
@@ -31,6 +43,7 @@ let verifyCode: number;
 let verifyHttp: number;
 let verifyCount: number;
 let verifyResponseAmount: number;
+let expectedGatewayAmount: number;
 let inquiryCount: number;
 let inquiryGate: { authority: string; entered: () => void; release: Promise<void> } | undefined;
 
@@ -84,11 +97,18 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
       throw new Error('Expected the dedicated loopback PostgreSQL fixture');
     }
     vi.stubEnv('DATABASE_URL', url.toString());
+    if (!creditFixtureReady) {
+      await prepareCreditFixture();
+      creditFixtureReady = true;
+    }
     vi.stubEnv('ZARINPAL_MERCHANT_ID', 'fixture-merchant');
     vi.stubEnv('ZARINPAL_MODE', 'production');
+    vi.stubEnv('EXPORT_TOKEN_SECRET', 'synthetic-annual-postgres-only');
+    vi.stubEnv('PRICING_STORAGE_PATH', 'non-existent-annual-fixture.json');
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(start);
     fixture.userId = randomUUID();
+    fixture.annualEnabled = true;
     await query(
       'INSERT INTO users (id, email, password_hash, created_at) VALUES ($1, $2, $3, $4)',
       [fixture.userId, `${fixture.userId}@example.invalid`, 'fixture', Date.now()],
@@ -101,6 +121,7 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     verifyHttp = 200;
     verifyCount = 0;
     verifyResponseAmount = 2500;
+    expectedGatewayAmount = 2500;
     inquiryCount = 0;
     inquiryGate = undefined;
     vi.stubGlobal(
@@ -111,7 +132,7 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
         const body = JSON.parse(String(init?.body));
         expect(body.merchant_id).toBe('fixture-merchant');
         if (endpoint.pathname.endsWith('/request.json')) {
-          expect(body.amount).toBe(2500);
+          expect(body.amount).toBe(expectedGatewayAmount);
           expect(body.metadata.order_id).toMatch(/^[a-f0-9-]{36}$/);
           sequence++;
           return Response.json({
@@ -136,10 +157,10 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
           );
         }
         expect(endpoint.pathname.endsWith('/verify.json')).toBe(true);
-        expect(body.amount).toBe(2500);
+        expect(body.amount).toBe(expectedGatewayAmount);
         verifyCount++;
         return Response.json(
-          { data: { code: verifyCode, ref_id: fixture.userId, amount: verifyResponseAmount } },
+          { data: { code: verifyCode, ref_id: body.authority, amount: verifyResponseAmount } },
           { status: verifyHttp },
         );
       }),
@@ -150,6 +171,188 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  const annualBuy = (planId = 'basic', amountToman = 890_000) =>
+    checkout(
+      request('/api/subscription/checkout', {
+        planId,
+        billingPeriod: 'yearly',
+        amountToman,
+        periodDays: 365,
+      }),
+    );
+  const setAnnualAmount = (amountToman = 890_000) => {
+    expectedGatewayAmount = amountToman * 10;
+    verifyResponseAmount = expectedGatewayAmount;
+  };
+  const newestPayment = async () => {
+    const result = await query<{ id: string; gateway_authority: string }>(
+      'SELECT id, gateway_authority FROM payments WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [fixture.userId],
+    );
+    if (!result.rows[0]) throw new Error('Missing annual fixture payment');
+    return result.rows[0];
+  };
+  const activeSubscription = async () =>
+    (
+      await query(
+        "SELECT plan_id, expires_at FROM subscriptions WHERE user_id = $1 AND status = 'active'",
+        [fixture.userId],
+      )
+    ).rows[0];
+  const fulfillAnnual = async () => {
+    setAnnualAmount();
+    expect((await annualBuy()).status).toBe(200);
+    const payment = await newestPayment();
+    gatewayStatus = 'PAID';
+    expect(await outcome(payment.id)).toBe('confirmed');
+    return payment;
+  };
+
+  it('creates annual Basic 890000 IRT, fulfills 365 days once and keeps monthly credits', async () => {
+    setAnnualAmount();
+    const concurrent = await Promise.all([annualBuy(), annualBuy()]);
+    expect(concurrent.map((r) => r.status).sort()).toEqual([200, 409]);
+    const payment = await newestPayment();
+    expect((await historyRows())[0]).toMatchObject({
+      billingPeriod: 'yearly',
+      periodDays: 365,
+      status: 'pending',
+    });
+    fixture.annualEnabled = false;
+    gatewayStatus = 'PAID';
+    await Promise.all([refresh(payment.id), refresh(payment.id)]);
+    expect(await deliveryCount()).toBe(1);
+    expect((await activeSubscription())?.['plan_id']).toBe('basic');
+    expect(Number((await activeSubscription())?.['expires_at'])).toBe(start + 365 * 86400_000);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 10,
+      dailyLimit: 3,
+      planId: 'basic',
+    });
+    expect((await historyRows())[0]).toMatchObject({
+      amount: 890000,
+      periodDays: 365,
+      billingPeriod: 'yearly',
+      status: 'completed',
+    });
+    expect(await getPaymentReceipt(payment.id, fixture.userId, start)).toMatchObject({
+      amount_toman: 890000,
+      period_days: 365,
+      billing_period: 'yearly',
+      delivered: true,
+    });
+    expect(await getPaymentReceipt(payment.id, randomUUID(), start)).toBeUndefined();
+    expect((await annualBuy()).status).toBe(503);
+    expect((await buy()).status).toBe(409);
+    await query('UPDATE export_credits SET monthly_used = 3, daily_used = 2 WHERE user_id = $1', [
+      fixture.userId,
+    ]);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyUsed: 3,
+      dailyUsed: 2,
+      monthlyLimit: 10,
+      dailyLimit: 3,
+    });
+    vi.setSystemTime(start + 86400_000);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyUsed: 3,
+      dailyUsed: 0,
+      monthlyLimit: 10,
+    });
+    vi.setSystemTime(start + 31 * 86400_000);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyUsed: 0,
+      dailyUsed: 0,
+      monthlyLimit: 10,
+    });
+  });
+
+  it('renews same annual plan, holds all cross-tier payments while annual coverage remains', async () => {
+    const first = await fulfillAnnual();
+    expect((await buy()).status).toBe(409);
+    expect((await annualBuy('pro', 3590000)).status).toBe(409);
+    vi.setSystemTime(start + 86400_000);
+    gatewayStatus = 'IN_BANK';
+    expect((await annualBuy()).status).toBe(200);
+    const second = await newestPayment();
+    expect(second.id).not.toBe(first.id);
+    gatewayStatus = 'VERIFIED';
+    verifyCode = 101;
+    expect(await outcome(second.id)).toBe('confirmed');
+    expect(Number((await activeSubscription())?.['expires_at'])).toBe(start + 730 * 86400_000);
+    expect(await deliveryCount()).toBe(2);
+    expect(await getPaymentReceipt(first.id, fixture.userId, Date.now())).toMatchObject({
+      period_days: 365,
+      delivered: true,
+    });
+    expect((await buy()).status).toBe(409);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 10,
+      dailyLimit: 3,
+    });
+    // Monthly renewal extends 30 days without erasing previous annual coverage.
+    vi.setSystemTime(start + 2 * 86400_000);
+    setAnnualAmount(99_000);
+    expect(
+      (await checkout(request('/api/subscription/checkout', { planId: 'basic' }))).status,
+    ).toBe(200);
+    const third = await newestPayment();
+    expect(await outcome(third.id)).toBe('confirmed');
+    expect(Number((await activeSubscription())?.['expires_at'])).toBe(start + 760 * 86400_000);
+    expect((await buy()).status).toBe(409);
+    vi.setSystemTime(start + 731 * 86400_000);
+    setAnnualAmount(250);
+    expect((await buy()).status).toBe(200);
+  });
+
+  it.each(['periodDays', 'planId', 'amountToman', 'annualIntentSignature'] as const)(
+    'blocks tampered annual %s before gateway Verify',
+    async (field) => {
+      setAnnualAmount();
+      expect((await annualBuy()).status).toBe(200);
+      const payment = await newestPayment();
+      await query(
+        "UPDATE payments SET metadata = metadata || jsonb_build_object($2::text, 'tampered'::text) WHERE id = $1",
+        [payment.id, field],
+      );
+      gatewayStatus = 'PAID';
+      const response = await outcome(payment.id);
+      expect(response).not.toBe('confirmed');
+      expect(verifyCount).toBe(0);
+      expect(inquiryCount).toBe(0);
+      expect((await historyRows())[0]).not.toHaveProperty('resumeUrl');
+      expect(await deliveryCount()).toBe(0);
+      expect((await buy()).status).toBe(409);
+    },
+  );
+
+  it('preserves an annual pending order on uncertain gateway response and later confirms', async () => {
+    setAnnualAmount();
+    expect((await annualBuy()).status).toBe(200);
+    const payment = await newestPayment();
+    gatewayStatus = 'PAID';
+    verifyHttp = 429;
+    expect(await outcome(payment.id)).toBe('pending');
+    expect((await annualBuy()).status).toBe(409);
+    expect(await deliveryCount()).toBe(0);
+    verifyHttp = 200;
+    verifyCode = 101;
+    gatewayStatus = 'VERIFIED';
+    expect(await outcome(payment.id)).toBe('confirmed');
+    expect(await deliveryCount()).toBe(1);
+  });
+
+  it('supports historical missing period monthly payments during phase one', async () => {
+    fixture.annualEnabled = false;
+    const payment = await startCheckout();
+    await query("UPDATE payments SET metadata = metadata - 'periodDays' WHERE id = $1", [
+      payment.id,
+    ]);
+    gatewayStatus = 'PAID';
+    expect(await outcome(payment.id)).toBe('confirmed');
+    expect(Number((await activeSubscription())?.['expires_at'])).toBe(start + 30 * 86400_000);
   });
 
   it('explicit account recovery clears only FAILED at 30 minutes without starting a new checkout', async () => {

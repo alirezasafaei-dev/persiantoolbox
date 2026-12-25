@@ -39,7 +39,13 @@ import {
 
 type AuthTab = 'login' | 'register';
 
-export default function AccountPage({ fromPricing = false }: { fromPricing?: boolean }) {
+export default function AccountPage({
+  fromPricing = false,
+  yearlyPricing = false,
+}: {
+  fromPricing?: boolean;
+  yearlyPricing?: boolean;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
@@ -670,7 +676,7 @@ export default function AccountPage({ fromPricing = false }: { fromPricing?: boo
 
       {fromPricing && subscriptionVerified && !awaitingFulfillment ? (
         <Link
-          href="/pricing"
+          href={yearlyPricing ? '/pricing?billing=yearly' : '/pricing'}
           className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-(--text-inverted)"
         >
           ادامهٔ انتخاب پلن
