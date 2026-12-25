@@ -1,11 +1,12 @@
 import { PDFDocument, rgb } from 'pdf-lib';
+import { careerExportText, isCareerTextBlock } from '@/lib/career-documents/export-html';
 import { createInvoiceFont, finishInvoiceFonts } from '@/lib/invoice-tools/rtl-pdf';
 
 const margin = 48;
 const width = 595;
 const height = 842;
 
-type DocumentPdfOptions = { contract?: boolean };
+type DocumentPdfOptions = { contract?: boolean; career?: { rtl: boolean } };
 
 export async function createDocumentPdf(
   html: string,
@@ -56,7 +57,11 @@ export async function createDocumentPdf(
     for (const line of font.wrap(text, width - margin * 2, size)) {
       ensure(size + 7);
       if (line) {
-        font.draw(page, line, { right: width - margin, y, size });
+        font.draw(page, line, {
+          right: options.career?.rtl === false ? margin + font.measure(line, size) : width - margin,
+          y,
+          size,
+        });
       }
       y -= size + 7;
     }
@@ -92,7 +97,7 @@ export async function createDocumentPdf(
       ensure(dimensions.height + 12);
       page.drawImage(embedded, {
         ...dimensions,
-        x: width - margin - dimensions.width,
+        x: options.career?.rtl === false ? margin : width - margin - dimensions.width,
         y: y - dimensions.height,
       });
       y -= dimensions.height + 12;
@@ -113,8 +118,8 @@ export async function createDocumentPdf(
       y -= 8;
       const label = element.textContent?.trim();
       if (label) {
-write(label, 11);
-}
+        write(label, 11);
+      }
       return;
     }
     if (options.contract && element.matches('.watermark')) {
@@ -127,6 +132,14 @@ write(label, 11);
       await image(element);
       return;
     }
+    if (options.career && isCareerTextBlock(element)) {
+      const text = careerExportText(element).trim();
+      const heading = element.matches('h1,h2,h3,.letter-subject');
+      if (text) {
+        write(element.matches('li') ? `• ${text}` : text, heading ? 17 : 11, heading);
+      }
+      return;
+    }
     if (element.matches('tr')) {
       write(Array.from(element.children, (cell) => cell.textContent?.trim()).join(' '), 11);
       return;
@@ -136,8 +149,8 @@ write(label, 11);
         .filter(Boolean)
         .join(' ');
       if (value) {
-write(value, 11);
-}
+        write(value, 11);
+      }
       return;
     }
     const contractHeading =

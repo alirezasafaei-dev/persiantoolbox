@@ -1,3 +1,4 @@
+import { careerExportText, isCareerTextBlock } from '@/lib/career-documents/export-html';
 import {
   AlignmentType,
   Document,
@@ -10,28 +11,34 @@ import {
 
 // Export the same inert, local HTML that the user reviewed, not a second incomplete
 // projection of the form fields. No external images or document data are fetched.
-export async function createContractDocx(html: string): Promise<Blob> {
+type DocumentDocxOptions = { career?: { rtl: boolean } };
+
+export async function createContractDocx(
+  html: string,
+  options: DocumentDocxOptions = {},
+): Promise<Blob> {
+  const rtl = options.career?.rtl ?? true;
   const template = document.createElement('template');
   template.innerHTML = html;
   const content = template.content.querySelector('.container');
   if (!content) {
-throw new Error('Contract content unavailable');
-}
+    throw new Error('Contract content unavailable');
+  }
   const children: Paragraph[] = [];
   const paragraph = (text: string, heading = false, title = false) => {
     const trimmed = text.trim();
     if (!trimmed) {
-return;
-}
+      return;
+    }
     children.push(
       new Paragraph({
-        bidirectional: true,
+        bidirectional: rtl,
         alignment: title ? AlignmentType.CENTER : AlignmentType.START,
         spacing: { before: heading ? 180 : 0, after: 90 },
         children: [
           new TextRun({
             text: trimmed,
-            rightToLeft: true,
+            rightToLeft: rtl,
             bold: heading,
             size: title ? 30 : heading ? 24 : 22,
           }),
@@ -57,8 +64,8 @@ return;
     canvas.height = Math.max(1, Math.round(bitmap.naturalHeight * scale));
     const context = canvas.getContext('2d');
     if (!context) {
-throw new Error('Signature canvas unavailable');
-}
+      throw new Error('Signature canvas unavailable');
+    }
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
@@ -68,7 +75,7 @@ throw new Error('Signature canvas unavailable');
     });
     children.push(
       new Paragraph({
-        bidirectional: true,
+        bidirectional: rtl,
         alignment: AlignmentType.START,
         children: [
           new ImageRun({
@@ -82,10 +89,18 @@ throw new Error('Signature canvas unavailable');
   };
   const visit = async (element: Element): Promise<void> => {
     if (element.matches('script, style, .watermark')) {
-return;
-}
+      return;
+    }
     if (element instanceof HTMLImageElement) {
       await image(element);
+      return;
+    }
+    if (options.career && isCareerTextBlock(element)) {
+      const heading = element.matches('h1,h2,h3,.letter-subject');
+      const title = element.matches('h1');
+      for (const line of careerExportText(element).split('\n')) {
+        paragraph(element.matches('li') ? `• ${line}` : line, heading, title);
+      }
       return;
     }
     if (element.matches('.signature-line')) {
@@ -108,13 +123,13 @@ return;
       return;
     }
     for (const child of element.children) {
-await visit(child);
-}
+      await visit(child);
+    }
   };
   const watermark = template.content.querySelector('.watermark')?.textContent;
   if (watermark) {
-paragraph(watermark, true);
-}
+    paragraph(watermark, true);
+  }
   await visit(content);
   const doc = new Document({
     sections: [
@@ -137,13 +152,17 @@ paragraph(watermark, true);
   return Packer.toBlob(doc);
 }
 
-export async function downloadContractDocx(html: string, filename: string): Promise<void> {
-  const blob = await createContractDocx(html);
+export async function downloadContractDocx(
+  html: string,
+  filename: string,
+  options: DocumentDocxOptions = {},
+): Promise<void> {
+  const blob = await createContractDocx(html, options);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   try {
     link.href = url;
-    link.download = filename.endsWith('.docx') ? filename : `${filename }.docx`;
+    link.download = filename.endsWith('.docx') ? filename : `${filename}.docx`;
     document.body.appendChild(link);
     link.click();
   } finally {

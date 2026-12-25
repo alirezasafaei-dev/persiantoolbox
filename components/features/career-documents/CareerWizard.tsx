@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import { useExportToken } from '@/shared/hooks/useExportToken';
+import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
 import type {
   ResumeDraft,
@@ -118,7 +119,14 @@ function createEmptyProfile(): ResumeProfile {
   };
 }
 
-export default function CareerWizard({ initialDocumentType, isPremium = false }: Props) {
+export default function CareerWizard({
+  initialDocumentType,
+  isPremium: premiumOverride = false,
+}: Props) {
+  const subscriptionStatus = useSubscriptionStatus();
+  const isPremium = premiumOverride || subscriptionStatus.isPremium;
+  const exportPending = useRef(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [step, setStep] = useState<Step>(() => (initialDocumentType ? 'profile' : 'type-select'));
   const [documentType, setDocumentType] = useState<CareerDocumentType | null>(
     initialDocumentType ?? null,
@@ -329,95 +337,72 @@ export default function CareerWizard({ initialDocumentType, isPremium = false }:
     exportAsPrintableHtml(html);
   }, [html, trackExportClick]);
 
-  const handleExportPdf = useCallback(async () => {
-    if (!html) {
-      return;
-    }
-    trackExportClick('pdf');
-    if (featureGate?.hasWatermark) {
-      const title =
-        DOCUMENT_TYPES.find((t) => t.documentType === documentType)?.title ?? 'document';
-      await downloadPdf(html, `${title}.pdf`);
-      return;
-    }
-    const result = await requestToken('career');
-    if (!result) {
-      trackTokenIssued('pdf', 'error');
-      setStepErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-      return;
-    }
-    trackTokenIssued('pdf', 'success');
-    const title = DOCUMENT_TYPES.find((t) => t.documentType === documentType)?.title ?? 'document';
-    try {
-      await downloadPdf(html, `${title}.pdf`);
-      if (result.reservationId) {
-        await confirmExport(result.reservationId);
-        trackExportConfirm('pdf');
+  const handlePaidExport = useCallback(
+    async (format: 'pdf' | 'docx') => {
+      if (
+        !draft ||
+        !html ||
+        !featureGate?.[format === 'pdf' ? 'canExportPdf' : 'canExportDocx'] ||
+        !isPremium ||
+        exportPending.current
+      ) {
+        return;
       }
-    } catch {
-      if (result.reservationId) {
-        await cancelReservation(result.reservationId);
-        trackExportCancel('pdf');
+      exportPending.current = true;
+      setIsExporting(true);
+      setStepErrors([]);
+      try {
+        trackExportClick(format);
+        const result = await requestToken('career');
+        if (!result) {
+          trackTokenIssued(format, 'error');
+          setStepErrors(['خطا در دریافت مجوز خروجی. لطفاً دوباره تلاش کنید.']);
+          return;
+        }
+        trackTokenIssued(format, 'success');
+        try {
+          const filename = documentType ?? 'career-document';
+          if (format === 'pdf') {
+            await downloadPdf(html, filename, rtl);
+          } else {
+            await downloadDocx(draft, filename);
+          }
+          if (result.reservationId) {
+            await confirmExport(result.reservationId);
+            trackExportConfirm(format);
+          }
+        } catch {
+          if (result.reservationId) {
+            await cancelReservation(result.reservationId);
+            trackExportCancel(format);
+          }
+          setStepErrors([
+            'خطا در دانلود خروجی. اگر اعتباری کسر شده است، وضعیت آن را در حساب خود بررسی کنید.',
+          ]);
+        }
+      } catch {
+        setStepErrors(['خطا در دانلود خروجی. لطفاً دوباره تلاش کنید.']);
+      } finally {
+        exportPending.current = false;
+        setIsExporting(false);
       }
-      setStepErrors(['خطا در دانلود فایل. اعتبار شما برگردانده شد.']);
-    }
-  }, [
-    html,
-    documentType,
-    featureGate,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
-
-  const handleExportDocx = useCallback(async () => {
-    if (!draft) {
-      return;
-    }
-    trackExportClick('docx');
-    if (featureGate?.hasWatermark) {
-      const title =
-        DOCUMENT_TYPES.find((t) => t.documentType === documentType)?.title ?? 'document';
-      await downloadDocx(draft, `${title}.docx`);
-      return;
-    }
-    const result = await requestToken('career');
-    if (!result) {
-      trackTokenIssued('docx', 'error');
-      setStepErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-      return;
-    }
-    trackTokenIssued('docx', 'success');
-    const title = DOCUMENT_TYPES.find((t) => t.documentType === documentType)?.title ?? 'document';
-    try {
-      await downloadDocx(draft, `${title}.docx`);
-      if (result.reservationId) {
-        await confirmExport(result.reservationId);
-        trackExportConfirm('docx');
-      }
-    } catch {
-      if (result.reservationId) {
-        await cancelReservation(result.reservationId);
-        trackExportCancel('docx');
-      }
-      setStepErrors(['خطا در دانلود فایل. اعتبار شما برگردانده شد.']);
-    }
-  }, [
-    draft,
-    documentType,
-    featureGate,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
+    },
+    [
+      draft,
+      html,
+      featureGate,
+      isPremium,
+      documentType,
+      rtl,
+      requestToken,
+      confirmExport,
+      cancelReservation,
+      trackExportClick,
+      trackTokenIssued,
+      trackExportConfirm,
+      trackExportCancel,
+    ],
+  );
 
   const canGoNext = step !== 'export';
 
@@ -651,16 +636,25 @@ export default function CareerWizard({ initialDocumentType, isPremium = false }:
                 </Button>
                 {featureGate?.canExportPdf ? (
                   <div className="space-y-2">
-                    <Button onClick={handleExportPdf} variant="primary">
-                      چاپ / ذخیره PDF
+                    <Button
+                      onClick={() => handlePaidExport('pdf')}
+                      disabled={isExporting}
+                      variant="primary"
+                    >
+                      دانلود PDF
                     </Button>
                     <p className="text-xs text-(--text-muted)">
-                      پنجره چاپ مرورگر باز می‌شود. در آن گزینه «ذخیره به‌عنوان PDF» را انتخاب کنید.
+                      فایل PDF مستقیماً در مرورگر ساخته و دانلود می‌شود؛ هر خروجی تمیز ۱ اعتبار مصرف
+                      می‌کند.
                     </p>
                   </div>
                 ) : null}
                 {featureGate?.canExportDocx && isDocxAvailable() ? (
-                  <Button onClick={handleExportDocx} variant="primary">
+                  <Button
+                    onClick={() => handlePaidExport('docx')}
+                    disabled={isExporting}
+                    variant="primary"
+                  >
                     دانلود Word
                   </Button>
                 ) : null}
