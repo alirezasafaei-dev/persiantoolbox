@@ -842,8 +842,8 @@ const rawToolsRegistry: RawToolEntry[] = [
   {
     id: 'event-reminder',
     path: '/date-tools/event-reminder',
-    title: 'یادآوری رویدادها رایگان - جعبه ابزار فارسی',
-    description: 'ثبت و مدیریت رویدادهای مهم با یادآوری',
+    title: 'فهرست رویدادها و روزشمار رایگان - جعبه ابزار فارسی',
+    description: 'ثبت و مدیریت محلی رویدادها و شمارش روزها؛ بدون اعلان یا یادآوری پس‌زمینه',
     keywords: ['یادآوری رویداد', 'تقویم یادآوری', 'event reminder', 'ثبت رویداد'],
     indexable: true,
     lastModified: '2026-06-16',
@@ -938,7 +938,7 @@ const rawToolsRegistry: RawToolEntry[] = [
     id: 'holiday-checker',
     path: '/date-tools/holiday-checker',
     title: 'بررسی تعطیلات رسمی رایگان - جعبه ابزار فارسی',
-    description: 'بررسی تعطیلات رسمی ایران در تقویم شمسی و قمری',
+    description: 'بررسی تعطیلات تقویم رسمی ایران برای سال‌های ۱۴۰۴ تا ۱۴۰۶ با تاریخ شمسی یا قمری',
     keywords: [
       'تعطیلات رسمی',
       'آیا تعطیل است',

@@ -174,4 +174,4 @@ const formats = {
 - [محاسبه差异 تاریخ](/date-tools/date-difference) — تعداد روزها بین دو تاریخ
 - [تقویم شمسی](/date-tools/persian-calendar) — نمایش تعاملی ماه جاری
 - [محاسبه سن](/date-tools/age-calculator) — سن دقیق بر اساس تاریخ تولد
-- [یادآور رویداد](/date-tools/event-reminder) — یادآوری مناسبت‌ها
+- [فهرست رویدادها](/date-tools/event-reminder) — ثبت و روزشمار مناسبت‌ها (بدون اعلان)

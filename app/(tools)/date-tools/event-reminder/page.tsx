@@ -28,23 +28,23 @@ export default function EventReminderRoute() {
           __html: JSON.stringify({
             '@context': 'https://schema.org',
             '@type': 'HowTo',
-            name: 'نحوه تنظیم یادآور رویداد',
-            description: 'راهنمای گام به گام تنظیم یادآوری رویداد با جعبه ابزار فارسی',
+            name: 'روش ثبت رویداد در فهرست محلی',
+            description: 'ثبت رویداد و مشاهده روزشمار محلی بدون اعلان',
             step: [
               {
                 '@type': 'HowToStep',
                 name: 'انتخاب تاریخ رویداد',
-                text: 'تاریخ رویداد مورد نظر خود را با استفاده از تقویم انتخاب کنید',
+                text: 'عنوان و تاریخ شمسی یا میلادی رویداد را وارد کنید',
               },
               {
                 '@type': 'HowToStep',
-                name: 'تنظیم یادآوری',
-                text: 'زمان یادآوری و نوع اعلان را تنظیم کنید',
+                name: 'ذخیره و مشاهده روزشمار',
+                text: 'رویداد را ذخیره کنید و شمارش روزها را هنگام باز کردن صفحه ببینید',
               },
             ],
             tool: {
               '@type': 'HowToTool',
-              name: 'یادآور رویداد',
+              name: 'فهرست رویدادها و روزشمار',
               url: `${siteUrl}/date-tools/event-reminder`,
             },
           }),
