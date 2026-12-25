@@ -4,7 +4,7 @@ import { isFeatureEnabled } from '@/lib/features/availability';
 import { isSameOrigin } from '@/lib/server/csrf';
 import { getUserFromRequest } from '@/lib/server/auth';
 import { normalizeIranianPhone } from '@/lib/server/phone-normalization';
-import { phoneOtpEnabled } from '@/lib/server/transactional-sms';
+import { phoneOtpAllowedFor, phoneOtpEnabled } from '@/lib/server/transactional-sms';
 import { requestPhoneChallenge } from '@/lib/server/phone-otp';
 import { verifyPassword } from '@/lib/server/passwords';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
@@ -30,6 +30,12 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: 'شماره موبایل یا درخواست نامعتبر است.' },
       { status: 400 },
+    );
+  }
+  if (!phoneOtpAllowedFor(phone)) {
+    return NextResponse.json(
+      { ok: false, error: 'سرویس پیامک در حال آزمایش است.' },
+      { status: 503 },
     );
   }
   try {

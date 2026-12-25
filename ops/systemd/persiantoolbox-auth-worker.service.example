@@ -7,12 +7,12 @@ Wants=network-online.target
 Type=oneshot
 User=persiantoolbox-auth
 Group=persiantoolbox-auth
-# Replace these placeholders with the verified immutable release and private runtime paths.
-WorkingDirectory=@RELEASE_DIR@
+# Replace these placeholders with the verified worker directory and private runtime paths.
+WorkingDirectory=@WORKER_DIRECTORY@
 EnvironmentFile=@WORKER_PUBLIC_FLAGS_FILE@
 LoadCredential=database-url:@PRIVATE_DATABASE_CREDENTIAL@
 LoadCredential=email-password:@PRIVATE_EMAIL_CREDENTIAL@
-ExecStart=@NODE_BINARY@ @RELEASE_DIR@/node_modules/tsx/dist/cli.mjs @RELEASE_DIR@/scripts/process-password-recovery.ts
+ExecStart=@NODE_BINARY@ @WORKER_BUNDLE@
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

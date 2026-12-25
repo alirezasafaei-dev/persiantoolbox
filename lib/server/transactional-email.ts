@@ -5,6 +5,14 @@ export function transactionalEmailEnabled(): boolean {
   return process.env['PT_TRANSACTIONAL_EMAIL_ENABLED'] === 'true';
 }
 
+export function transactionalEmailAllowedFor(email: string): boolean {
+  return (
+    transactionalEmailEnabled() &&
+    (process.env['PT_AUTH_DELIVERY_MODE'] === 'production' ||
+      email === process.env['PT_AUTH_TEST_EMAIL'])
+  );
+}
+
 async function sendTransactionalEmail(email: string, subject: string, text: string): Promise<void> {
   if (!transactionalEmailEnabled()) {
     throw new Error('EMAIL_DISABLED');

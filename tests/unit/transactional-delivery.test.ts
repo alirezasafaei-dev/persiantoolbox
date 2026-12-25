@@ -12,8 +12,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 vi.mock('nodemailer', () => ({ default: { createTransport: mocks.transport } }));
 
-import { sendPasswordRecoveryEmail } from '@/lib/server/transactional-email';
-import { sendPhoneOtp } from '@/lib/server/transactional-sms';
+import {
+  sendPasswordRecoveryEmail,
+  transactionalEmailAllowedFor,
+} from '@/lib/server/transactional-email';
+import { sendPhoneOtp, phoneOtpAllowedFor } from '@/lib/server/transactional-sms';
 
 describe('transactional delivery boundaries', () => {
   beforeEach(() => {
@@ -31,6 +34,18 @@ describe('transactional delivery boundaries', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it('allows only the approved pilot destinations at request time', () => {
+    vi.stubEnv('PT_TRANSACTIONAL_EMAIL_ENABLED', 'true');
+    vi.stubEnv('PT_PHONE_OTP_ENABLED', 'true');
+    expect(transactionalEmailAllowedFor('fixture@example.invalid')).toBe(true);
+    expect(transactionalEmailAllowedFor('other@example.invalid')).toBe(false);
+    expect(phoneOtpAllowedFor('+989000000001')).toBe(true);
+    expect(phoneOtpAllowedFor('+989000000002')).toBe(false);
+    vi.stubEnv('PT_AUTH_DELIVERY_MODE', 'production');
+    expect(transactionalEmailAllowedFor('other@example.invalid')).toBe(true);
+    expect(phoneOtpAllowedFor('+989000000002')).toBe(true);
   });
 
   it('only attempts approved email delivery with TLS and never includes credentials in the message', async () => {

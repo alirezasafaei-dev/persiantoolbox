@@ -4,6 +4,14 @@ export function phoneOtpEnabled(): boolean {
   return process.env['PT_PHONE_OTP_ENABLED'] === 'true';
 }
 
+export function phoneOtpAllowedFor(phone: string): boolean {
+  return (
+    phoneOtpEnabled() &&
+    (process.env['PT_AUTH_DELIVERY_MODE'] === 'production' ||
+      phone === process.env['PT_AUTH_TEST_PHONE'])
+  );
+}
+
 export async function sendPhoneOtp(phone: string, otp: string): Promise<void> {
   if (!phoneOtpEnabled()) {
     throw new Error('SMS_DISABLED');

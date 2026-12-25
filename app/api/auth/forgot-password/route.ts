@@ -5,7 +5,10 @@ import { disabledApiResponse } from '@/lib/server/feature-flags';
 import { isSameOrigin } from '@/lib/server/csrf';
 import { enqueuePasswordRecovery } from '@/lib/server/password-recovery-queue';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
-import { transactionalEmailEnabled } from '@/lib/server/transactional-email';
+import {
+  transactionalEmailAllowedFor,
+  transactionalEmailEnabled,
+} from '@/lib/server/transactional-email';
 import { logger } from '@/lib/server/logger';
 
 export const runtime = 'nodejs';
@@ -32,6 +35,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'ایمیل معتبر وارد کنید.' }, { status: 400 });
   }
 
+  if (!transactionalEmailAllowedFor(email)) {
+    return NextResponse.json(
+      { ok: false, error: 'سرویس ایمیل در حال آزمایش است.' },
+      { status: 503 },
+    );
+  }
   try {
     const identity = createHash('sha256').update(email).digest('hex');
     const address = await rateLimit(`auth:forgot-password:address:${identity}`, {

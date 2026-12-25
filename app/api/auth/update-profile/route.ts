@@ -6,7 +6,10 @@ import { getUserFromRequest } from '@/lib/server/auth';
 import { enqueueEmailIdentity } from '@/lib/server/email-identity';
 import { verifyPassword } from '@/lib/server/passwords';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
-import { transactionalEmailEnabled } from '@/lib/server/transactional-email';
+import {
+  transactionalEmailAllowedFor,
+  transactionalEmailEnabled,
+} from '@/lib/server/transactional-email';
 import { logger } from '@/lib/server/logger';
 
 export const runtime = 'nodejs';
@@ -45,6 +48,12 @@ export async function PUT(request: Request) {
     return NextResponse.json(
       { ok: false, error: 'ایمیل معتبر و رمز فعلی را وارد کنید.' },
       { status: 400 },
+    );
+  }
+  if (!transactionalEmailAllowedFor(email)) {
+    return NextResponse.json(
+      { ok: false, error: 'سرویس ایمیل در حال آزمایش است.' },
+      { status: 503 },
     );
   }
   try {

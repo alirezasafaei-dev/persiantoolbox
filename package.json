@@ -8,6 +8,7 @@
     "build": "node scripts/stage-word-pdf-preview.mjs --check && pnpm generate:ocr && pnpm generate:pdf-engine && node scripts/copy-pdf-worker.mjs && pnpm generate:og && next build",
     "gpu:build": "../../../scripts/gpu-browser-run.sh pnpm run build",
     "build:lib": "tsup",
+    "auth:worker:build": "node scripts/build-auth-worker.mjs",
     "start": "next start",
     "lint": "eslint .",
     "gpu:lint": "../../../scripts/gpu-run.sh pnpm run lint",

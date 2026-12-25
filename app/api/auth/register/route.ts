@@ -6,7 +6,10 @@ import { isSameOrigin } from '@/lib/server/csrf';
 import { enqueueEmailIdentity } from '@/lib/server/email-identity';
 import { hashPassword } from '@/lib/server/passwords';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
-import { transactionalEmailEnabled } from '@/lib/server/transactional-email';
+import {
+  transactionalEmailAllowedFor,
+  transactionalEmailEnabled,
+} from '@/lib/server/transactional-email';
 import { validatePassword } from '@/components/features/monetization/account-utils';
 import { logger } from '@/lib/server/logger';
 
@@ -45,6 +48,12 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, errors: ['ایمیل معتبر و رمز عبور قوی وارد کنید.'] },
       { status: 400 },
+    );
+  }
+  if (!transactionalEmailAllowedFor(email)) {
+    return NextResponse.json(
+      { ok: false, errors: ['سرویس ایمیل در حال آزمایش است.'] },
+      { status: 503 },
     );
   }
   try {

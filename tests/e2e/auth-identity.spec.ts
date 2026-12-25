@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { randomUUID, randomBytes, createHash } from 'node:crypto';
+import { randomUUID, randomBytes, randomInt, createHash } from 'node:crypto';
 import { Client } from 'pg';
 import { hashPassword } from '../../lib/server/passwords';
 
@@ -119,7 +119,7 @@ test('confirms signup, email change and a linked phone in the browser with synth
   const client = await connection();
   const address = `${randomUUID()}@example.invalid`;
   const replacement = `${randomUUID()}@example.invalid`;
-  const phone = `+98900${String(randomBytes(4).readUInt32BE() % 10000000).padStart(7, '0')}`;
+  const phone = `+98900${String(randomInt(0, 10000000)).padStart(7, '0')}`;
   let userId: string | undefined;
   async function confirmEmail(destination: string) {
     const queued = await client.query<{
