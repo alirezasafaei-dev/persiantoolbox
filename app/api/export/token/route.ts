@@ -101,7 +101,32 @@ export async function POST(request: Request) {
     });
   }
 
-  const reservation = await reserveCredit(user.id, product);
+  let reservation: Awaited<ReturnType<typeof reserveCredit>>;
+  try {
+    reservation = await reserveCredit(user.id, product);
+  } catch (error) {
+    // Another request can legitimately consume the last credit after the
+    // initial balance check. Treat that as a normal denial, not a server crash.
+    const message = error instanceof Error ? error.message : '';
+    if (
+      [
+        'Monthly credit limit exceeded',
+        'Daily credit limit exceeded',
+        'No active subscription',
+      ].includes(message)
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: 'اعتبار یا دسترسی خروجی تغییر کرده است. لطفاً وضعیت حساب را بررسی کنید.',
+          creditsRemaining: 0,
+          upgradeUrl: '/pricing',
+        },
+        { status: 409 },
+      );
+    }
+    throw error;
+  }
 
   const payload = createExportTokenPayload(user.id, product);
   const token = signExportToken(payload);
@@ -133,7 +158,10 @@ export async function PATCH(request: Request) {
 
   const user = await getUserFromRequest(request);
   if (!user?.id) {
-    return NextResponse.json({ ok: false, error: 'برای مدیریت خروجی باید وارد شوید.' }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: 'برای مدیریت خروجی باید وارد شوید.' },
+      { status: 401 },
+    );
   }
 
   let body: unknown;
