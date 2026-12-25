@@ -35,6 +35,9 @@ for (const width of [320, 360, 390]) {
         await consent.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
       }
       await expect(page.locator('main h1')).toBeVisible();
+      const share = page.getByRole('group', { name: 'اشتراک‌گذاری نتیجه' });
+      await touchTarget(share.getByRole('link', { name: 'اشتراک‌گذاری در تلگرام' }));
+      await touchTarget(share.getByRole('button', { name: 'کپی لینک', exact: true }));
       await noOverflow(page);
     }
 
