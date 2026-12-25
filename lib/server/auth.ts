@@ -34,8 +34,12 @@ export async function getUserFromSessionToken(token: string | null): Promise<Use
   return (await getUserById(session.userId)) ?? null;
 }
 
-export async function createSessionResponse(userId: string) {
-  const session = await createSession(userId);
+export async function createSessionResponse(
+  userId: string,
+  expectedPasswordHash?: string,
+  expectedPhone?: string,
+) {
+  const session = await createSession(userId, expectedPasswordHash, expectedPhone);
   const response = NextResponse.json({ ok: true });
   response.cookies.set({
     name: SESSION_COOKIE,

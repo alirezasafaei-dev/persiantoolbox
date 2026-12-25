@@ -28,9 +28,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'بدنه درخواست نامعتبر است.' }, { status: 400 });
   }
 
-  const { token, password } = body as { token?: string; password?: string };
+  const { token, password } = (body ?? {}) as { token?: unknown; password?: unknown };
 
-  if (!token || !password) {
+  if (
+    typeof token !== 'string' ||
+    typeof password !== 'string' ||
+    !token ||
+    !password ||
+    password.length > 256
+  ) {
     return NextResponse.json(
       { ok: false, error: 'توکن و رمز عبور جدید الزامی هستند.' },
       { status: 400 },
@@ -66,10 +72,8 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
-  } catch (error) {
-    logger.error('Reset password error', {
-      error: error instanceof Error ? error.message : String(error),
-    });
+  } catch {
+    logger.error('Reset password error');
     return NextResponse.json({ ok: false, error: 'خطا در پردازش درخواست.' }, { status: 500 });
   }
 }

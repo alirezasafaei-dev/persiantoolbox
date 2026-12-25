@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { query } from './db';
-import { redisGet, redisSet, redisDel } from './redis';
+import { query, withTransaction } from './db';
+import { redisDel } from './redis';
 
 type Session = {
   id: string;
@@ -32,7 +32,6 @@ const SESSION_TTL_DAYS = resolveSessionTtlDays();
 export const SESSION_TTL_SECONDS = Math.round(SESSION_TTL_DAYS * 24 * 60 * 60);
 
 const SESSION_CACHE_PREFIX = 'session:';
-const SESSION_CACHE_TTL = SESSION_TTL_SECONDS;
 
 function mapSession(row: SessionRow): Session {
   return {
@@ -48,31 +47,11 @@ function generateToken(): string {
   return randomBytes(32).toString('hex');
 }
 
-function serializeSession(session: Session): string {
-  return JSON.stringify(session);
-}
-
-function deserializeSession(data: string): Session | null {
-  try {
-    const parsed = JSON.parse(data) as unknown;
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'id' in parsed &&
-      'token' in parsed &&
-      'userId' in parsed &&
-      'createdAt' in parsed &&
-      'expiresAt' in parsed
-    ) {
-      return parsed as Session;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export async function createSession(userId: string): Promise<Session> {
+export async function createSession(
+  userId: string,
+  expectedPasswordHash?: string,
+  expectedPhone?: string,
+): Promise<Session> {
   const now = Date.now();
   const expiresAt = now + SESSION_TTL_SECONDS * 1000;
   const session: Session = {
@@ -82,30 +61,32 @@ export async function createSession(userId: string): Promise<Session> {
     createdAt: now,
     expiresAt,
   };
-  await query(
-    'INSERT INTO sessions (id, token, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)',
-    [session.id, session.token, session.userId, session.createdAt, session.expiresAt],
-  );
-  await redisSet(
-    `${SESSION_CACHE_PREFIX}${session.token}`,
-    serializeSession(session),
-    SESSION_CACHE_TTL,
-  );
+  const insert =
+    'INSERT INTO sessions (id, token, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)';
+  const params = [session.id, session.token, session.userId, session.createdAt, session.expiresAt];
+  if (expectedPasswordHash === undefined) {
+    await query(insert, params);
+  } else {
+    await withTransaction(async (tx) => {
+      const current = await tx(
+        expectedPhone
+          ? `SELECT id FROM users WHERE id = $1 AND password_hash = $2 AND verified_phone = $3 AND role = 'user' FOR UPDATE`
+          : 'SELECT id FROM users WHERE id = $1 AND password_hash = $2 FOR UPDATE',
+        expectedPhone
+          ? [userId, expectedPasswordHash, expectedPhone]
+          : [userId, expectedPasswordHash],
+      );
+      if (!current.rowCount) {
+        throw new Error('AUTH_CREDENTIAL_CHANGED');
+      }
+      await tx(insert, params);
+    });
+  }
   return session;
 }
 
 export async function getSessionByToken(token: string): Promise<Session | null> {
-  const cached = await redisGet(`${SESSION_CACHE_PREFIX}${token}`);
-  if (cached) {
-    const session = deserializeSession(cached);
-    if (session && session.expiresAt >= Date.now()) {
-      return session;
-    }
-    if (session) {
-      await redisDel(`${SESSION_CACHE_PREFIX}${token}`);
-    }
-  }
-
+  // PostgreSQL is authoritative for session revocation, including password resets.
   const result = await query<SessionRow>(
     'SELECT id, token, user_id, created_at, expires_at FROM sessions WHERE token = $1 LIMIT 1',
     [token],
@@ -123,13 +104,15 @@ export async function getSessionByToken(token: string): Promise<Session | null> 
     return null;
   }
 
-  const ttlSeconds = Math.max(1, Math.ceil((session.expiresAt - Date.now()) / 1000));
-  await redisSet(`${SESSION_CACHE_PREFIX}${token}`, serializeSession(session), ttlSeconds);
-
   return session;
 }
 
 export async function deleteSession(token: string): Promise<void> {
   await query('DELETE FROM sessions WHERE token = $1', [token]);
   await redisDel(`${SESSION_CACHE_PREFIX}${token}`);
+}
+
+export async function purgeLegacySessionCache(tokens: string[]): Promise<void> {
+  // Best effort: successful database revocation remains authoritative even if Redis is unavailable.
+  await Promise.allSettled(tokens.map((token) => redisDel(`${SESSION_CACHE_PREFIX}${token}`)));
 }

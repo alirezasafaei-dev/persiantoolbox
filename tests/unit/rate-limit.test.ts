@@ -25,13 +25,20 @@ afterEach(() => {
 });
 
 describe('makeRateLimitKey', () => {
-  it('uses first x-forwarded-for IP when present', () => {
+  it('uses the final proxy-added forwarded IP when X-Real-IP is absent', () => {
     const request = new Request('http://localhost/api', {
       headers: {
         'x-forwarded-for': '10.0.0.1, 10.0.0.2',
       },
     });
-    expect(makeRateLimitKey('history', request, 'u1')).toBe('history:u1:10.0.0.1');
+    expect(makeRateLimitKey('history', request, 'u1')).toBe('history:u1:10.0.0.2');
+  });
+
+  it('prefers the proxy-overwritten real IP', () => {
+    const request = new Request('http://localhost/api', {
+      headers: { 'x-real-ip': '10.0.0.3', 'x-forwarded-for': '10.0.0.1, 10.0.0.3' },
+    });
+    expect(makeRateLimitKey('history', request)).toBe('history:10.0.0.3');
   });
 
   it('falls back to unknown when no IP headers exist', () => {

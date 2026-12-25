@@ -1,47 +1,12 @@
 import type { User, UserRole } from './users';
 import { getUserFromRequest } from './auth';
 
-const ADMIN_EMAIL_ALLOWLIST_ENV = 'ADMIN_EMAIL_ALLOWLIST';
-
-function normalizeEmail(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-function getAdminAllowlist(): Set<string> {
-  const raw = process.env[ADMIN_EMAIL_ALLOWLIST_ENV] ?? '';
-  const emails = raw
-    .split(',')
-    .map((item) => normalizeEmail(item))
-    .filter((item) => item.length > 0);
-  return new Set(emails);
-}
-
-export function isAdminUserEmail(email: string): boolean {
-  const normalized = normalizeEmail(email);
-  if (!normalized) {
-    return false;
-  }
-  return getAdminAllowlist().has(normalized);
-}
-
 export function isAdminUser(user: Pick<User, 'email' | 'role'> | null | undefined): boolean {
-  if (!user) {
-    return false;
-  }
-  if (user.role === 'admin') {
-    return true;
-  }
-  return isAdminUserEmail(user.email);
+  return user?.role === 'admin';
 }
 
 export function hasEditorAccess(user: Pick<User, 'email' | 'role'> | null | undefined): boolean {
-  if (!user) {
-    return false;
-  }
-  if (user.role === 'admin' || user.role === 'editor') {
-    return true;
-  }
-  return isAdminUserEmail(user.email);
+  return user?.role === 'admin' || user?.role === 'editor';
 }
 
 const ROLE_HIERARCHY: Record<UserRole, number> = {

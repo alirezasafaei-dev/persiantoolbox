@@ -33,12 +33,6 @@ type ExtendedSettings = PublicSiteSettings & {
   maintenanceMessage: string;
   analyticsEnabled: boolean;
   analyticsTrackingId: string;
-  smtpHost: string;
-  smtpPort: string;
-  smtpUser: string;
-  smtpPassword: string;
-  smtpFromEmail: string;
-  smtpFromName: string;
   backupEnabled: boolean;
   backupFrequency: 'daily' | 'weekly' | 'monthly';
   backupRetentionDays: number;
@@ -72,12 +66,6 @@ const INITIAL_SETTINGS: ExtendedSettings = {
   analyticsEnabled: false,
   analyticsTrackingId: '',
   gtmId: '',
-  smtpHost: '',
-  smtpPort: '587',
-  smtpUser: '',
-  smtpPassword: '',
-  smtpFromEmail: '',
-  smtpFromName: 'پیام خودکار جعبه ابزار فارسی',
   backupEnabled: false,
   backupFrequency: 'daily',
   backupRetentionDays: 30,
@@ -167,7 +155,11 @@ export default function SiteSettingsAdminPage() {
     try {
       const stored = localStorage.getItem(SETTINGS_HISTORY_KEY);
       if (stored) {
-        setSettingsHistory(JSON.parse(stored) as SettingsHistoryEntry[]);
+        const history = (JSON.parse(stored) as SettingsHistoryEntry[]).filter(
+          (entry) => !/smtp|secret|password|merchantid/i.test(entry.field),
+        );
+        setSettingsHistory(history);
+        localStorage.setItem(SETTINGS_HISTORY_KEY, JSON.stringify(history));
       }
     } catch {
       // ignore parse errors
@@ -176,7 +168,7 @@ export default function SiteSettingsAdminPage() {
 
   const logSettingsChange = useCallback(
     (section: string, field: string, oldValue: string, newValue: string) => {
-      if (oldValue === newValue) {
+      if (oldValue === newValue || /smtp|secret|password|merchantid/i.test(field)) {
         return;
       }
       const entry: SettingsHistoryEntry = {
@@ -669,55 +661,10 @@ export default function SiteSettingsAdminPage() {
             <p className="text-sm text-(--text-secondary)">
               پیکربندی سرور ایمیل برای ارسال نوتیفیکیشن‌ها و ایمیل‌های سیستم
             </p>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Input
-                label="آدرس SMTP"
-                value={settings.smtpHost}
-                onChange={(e) => update('smtpHost', e.target.value, 'ایمیل')}
-                placeholder="smtp.example.com"
-                disabled={isLoading || storageUnavailable}
-              />
-              <Input
-                label="پورت SMTP"
-                value={settings.smtpPort}
-                onChange={(e) => update('smtpPort', e.target.value, 'ایمیل')}
-                placeholder="587"
-                disabled={isLoading || storageUnavailable}
-              />
-              <Input
-                label="نام کاربری SMTP"
-                value={settings.smtpUser}
-                onChange={(e) => update('smtpUser', e.target.value, 'ایمیل')}
-                placeholder="user@example.com"
-                disabled={isLoading || storageUnavailable}
-              />
-              <Input
-                label="رمز عبور SMTP"
-                type="password"
-                value={settings.smtpPassword}
-                onChange={(e) => update('smtpPassword', e.target.value, 'ایمیل')}
-                placeholder="••••••••"
-                disabled={isLoading || storageUnavailable}
-              />
-              <Input
-                label="ایمیل فرستنده"
-                value={settings.smtpFromEmail}
-                onChange={(e) => update('smtpFromEmail', e.target.value, 'ایمیل')}
-                placeholder="noreply@persiantoolbox.ir"
-                disabled={isLoading || storageUnavailable}
-              />
-              <Input
-                label="نام فرستنده"
-                value={settings.smtpFromName}
-                onChange={(e) => update('smtpFromName', e.target.value, 'ایمیل')}
-                placeholder="جعبه ابزار فارسی"
-                disabled={isLoading || storageUnavailable}
-              />
-            </div>
             <div className="rounded-lg bg-(--surface-2) p-4">
               <p className="text-sm text-(--text-secondary)">
-                تنظیمات SMTP برای ارسال ایمیل‌های خودکار مانند تأیید ثبت‌نام، بازیابی رمز عبور و
-                نوتیفیکیشن‌های سیستم استفاده می‌شود.
+                تنظیمات امن فرستنده و رمز برنامه در محیط سرور مدیریت می‌شود. از داشبورد مدیریت
+                می‌توانید به مقصد آزمایشی تأییدشده درخواست ارسال ایمیل ثبت کنید.
               </p>
             </div>
           </div>

@@ -199,6 +199,9 @@ export default function AuthForms({
                 </button>
               }
             />
+            <Link href="/forgot-password" className="block text-sm text-primary underline py-2">
+              رمز عبور را فراموش کرده‌اید؟
+            </Link>
             <Button type="submit" fullWidth isLoading={loginLoading}>
               ورود
             </Button>
@@ -218,12 +221,12 @@ export default function AuthForms({
                 role="status"
                 className="p-3 rounded-md bg-success/10 border border-success/20 text-sm text-success"
               >
-                ثبت‌نام با موفقیت انجام شد. در حال انتقال به حساب کاربری...
+                درخواست ثبت شد. اگر امکان ثبت‌نام وجود دارد، پیوند تأیید به ایمیل شما ارسال می‌شود.
               </div>
             ) : null}
             <div className="rounded-md border border-success/30 bg-success/5 p-3 text-sm text-(--text-secondary)">
-              با ساخت حساب، یک خروجی حرفه‌ای هدیه می‌گیرید. اعتبار این هدیه ۷ روز است و برای
-              خروجی‌های یک‌اعتباری قابل استفاده است.
+              با تأیید ایمیل و تکمیل حساب، در صورت واجد شرایط بودن یک خروجی حرفه‌ای هدیه می‌گیرید.
+              اعتبار این هدیه ۷ روز است و برای خروجی‌های یک‌اعتباری قابل استفاده است.
             </div>
             <Input
               label="ایمیل"
