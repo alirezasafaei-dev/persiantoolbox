@@ -11,6 +11,19 @@ export type DateParts = {
 
 export type DatePartsInput = { year: string; month: string; day: string };
 
+/** Full dates are year-first. An unseparated mobile entry must contain all eight digits. */
+export function splitDateInput(value: string): DatePartsInput | null {
+  const text = toEnglishDigits(value.trim());
+  const separated = /^(\d{4})([/-])(\d{1,2})\2(\d{1,2})$/.exec(text);
+  if (separated) {
+    const [, year, , month, day] = separated;
+    return year && month && day ? { year, month, day } : null;
+  }
+  return /^\d{8}$/.test(text)
+    ? { year: text.slice(0, 4), month: text.slice(4, 6), day: text.slice(6) }
+    : null;
+}
+
 export function parseDatePartsInput(value: DatePartsInput): DateParts | null {
   const parts = [value.year, value.month, value.day].map((part) => toEnglishDigits(part).trim());
   if (parts.some((part) => !/^[0-9]+$/.test(part))) {
@@ -227,92 +240,42 @@ export function gregorianToIslamic(year: number, month: number, day: number): Da
   return jdnToIslamic(jdn);
 }
 
-// Conversion formulas adapted from jalaali-js (MIT)
-export function jalaliToGregorian(jy: number, jm: number, jd: number): DateParts {
-  jy -= 979;
-  jm -= 1;
-  jd -= 1;
-
-  let jDayNo = 365 * jy + div(jy, 33) * 8 + div((jy % 33) + 3, 4) + jd;
-
-  for (let i = 0; i < jm; i += 1) {
-    jDayNo += i < 6 ? 31 : 30;
-  }
-
-  let gDayNo = jDayNo + 79;
-
-  let gy = 1600 + 400 * div(gDayNo, 146097);
-  gDayNo = gDayNo % 146097;
-
-  let leap = true;
-  if (gDayNo >= 36525) {
-    gDayNo -= 1;
-    gy += 100 * div(gDayNo, 36524);
-    gDayNo = gDayNo % 36524;
-    if (gDayNo >= 365) {
-      gDayNo += 1;
-    } else {
-      leap = false;
-    }
-  }
-
-  gy += 4 * div(gDayNo, 1461);
-  gDayNo %= 1461;
-
-  if (gDayNo >= 366) {
-    leap = false;
-    gDayNo -= 1;
-    gy += div(gDayNo, 365);
-    gDayNo = gDayNo % 365;
-  }
-
-  const monthDays = [...gregorianMonthDays] as number[];
-  if (leap) {
-    monthDays[1] = 29;
-  }
-
-  let gm = 0;
-  for (; gm < 12 && gDayNo >= (monthDays[gm] ?? 0); gm += 1) {
-    gDayNo -= monthDays[gm] ?? 0;
-  }
-
-  const gd = gDayNo + 1;
-  return { year: gy, month: gm + 1, day: gd };
+// Use the same Nowruz anchor as isLeapJalali. A fixed 33-year cycle can disagree
+// with Esfand validation, and negative remainders break dates before 979.
+export function jalaliToGregorian(year: number, month: number, day: number): DateParts {
+  const offset = month <= 6 ? (month - 1) * 31 : 186 + (month - 7) * 30;
+  return addDays(jalaliYearStart(year), offset + day - 1);
 }
 
-export function gregorianToJalali(gy: number, gm: number, gd: number): DateParts {
-  gy -= 1600;
-  gm -= 1;
-  gd -= 1;
-
-  let gDayNo = 365 * gy + div(gy + 3, 4) - div(gy + 99, 100) + div(gy + 399, 400);
-
-  for (let i = 0; i < gm; i += 1) {
-    gDayNo += gregorianMonthDays[i] ?? 0;
+function toSupportedJalali(gregorian: DateParts): DateParts | null {
+  // January through Nowruz may still belong to the previous Persian year.
+  let year = Math.min(JALALI_YEAR_MAX, gregorian.year - 621);
+  if (year < JALALI_YEAR_MIN || gregorian.year > JALALI_YEAR_MAX + 622) {
+    return null;
   }
-  if (gm > 1 && isLeapGregorian(gy + 1600)) {
-    gDayNo += 1;
+  let offset = differenceInDays(jalaliYearStart(year), gregorian);
+  if (offset < 0) {
+    if (year === JALALI_YEAR_MIN) {
+      return null;
+    }
+    year -= 1;
+    offset = differenceInDays(jalaliYearStart(year), gregorian);
   }
+  const date =
+    offset < 186
+      ? { year, month: 1 + Math.floor(offset / 31), day: 1 + (offset % 31) }
+      : { year, month: 7 + Math.floor((offset - 186) / 30), day: 1 + ((offset - 186) % 30) };
+  return isValidJalaliDate(date) ? date : null;
+}
 
-  gDayNo += gd;
+const OUT_OF_RANGE = 'تاریخ خارج از بازهٔ پشتیبانی‌شده است. سال شمسی باید بین ۱ و ۳۱۷۷ باشد.';
 
-  let jDayNo = gDayNo - 79;
-
-  const jNp = div(jDayNo, 12053);
-  jDayNo %= 12053;
-
-  let jy = 979 + 33 * jNp + 4 * div(jDayNo, 1461);
-  jDayNo %= 1461;
-
-  if (jDayNo >= 366) {
-    jy += div(jDayNo - 1, 365);
-    jDayNo = (jDayNo - 1) % 365;
+export function gregorianToJalali(year: number, month: number, day: number): DateParts {
+  const date = toSupportedJalali({ year, month, day });
+  if (!date) {
+    throw new RangeError(OUT_OF_RANGE);
   }
-
-  const jm = jDayNo < 186 ? 1 + div(jDayNo, 31) : 7 + div(jDayNo - 186, 30);
-  const jd = jDayNo < 186 ? 1 + mod(jDayNo, 31) : 1 + mod(jDayNo - 186, 30);
-
-  return { year: jy, month: jm, day: jd };
+  return date;
 }
 
 export function createUtcDate(date: DateParts): Date {
@@ -467,7 +430,8 @@ export function convertDate(input: DateConversionInput): ToolResult<DateParts> {
     return ok(gregorian);
   }
   if (input.to === 'jalali') {
-    return ok(gregorianToJalali(gregorian.year, gregorian.month, gregorian.day));
+    const date = toSupportedJalali(gregorian);
+    return date ? ok(date) : fail(OUT_OF_RANGE, 'OUT_OF_JALALI_RANGE');
   }
   return ok(gregorianToIslamic(gregorian.year, gregorian.month, gregorian.day));
 }

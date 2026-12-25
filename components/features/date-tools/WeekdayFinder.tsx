@@ -140,7 +140,7 @@ export default function WeekdayFinderPage() {
             type="button"
             onClick={() => setMode(opt.value as typeof mode)}
             aria-pressed={mode === opt.value}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-all ${
+            className={`min-h-11 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
               mode === opt.value
                 ? 'bg-primary text-(--text-inverted)'
                 : 'bg-(--surface-1) text-(--text-primary) border border-(--border-light)'
@@ -206,15 +206,34 @@ export default function WeekdayFinderPage() {
           <label htmlFor="wk-offset" className="text-sm text-(--text-muted)">
             جابجایی (روز)
           </label>
-          <input
-            id="wk-offset"
-            type="text"
-            value={offset}
-            onChange={(e) => setOffset(e.target.value)}
-            placeholder="0"
-            className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
-            aria-label="جابجایی روز"
-          />
+          <div className="mt-1 flex gap-2">
+            <input
+              id="wk-offset"
+              type="text"
+              inputMode="numeric"
+              value={offset}
+              onChange={(e) => setOffset(e.target.value)}
+              placeholder="0"
+              className="min-w-0 flex-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
+              aria-label="جابجایی روز"
+            />
+            <button
+              type="button"
+              aria-label="تغییر علامت جابه‌جایی"
+              onClick={() => {
+                const value = offset.trim() ? parseInteger(offset, true) : 0;
+                if (value !== null) {
+                  setOffset(String(-value));
+                }
+              }}
+              className="min-h-11 min-w-11 rounded-md border border-(--border-light) bg-(--surface-1) px-3 font-semibold"
+            >
+              ±
+            </button>
+          </div>
+          <p className="mt-1 text-sm text-(--text-muted)">
+            برای رفتن به روزهای قبل علامت منفی را انتخاب کنید. بازهٔ تاریخ شمسی ۱ تا ۳۱۷۷ است.
+          </p>
         </div>
         {showError ? (
           <p role="alert" className="text-sm text-danger">

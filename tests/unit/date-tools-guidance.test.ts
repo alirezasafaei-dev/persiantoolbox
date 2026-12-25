@@ -52,8 +52,8 @@ describe('Date tool guidance', () => {
     expect(first).toEqual({ year: 2026, month: 3, day: 21 });
     expect(getWeekdayName(first)).toBe('شنبه');
     expect(getWeekdayName(jalaliToGregorian(1405, 1, 12))).toBe('چهارشنبه');
-    expect(getJalaliHoliday({ year: 1405, month: 1, day: 1 })?.title).toBe('نوروز');
-    expect(getIslamicHoliday({ year: 1447, month: 10, day: 1 })?.title).toBe('عید فطر');
+    expect(getJalaliHoliday({ year: 1405, month: 1, day: 1 })?.title).toBe('نوروز، عید فطر');
+    expect(getIslamicHoliday({ year: 1447, month: 10, day: 1 })?.title).toBe('نوروز، عید فطر');
     for (const slug of ['2026-06-03-date-tools-complete', '2026-06-05-date-tools-pillar']) {
       const { content } = getPostBySlug(slug);
       expect(content).toContain('شنبه ۱ فروردین ۱۴۰۵');

@@ -41,3 +41,32 @@ it('rolls over at local midnight without losing the selected month', () => {
   unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('jumps directly to a selected Persian month and year, validates the range and prevents boundary overflow', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 26, 12));
+  render(<PersianCalendar initialDate="2026-12-26" />);
+  const year = screen.getByLabelText('سال تقویم');
+  const month = screen.getByLabelText('ماه تقویم');
+  const apply = screen.getByRole('button', { name: 'نمایش ماه' });
+  fireEvent.change(year, { target: { value: '۱۴۰۳' } });
+  fireEvent.change(month, { target: { value: '12' } });
+  fireEvent.click(apply);
+  expect(screen.getByText('اسفند 1403')).toBeInTheDocument();
+  expect(screen.getByText('۳۰', { exact: true })).toBeInTheDocument();
+  fireEvent.change(year, { target: { value: '۳۱۷۸' } });
+  fireEvent.click(apply);
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(screen.getByText('اسفند 1403')).toBeInTheDocument();
+  fireEvent.change(year, { target: { value: '۱' } });
+  fireEvent.change(month, { target: { value: '1' } });
+  fireEvent.click(apply);
+  expect(screen.getByRole('button', { name: 'ماه قبل' })).toBeDisabled();
+  fireEvent.change(year, { target: { value: '۳۱۷۷' } });
+  fireEvent.change(month, { target: { value: '12' } });
+  fireEvent.click(apply);
+  expect(screen.getByRole('button', { name: 'ماه بعد' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'امروز' }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByText('دی 1405')).toBeInTheDocument();
+});

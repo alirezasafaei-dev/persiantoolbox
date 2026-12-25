@@ -60,3 +60,22 @@ it('treats the last day of a short month as the monthly or yearly anniversary', 
   fillBirthDate('2024', '2', '29');
   expect(screen.getByText('1 سال و 0 ماه و 0 روز')).toBeInTheDocument();
 });
+
+it('explains invalid, future, and unsupported birth dates without retaining a result', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 26, 12));
+  render(<AgeCalculator />);
+  fillBirthDate('978', '1', '1');
+  expect(screen.getByText('427 سال و 9 ماه و 5 روز')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'تولد میلادی' }));
+  fillBirthDate('2025', '2', '29');
+  expect(screen.getByRole('alert')).toHaveTextContent('تاریخ تولد معتبر نیست');
+  expect(screen.queryByText('سن دقیق شما')).not.toBeInTheDocument();
+  fillBirthDate('2026', '12', '27');
+  expect(screen.getByRole('alert')).toHaveTextContent('تاریخ تولد نمی‌تواند در آینده باشد');
+  fillBirthDate('1', '1', '1');
+  expect(screen.getByRole('alert')).toHaveTextContent('بازهٔ پشتیبانی‌شده');
+  fillBirthDate('2026', '12', '26');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByText('0 سال و 0 ماه و 0 روز')).toBeInTheDocument();
+});

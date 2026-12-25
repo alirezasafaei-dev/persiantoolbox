@@ -79,9 +79,12 @@ export default function ToolPageShell({ tool, children, showCategoryLink = true 
 
         {isFeatureEnabled('ads') && <SiteAdBanner placement="tool-after-content" />}
 
-        <div className="flex items-center gap-3">
+        <div
+          className={`flex items-center gap-3 ${tool.category?.path === '/date-tools' ? 'flex-wrap' : ''}`}
+        >
           <span className="text-sm text-(--text-muted)">اشتراک‌گذاری:</span>
           <ShareResult
+            largeTouchTargets={tool.category?.path === '/date-tools'}
             title={tool.title.replace(' - جعبه ابزار فارسی', '')}
             text={`ابزار ${tool.title.replace(' - جعبه ابزار فارسی', '')} در جعبه ابزار فارسی`}
           />
