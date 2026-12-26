@@ -139,6 +139,7 @@ export default function PdfToImagePage() {
   const [format, setFormat] = useState<OutputFormat>('png');
   const [scale, setScale] = useState<ScaleOption>(1.5);
   const [quality, setQuality] = useState(0.9);
+  const [inspecting, setInspecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const [zipBusy, setZipBusy] = useState(false);
@@ -194,6 +195,8 @@ export default function PdfToImagePage() {
       return;
     }
     selection.current?.abort();
+    selection.current = null;
+    setInspecting(false);
     setFile(null);
     setError(null);
     setOutputs([]);
@@ -216,6 +219,7 @@ export default function PdfToImagePage() {
 
     const loading = new AbortController();
     selection.current = loading;
+    setInspecting(true);
     const timeout = setTimeout(() => {
       if (!loading.signal.aborted) {
         loading.abort();
@@ -236,6 +240,7 @@ export default function PdfToImagePage() {
       clearTimeout(timeout);
       if (selection.current === loading) {
         selection.current = null;
+        setInspecting(false);
       }
     }
   };
@@ -247,7 +252,7 @@ export default function PdfToImagePage() {
   };
 
   const onConvert = async () => {
-    if (conversion.current) {
+    if (selection.current !== null || conversion.current !== null) {
       return;
     }
     setError(null);
@@ -411,6 +416,12 @@ export default function PdfToImagePage() {
             </div>
           </div>
 
+          {inspecting ? (
+            <p role="status" className="text-sm text-(--text-muted)">
+              در حال بررسی فایل PDF…
+            </p>
+          ) : null}
+
           {file ? (
             <div className="rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3 text-sm text-(--text-secondary)">
               {file.name} | تعداد صفحات: {totalPages ?? '-'}
@@ -518,7 +529,7 @@ export default function PdfToImagePage() {
               ref={convertButtonRef}
               type="button"
               onClick={onConvert}
-              disabled={busy || zipBusy}
+              disabled={busy || zipBusy || inspecting || !file || !totalPages}
             >
               {busy ? 'در حال تبدیل...' : 'تبدیل به تصویر'}
             </Button>

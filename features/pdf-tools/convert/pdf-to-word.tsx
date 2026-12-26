@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'reac
 import Link from 'next/link';
 import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
 import { Card, Button } from '@/components/ui';
+import { createPdfTextLines } from '@/features/pdf-tools/text-lines';
 import { loadPdfJs, pdfJsDocumentOptions, setupPdfWorker } from '@/features/pdf-tools/lazy-deps';
 
 type State = 'idle' | 'ready' | 'processing' | 'done';
@@ -98,9 +99,10 @@ export default function PdfToWordPage() {
     setProcessedPages(0);
 
     try {
-      const [pdfjsLib, { Document, Packer, Paragraph, TextRun }] = await Promise.all([
+      const [pdfjsLib, { Document, Packer, Paragraph }, { wordTextRuns }] = await Promise.all([
         loadPdfJs(),
         import('docx'),
+        import('@/lib/document-docx/text-runs'),
         setupPdfWorker(),
       ]);
       const arrayBuffer = await source.arrayBuffer();
@@ -123,57 +125,28 @@ export default function PdfToWordPage() {
       let pagesWithoutText = 0;
       for (let number = 1; number <= totalPages; number++) {
         const page = await pdf.getPage(number);
-        const content = await page.getTextContent();
+        const content = await page.getTextContent({ includeMarkedContent: true });
         page.cleanup();
         signal.throwIfAborted();
 
-        const pageStartLength = textLength;
-        let lastY: number | null = null;
-        const line: { text: string; rtl: boolean }[] = [];
-        const addLine = () => {
-          const first = line[0];
-          if (first) {
-            paragraphs.push(
-              new Paragraph({
-                bidirectional: first.rtl,
-                children: line.map(
-                  ({ text, rtl }, index) =>
-                    new TextRun({
-                      text: index > 0 ? ` ${text}` : text,
-                      rightToLeft: rtl,
-                      size: 24,
-                    }),
-                ),
-              }),
-            );
-            line.length = 0;
-          }
-        };
-
+        const pageStartParagraphs = paragraphs.length;
+        const readerLines = createPdfTextLines(({ text, rtl }) => {
+          paragraphs.push(
+            new Paragraph({ bidirectional: rtl, children: wordTextRuns(text, { size: 24 }, rtl) }),
+          );
+        });
         for (const item of content.items) {
-          if (!('str' in item)) {
-            continue;
-          }
-          const y = item.transform[5];
-          if (lastY !== null && Math.abs(y - lastY) > 5) {
-            addLine();
-          }
-          const text = item.str.trim();
-          if (text) {
-            textLength += text.length;
+          textLength += 'str' in item ? item.str.length + 1 : 1;
+          if ('str' in item) {
             textRuns += 1;
-            if (textLength > MAX_TEXT_LENGTH || textRuns > MAX_TEXT_RUNS) {
-              throw new ConversionError(TOO_MUCH_TEXT);
-            }
-            line.push({ text, rtl: item.dir === 'rtl' });
-            lastY = y;
           }
-          if (item.hasEOL) {
-            addLine();
+          if (textLength > MAX_TEXT_LENGTH || textRuns > MAX_TEXT_RUNS) {
+            throw new ConversionError(TOO_MUCH_TEXT);
           }
+          readerLines.push(item);
         }
-        addLine();
-        if (textLength === pageStartLength) {
+        readerLines.endLine();
+        if (paragraphs.length === pageStartParagraphs) {
           pagesWithoutText += 1;
         }
         setProcessedPages(number);

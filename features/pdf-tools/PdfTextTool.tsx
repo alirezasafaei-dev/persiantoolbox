@@ -6,6 +6,7 @@ import type { PDFDocumentLoadingTask, PDFWorker } from 'pdfjs-dist';
 import { Button, Card } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
 import { useToast } from '@/shared/ui/toast-context';
+import { createPdfTextLines } from './text-lines';
 import { loadPdfJs, pdfJsDocumentOptions, setupPdfWorker } from './lazy-deps';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -143,42 +144,20 @@ export default function PdfTextTool({ mode }: Props) {
       for (let number = 1; number <= pdf.numPages; number++) {
         signal.throwIfAborted();
         const page = await pdf.getPage(number);
-        const reader = page.streamTextContent().getReader();
-        let line: string[] = [];
+        const reader = page.streamTextContent({ includeMarkedContent: true }).getReader();
         const lines: string[] = [];
-        let previousY: number | null = null;
-
-        const nextLine = () => {
-          if (line.length > 0) {
-            lines.push(line.join(' '));
-            line = [];
-          }
-        };
+        const readerLines = createPdfTextLines(({ text }) => lines.push(text));
         try {
           for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
             signal.throwIfAborted();
             for (const item of chunk.value.items) {
-              if (!('str' in item)) {
-                continue;
+              textLength += 'str' in item ? item.str.length + 1 : 1;
+              if (textLength > MAX_TEXT_LENGTH) {
+                throw new PdfTextError(
+                  'متن از ظرفیت یک خروجی بیشتر است. فایل را به چند بخش تقسیم کنید.',
+                );
               }
-              const currentY = item.transform[5];
-              if (previousY !== null && Math.abs(currentY - previousY) > 5) {
-                nextLine();
-              }
-              const text = item.str.trim();
-              if (text) {
-                line.push(text);
-                textLength += text.length + 1;
-                if (textLength > MAX_TEXT_LENGTH) {
-                  throw new PdfTextError(
-                    'متن از ظرفیت یک خروجی بیشتر است. فایل را به چند بخش تقسیم کنید.',
-                  );
-                }
-                previousY = currentY;
-              }
-              if (item.hasEOL) {
-                nextLine();
-              }
+              readerLines.push(item);
             }
           }
         } finally {
@@ -187,7 +166,7 @@ export default function PdfTextTool({ mode }: Props) {
           page.cleanup();
         }
         signal.throwIfAborted();
-        nextLine();
+        readerLines.endLine();
         if (lines.length > 0) {
           const text = lines.join('\n');
           pages.push(extract ? `--- صفحه ${number} ---\n${text}` : text);

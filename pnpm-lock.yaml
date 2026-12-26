@@ -65,6 +65,9 @@ patchedDependencies:
   gray-matter@4.0.3:
     hash: w7osh6zjtsr2uaqgnwx2kwjkme
     path: patches/gray-matter@4.0.3.patch
+  pdfjs-dist@4.10.38:
+    hash: 7v6xqt5um7xbba4q22je7jaxcy
+    path: patches/pdfjs-dist@4.10.38.patch
 
 importers:
 
@@ -126,7 +129,7 @@ importers:
         version: 1.17.1
       pdfjs-dist:
         specifier: ^4.10.38
-        version: 4.10.38
+        version: 4.10.38(patch_hash=7v6xqt5um7xbba4q22je7jaxcy)
       pg:
         specifier: ^8.21.0
         version: 8.22.0
@@ -12999,7 +13002,7 @@ snapshots:
       pako: 1.0.11
       tslib: 1.14.1
 
-  pdfjs-dist@4.10.38:
+  pdfjs-dist@4.10.38(patch_hash=7v6xqt5um7xbba4q22je7jaxcy):
     optionalDependencies:
       '@napi-rs/canvas': 0.1.89
 

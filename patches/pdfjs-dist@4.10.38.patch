@@ -1,0 +1,22 @@
+diff --git a/build/pdf.worker.mjs b/build/pdf.worker.mjs
+--- a/build/pdf.worker.mjs
++++ b/build/pdf.worker.mjs
+@@ -32638,12 +32638,18 @@
+               markedContentData.level++;
+               let mcid = null;
++              let actualText;
+               if (args[1] instanceof Dict) {
+                 mcid = args[1].get("MCID");
++                const raw = args[1].getRaw("ActualText");
++                if (typeof raw === "string" && raw.length <= 4) {
++                  actualText = stringToPDFString(raw);
++                }
+               }
+               textContent.items.push({
+                 type: "beginMarkedContentProps",
++                actualText,
+                 id: Number.isInteger(mcid) ? `${self.idFactory.getPageObjId()}_mc${mcid}` : null,
+                 tag: args[0] instanceof Name ? args[0].name : null
+               });
+             }
+             break;

@@ -47,6 +47,6 @@ export async function setupPdfWorker(): Promise<void> {
   }
 
   const { GlobalWorkerOptions } = await loadPdfJs();
-  GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+  GlobalWorkerOptions.workerSrc = '/pdfjs/text/pdf.worker.min.mjs';
   pdfWorkerReady = true;
 }
