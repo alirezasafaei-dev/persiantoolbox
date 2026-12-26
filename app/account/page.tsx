@@ -1,5 +1,6 @@
 import FeatureDisabledPage from '@/components/features/availability/FeatureDisabledPage';
 import AccountPage from '@/components/features/monetization/AccountPage';
+import { phoneOtpEnabled } from '@/lib/server/transactional-sms';
 import SiteShell from '@/components/ui/SiteShell';
 import { featurePageMetadata, isFeatureEnabled } from '@/lib/features/availability';
 
@@ -26,6 +27,7 @@ export default async function AccountRoute({
   return (
     <SiteShell>
       <AccountPage
+        phoneEnabled={phoneOtpEnabled()}
         fromPricing={from === 'pricing'}
         yearlyPricing={from === 'pricing' && billing === 'yearly'}
       />

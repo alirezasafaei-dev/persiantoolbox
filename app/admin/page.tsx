@@ -43,6 +43,7 @@ export default function AdminDashboardPage() {
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [emailTestState, setEmailTestState] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
@@ -122,6 +123,10 @@ export default function AdminDashboardPage() {
         a.download = `analytics-export-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
+      } else if (action === 'sendTestEmail') {
+        const result = await res.json();
+        setEmailTestState(result.data?.message ?? 'درخواست ایمیل آزمایشی ثبت شد.');
+        setActionError(null);
       } else {
         setActionError(null);
       }
@@ -279,6 +284,39 @@ export default function AdminDashboardPage() {
             📧 ایمیل آزمایشی
           </Button>
         </div>
+        {emailTestState ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <p role="status">{emailTestState}</p>
+            <button
+              type="button"
+              className="text-primary underline py-2"
+              onClick={async () => {
+                try {
+                  const response = await fetch('/api/admin/ops/actions?section=email', {
+                    cache: 'no-store',
+                  });
+                  const result = await response.json();
+                  if (!response.ok || !result.ok) {
+                    throw new Error();
+                  }
+                  const messages: Record<string, string> = {
+                    queued: 'در انتظار ارسال',
+                    sent: 'ارسال به سرویس ایمیل تأیید شد.',
+                    failed: 'ارسال ایمیل انجام نشد.',
+                    none: 'درخواستی ثبت نشده است.',
+                  };
+                  setEmailTestState(
+                    messages[result.data?.email?.state] ?? 'وضعیت ارسال نامعلوم است.',
+                  );
+                } catch {
+                  setEmailTestState('دریافت وضعیت ارسال انجام نشد.');
+                }
+              }}
+            >
+              بررسی وضعیت ایمیل
+            </button>
+          </div>
+        ) : null}
         {actionError ? (
           <p className="mt-3 text-sm font-semibold text-danger">{actionError}</p>
         ) : null}

@@ -143,11 +143,11 @@ export async function createUserWithSignupGift(email: string, password: string):
 export async function validateUser(email: string, password: string): Promise<User | null> {
   const user = await findUserByEmail(email);
   if (!user) {
-    logger.debug('User validation failed: user not found', { email: normalizeEmail(email) });
+    // Perform equivalent scrypt work for an unknown account.
+    await hashPassword(password);
     return null;
   }
   if (!(await verifyPassword(password, user.passwordHash))) {
-    logger.warn('User validation failed: invalid password', { email: normalizeEmail(email) });
     return null;
   }
   return user;

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { query } from './db';
 import { logger } from './logger';
 import { redisIncr, redisIsAvailable } from './redis';
@@ -45,22 +46,14 @@ async function recordRateLimitBlock(key: string, timestamp: number) {
 }
 
 function getRequestIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) {
-      return first;
-    }
-  }
-  const realIp = request.headers.get('x-real-ip');
-  if (realIp) {
+  // The trusted Nginx ingress overwrites X-Real-IP. The final forwarded hop
+  // is appended by that ingress, unlike arbitrary client-supplied prefixes.
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp && isIP(realIp)) {
     return realIp;
   }
-  const cfIp = request.headers.get('cf-connecting-ip');
-  if (cfIp) {
-    return cfIp;
-  }
-  return 'unknown';
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
+  return forwarded && isIP(forwarded) ? forwarded : 'unknown';
 }
 
 export function makeRateLimitKey(prefix: string, request: Request, id?: string | null): string {
@@ -138,10 +131,7 @@ async function rateLimitDb(
   };
 }
 
-export async function rateLimit(
-  key: string,
-  options: RateLimitOptions,
-): Promise<RateLimitResult> {
+export async function rateLimit(key: string, options: RateLimitOptions): Promise<RateLimitResult> {
   if (redisIsAvailable()) {
     const result = await rateLimitRedis(key, options);
     if (result) {

@@ -18,6 +18,7 @@ it('keeps server monitoring configured without attaching the local-variable debu
     dsn: 'http://synthetic@127.0.0.1:39999/1',
     tracesSampleRate: 0.1,
     includeLocalVariables: false,
+    beforeSend: expect.any(Function),
   });
 });
 
@@ -29,5 +30,21 @@ it('does not enable stack-local inspection in development either', async () => {
     dsn: 'http://synthetic@127.0.0.1:39999/1',
     tracesSampleRate: 1,
     includeLocalVariables: false,
+    beforeSend: expect.any(Function),
   });
+});
+
+it('removes synthetic authentication credentials from error events', async () => {
+  await import('../../sentry.server.config');
+  const beforeSend = init.mock.calls[0]?.[0].beforeSend;
+  const event = beforeSend({
+    request: {
+      url: 'https://example.invalid/api/auth/reset-password?synthetic-canary#synthetic-canary',
+      data: { token: 'synthetic-canary' },
+      headers: { authorization: 'synthetic-canary' },
+      cookies: { session: 'synthetic-canary' },
+      query_string: 'synthetic-canary',
+    },
+  });
+  expect(event.request).toEqual({ url: 'https://example.invalid/api/auth/reset-password' });
 });

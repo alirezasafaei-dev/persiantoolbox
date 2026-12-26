@@ -1,12 +1,15 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { isFeatureEnabled } from '@/lib/features/availability';
 import { disabledApiResponse } from '@/lib/server/feature-flags';
 import { isSameOrigin } from '@/lib/server/csrf';
-import { findUserByEmail } from '@/lib/server/users';
-import { createPasswordResetToken } from '@/lib/server/password-reset';
+import { enqueuePasswordRecovery } from '@/lib/server/password-recovery-queue';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
+import {
+  transactionalEmailAllowedFor,
+  transactionalEmailEnabled,
+} from '@/lib/server/transactional-email';
 import { logger } from '@/lib/server/logger';
-import { logApiEvent } from '@/lib/server/request-observability';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,67 +18,59 @@ export async function POST(request: Request) {
   if (!isFeatureEnabled('auth')) {
     return disabledApiResponse('auth');
   }
-  logApiEvent(request, { route: '/api/auth/forgot-password', event: 'request' });
-
   if (!isSameOrigin(request)) {
     return NextResponse.json({ ok: false, error: 'درخواست از مبدأ نامعتبر است.' }, { status: 403 });
   }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ ok: false, error: 'بدنه درخواست نامعتبر است.' }, { status: 400 });
-  }
-
-  const { email } = body as { email?: string };
-  if (!email || typeof email !== 'string') {
-    return NextResponse.json({ ok: false, error: 'ایمیل وارد نشده است.' }, { status: 400 });
-  }
-
-  const rateLimitKey = makeRateLimitKey('auth:forgot-password', request, email);
-  const rateLimitResult = await rateLimit(rateLimitKey, {
-    limit: 3,
-    windowMs: 15 * 60 * 1000,
-  });
-
-  if (!rateLimitResult.allowed) {
+  if (!transactionalEmailEnabled()) {
     return NextResponse.json(
-      { ok: false, error: 'تعداد درخواست‌ها بیش از حد مجاز است.' },
-      { status: 429 },
+      { ok: false, error: 'سرویس بازیابی در حال حاضر در دسترس نیست.' },
+      { status: 503 },
     );
   }
 
-  const user = await findUserByEmail(email);
-
-  // Always return success to prevent email enumeration
-  if (!user) {
-    return NextResponse.json({
-      ok: true,
-      message: 'اگر ایمیل شما در سیستم ثبت شده باشد، لینک بازیابی رمز عبور ارسال خواهد شد.',
-    });
+  const body: unknown = await request.json().catch(() => null);
+  const rawEmail = body && typeof body === 'object' && 'email' in body ? body.email : null;
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ ok: false, error: 'ایمیل معتبر وارد کنید.' }, { status: 400 });
   }
 
+  if (!transactionalEmailAllowedFor(email)) {
+    return NextResponse.json(
+      { ok: false, error: 'سرویس ایمیل در حال آزمایش است.' },
+      { status: 503 },
+    );
+  }
   try {
-    const resetToken = await createPasswordResetToken(user.id);
-
-    // In production, send email with reset link
-    // For now, log the token for testing
-    logger.info('Password reset token created', {
-      userId: user.id,
-      email: user.email,
-      token: resetToken,
+    const identity = createHash('sha256').update(email).digest('hex');
+    const address = await rateLimit(`auth:forgot-password:address:${identity}`, {
+      limit: 3,
+      windowMs: 15 * 60 * 1000,
     });
-
-    return NextResponse.json({
-      ok: true,
-      message: 'اگر ایمیل شما در سیستم ثبت شده باشد، لینک بازیابی رمز عبور ارسال خواهد شد.',
+    const ip = await rateLimit(makeRateLimitKey('auth:forgot-password', request), {
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
     });
-  } catch (error) {
-    logger.error('Forgot password error', {
-      error: error instanceof Error ? error.message : String(error),
-      email,
-    });
-    return NextResponse.json({ ok: false, error: 'خطا در پردازش درخواست.' }, { status: 500 });
+    if (!address.allowed || !ip.allowed) {
+      return NextResponse.json(
+        { ok: false, error: 'تعداد درخواست‌ها بیش از حد مجاز است.' },
+        { status: 429 },
+      );
+    }
+    await enqueuePasswordRecovery(email);
+    return NextResponse.json(
+      {
+        ok: true,
+        message:
+          'درخواست ثبت شد. اگر این ایمیل به حساب شما متصل باشد، پیام بازیابی ارسال خواهد شد.',
+      },
+      { status: 202 },
+    );
+  } catch {
+    logger.error('Password recovery request failed');
+    return NextResponse.json(
+      { ok: false, error: 'سرویس بازیابی در حال حاضر در دسترس نیست.' },
+      { status: 503 },
+    );
   }
 }

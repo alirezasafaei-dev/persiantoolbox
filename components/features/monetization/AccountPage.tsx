@@ -10,6 +10,9 @@ import { getUsageSnapshot } from '@/shared/analytics/localUsage';
 import { usePushNotifications } from '@/shared/hooks/usePushNotifications';
 import PremiumFeatureHighlights from '@/components/features/monetization/PremiumFeatureHighlights';
 import ChangePasswordSection from './ChangePasswordSection';
+import EmailIdentitySection from './EmailIdentitySection';
+import SessionsSection from './SessionsSection';
+import PhoneOtpSection from './PhoneOtpSection';
 import AuthForms from './AuthForms';
 import ProfileHeader from './ProfileHeader';
 import QuickAccessGrid from './QuickAccessGrid';
@@ -42,9 +45,11 @@ type AuthTab = 'login' | 'register';
 export default function AccountPage({
   fromPricing = false,
   yearlyPricing = false,
+  phoneEnabled = false,
 }: {
   fromPricing?: boolean;
   yearlyPricing?: boolean;
+  phoneEnabled?: boolean;
 }) {
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
@@ -329,7 +334,6 @@ export default function AccountPage({
       setRegisterConfirmPassword('');
       setRegisterErrors({});
       setTouchedFields({});
-      await loadAccount();
     } catch {
       setAuthError('خطا در ارتباط با سرور.');
     } finally {
@@ -629,38 +633,45 @@ export default function AccountPage({
 
   if (!user) {
     return (
-      <AuthForms
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        authError={authError}
-        loginEmail={loginEmail}
-        setLoginEmail={setLoginEmail}
-        loginPassword={loginPassword}
-        setLoginPassword={setLoginPassword}
-        showLoginPassword={showLoginPassword}
-        setShowLoginPassword={setShowLoginPassword}
-        loginErrors={loginErrors}
-        touchedFields={touchedFields}
-        registerEmail={registerEmail}
-        setRegisterEmail={setRegisterEmail}
-        registerPassword={registerPassword}
-        setRegisterPassword={setRegisterPassword}
-        registerConfirmPassword={registerConfirmPassword}
-        setRegisterConfirmPassword={setRegisterConfirmPassword}
-        showRegisterPassword={showRegisterPassword}
-        setShowRegisterPassword={setShowRegisterPassword}
-        showConfirmPassword={showConfirmPassword}
-        setShowConfirmPassword={setShowConfirmPassword}
-        registerErrors={registerErrors}
-        registerSuccess={registerSuccess}
-        passwordStrength={passwordStrength}
-        showPasswordStrength={showPasswordStrength}
-        handleLogin={handleLogin}
-        handleRegister={handleRegister}
-        markTouched={markTouched}
-        loginLoading={loginLoading}
-        registerLoading={registerLoading}
-      />
+      <>
+        <AuthForms
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          authError={authError}
+          loginEmail={loginEmail}
+          setLoginEmail={setLoginEmail}
+          loginPassword={loginPassword}
+          setLoginPassword={setLoginPassword}
+          showLoginPassword={showLoginPassword}
+          setShowLoginPassword={setShowLoginPassword}
+          loginErrors={loginErrors}
+          touchedFields={touchedFields}
+          registerEmail={registerEmail}
+          setRegisterEmail={setRegisterEmail}
+          registerPassword={registerPassword}
+          setRegisterPassword={setRegisterPassword}
+          registerConfirmPassword={registerConfirmPassword}
+          setRegisterConfirmPassword={setRegisterConfirmPassword}
+          showRegisterPassword={showRegisterPassword}
+          setShowRegisterPassword={setShowRegisterPassword}
+          showConfirmPassword={showConfirmPassword}
+          setShowConfirmPassword={setShowConfirmPassword}
+          registerErrors={registerErrors}
+          registerSuccess={registerSuccess}
+          passwordStrength={passwordStrength}
+          showPasswordStrength={showPasswordStrength}
+          handleLogin={handleLogin}
+          handleRegister={handleRegister}
+          markTouched={markTouched}
+          loginLoading={loginLoading}
+          registerLoading={registerLoading}
+        />
+        {phoneEnabled && activeTab === 'login' ? (
+          <div className="mx-auto max-w-lg px-4 py-6">
+            <PhoneOtpSection onComplete={() => void loadAccount()} />
+          </div>
+        ) : null}
+      </>
     );
   }
 
@@ -727,7 +738,17 @@ export default function AccountPage({
 
       <ActivityTimelineSection activityTimeline={activityTimeline} />
 
+      {phoneEnabled ? (
+        <PhoneOtpSection
+          attach
+          onComplete={() => {
+            void loadAccount();
+          }}
+        />
+      ) : null}
+      <EmailIdentitySection currentEmail={user.email} />
       <ChangePasswordSection />
+      <SessionsSection />
 
       <NotificationSettings
         notifPrefs={notifPrefs}
