@@ -32,6 +32,7 @@ const ROUTE_CHECKS = [
 ];
 
 const PDF_ASSETS = [
+  { path: '/pdfjs/text/pdf.worker.min.mjs', contentType: 'javascript' },
   { path: '/pdf-engine/v1/document-worker.mjs', contentType: 'javascript' },
   { path: '/pdf-engine/v1/runtime/qpdf.wasm', contentType: 'application/wasm' },
   { path: '/pdf-engine/v1/runtime/THIRD_PARTY_LICENSES.txt', contentType: 'text/plain' },

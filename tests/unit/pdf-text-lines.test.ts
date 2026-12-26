@@ -85,6 +85,77 @@ describe('PDF text segments', () => {
       { text: 'new line', rtl: false },
     ]);
   });
+  it('keeps PDF.js runs intact in a visual line with Persian glyphs, Latin and split digits', () => {
+    const visual = [
+      '۱',
+      '۲',
+      '٬',
+      '۳',
+      '۴',
+      '۵',
+      ' ',
+      'ره',
+      'ﺎ',
+      'ﻤ',
+      'ﺷ',
+      ' ',
+      'و',
+      ' ',
+      'AB-123',
+      ' ',
+      'ی',
+      'ﺮ',
+      'ی',
+      'گ',
+      'ﯿ',
+      'پ',
+      ' ',
+      'د',
+      'ک',
+    ];
+    expect(collect(visual.map((value, i) => item(value, i * 10, 10)))).toEqual([
+      { text: 'کد پیگیری AB-123 و شماره ۱۲٬۳۴۵', rtl: true },
+    ]);
+  });
+  it('reorders only visually positioned fragments and retains the actual writing direction', () => {
+    const visual = ['.', 'ﺖ', 'ﺳ', 'ا', ' ', 'ﻦ', 'ای'];
+    const expected = [{ text: 'این است.', rtl: true }];
+    expect(collect(visual.map((value, i) => item(value, i * 10, 10)))).toEqual(expected);
+    expect(collect(visual.map((value, i) => item(value, i * 10, 10)).reverse())).toEqual(expected);
+    expect(collect([item('۱', 0, 10), item('۲', 10, 10), item('۳', 20, 10)])).toEqual([
+      { text: '۱۲۳', rtl: false },
+    ]);
+    expect(collect([item('کد', 0, 20), item(' ', 20, 5), item('test-32', 25, 55)])).toEqual([
+      { text: 'کد test-32', rtl: true },
+    ]);
+  });
+  it('accepts equivalent glyphs and joins, but never changes a visible amount to another value', () => {
+    const lines: PdfTextLine[] = [];
+    const reader = createPdfTextLines((line) => lines.push(line));
+    const mark = (actualText: string) => {
+      const begin = { type: 'beginMarkedContentProps', id: '', actualText };
+      reader.push(begin);
+    };
+    const close = () => reader.push({ type: 'endMarkedContent', id: '' });
+    mark('۳');
+    reader.push(item('٣', 0, 10));
+    close();
+    mark('۹');
+    reader.push(item('٢', 10, 10));
+    close();
+    mark('مبلغ دلخواه');
+    reader.push(item('۱', 20, 10, 100, true));
+    close();
+    reader.push(item('نیم', 80, 20));
+    mark('\u200c');
+    close();
+    reader.push(item('فاصله', 40, 40));
+    reader.endLine();
+    expect(lines).toEqual([
+      { text: '۳٢۱', rtl: false },
+      { text: 'نیم‌فاصله', rtl: true },
+    ]);
+  });
   it('uses the transformed baseline for rotated text', () => {
     const vertical = (str: string, x: number, y: number, width: number) => ({
       ...item(str, x, width, y),

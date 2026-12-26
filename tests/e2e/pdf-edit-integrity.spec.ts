@@ -11,6 +11,10 @@ async function input(page: Page, path: string) {
   if (await consent.isVisible()) await consent.click();
   const picker = page.getByLabel('انتخاب فایل PDF', { exact: true });
   await expect(picker).toBeEnabled();
+  if (path === 'edit/delete-pages') {
+    await expect(page.locator('#delete-pages-input')).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#delete-pages-validation')).toHaveCount(0);
+  }
   await picker.setInputFiles({
     name: 'pages.pdf',
     mimeType: 'application/pdf',
@@ -75,8 +79,22 @@ test('rotation keeps the selected angle and affects only the selected page', asy
 
 test('PDF to image downloads a real ZIP with one PNG per page', async ({ page }, info) => {
   test.setTimeout(75000);
-  await input(page, 'convert/pdf-to-image');
   const convert = page.getByRole('button', { name: 'تبدیل به تصویر', exact: true });
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/pdf.worker.min.mjs', async (route) => {
+    await hold;
+    await route.continue();
+  });
+  try {
+    await input(page, 'convert/pdf-to-image');
+    await expect(page.getByText('در حال بررسی فایل PDF…', { exact: true })).toBeVisible();
+    await expect(convert).toBeDisabled();
+  } finally {
+    release();
+  }
   await expect(convert).toBeEnabled();
   await convert.click();
   await page.getByRole('button', { name: 'دانلود همه (ZIP)', exact: true }).click();
@@ -86,7 +104,7 @@ test('PDF to image downloads a real ZIP with one PNG per page', async ({ page },
   ]);
   const path = info.outputPath('images.zip');
   await download.saveAs(path);
-  const zip = await JSZip.loadAsync(readFileSync(path));
+  const zip = await JSZip.loadAsync(readFileSync(path), { checkCRC32: true });
   const images = Object.values(zip.files).filter((file) => !file.dir && file.name.endsWith('.png'));
   expect(images).toHaveLength(3);
   for (const [index, file] of images.entries()) {

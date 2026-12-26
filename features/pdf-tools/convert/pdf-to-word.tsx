@@ -125,29 +125,28 @@ export default function PdfToWordPage() {
       let pagesWithoutText = 0;
       for (let number = 1; number <= totalPages; number++) {
         const page = await pdf.getPage(number);
-        const content = await page.getTextContent();
+        const content = await page.getTextContent({ includeMarkedContent: true });
         page.cleanup();
         signal.throwIfAborted();
 
-        const pageStartLength = textLength;
+        const pageStartParagraphs = paragraphs.length;
         const readerLines = createPdfTextLines(({ text, rtl }) => {
           paragraphs.push(
             new Paragraph({ bidirectional: rtl, children: wordTextRuns(text, { size: 24 }, rtl) }),
           );
         });
         for (const item of content.items) {
-          if (!('str' in item)) {
-            continue;
+          textLength += 'str' in item ? item.str.length + 1 : 1;
+          if ('str' in item) {
+            textRuns += 1;
           }
-          textLength += item.str.length + (item.str ? 1 : 0);
-          textRuns += 1;
           if (textLength > MAX_TEXT_LENGTH || textRuns > MAX_TEXT_RUNS) {
             throw new ConversionError(TOO_MUCH_TEXT);
           }
           readerLines.push(item);
         }
         readerLines.endLine();
-        if (textLength === pageStartLength) {
+        if (paragraphs.length === pageStartParagraphs) {
           pagesWithoutText += 1;
         }
         setProcessedPages(number);

@@ -75,6 +75,7 @@ packages/telegram-bot/cf-worker/.wrangler
 packages/telegram-bot/cf-worker/.dev.vars
 packages/telegram-bot/cf-worker/.dev.vars.*
 public/pdf.worker.min.mjs
+public/pdfjs/text/pdf.worker.min.mjs
 public/pdfjs/cmaps/
 public/pdfjs/standard_fonts/
 tmp/

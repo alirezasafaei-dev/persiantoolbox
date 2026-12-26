@@ -144,17 +144,14 @@ export default function PdfTextTool({ mode }: Props) {
       for (let number = 1; number <= pdf.numPages; number++) {
         signal.throwIfAborted();
         const page = await pdf.getPage(number);
-        const reader = page.streamTextContent().getReader();
+        const reader = page.streamTextContent({ includeMarkedContent: true }).getReader();
         const lines: string[] = [];
         const readerLines = createPdfTextLines(({ text }) => lines.push(text));
         try {
           for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
             signal.throwIfAborted();
             for (const item of chunk.value.items) {
-              if (!('str' in item)) {
-                continue;
-              }
-              textLength += item.str.length + 1;
+              textLength += 'str' in item ? item.str.length + 1 : 1;
               if (textLength > MAX_TEXT_LENGTH) {
                 throw new PdfTextError(
                   'متن از ظرفیت یک خروجی بیشتر است. فایل را به چند بخش تقسیم کنید.',

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
@@ -32,6 +32,35 @@ test('Persian PDF preserves words, identifiers and lines in three download workf
     ? readFileSync('reports/live-verification/pdf-audit-source/persian.pdf')
     : await buildFixture();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await checkDownloads(page, info, file, sentences);
+});
+
+test('printed Persian glyphs preserve joining controls, mixed runs and decimal digits', async ({
+  page,
+  context,
+  browserName,
+}, info) => {
+  test.skip(browserName !== 'chromium', 'Printing a real page as PDF requires Chromium');
+  test.setTimeout(100000);
+  const expected = [
+    ...sentences,
+    'قیمت: ۳۲٬۰۰۰ تومان',
+    'کد پیگیری AB-123 و شماره ۴۵۶',
+    'نیم‌فاصله و روزهای سه‌شنبه',
+    'نسخه ۲٫۵، سفارش ۴۵/۶۷',
+  ];
+  const font = readFileSync('public/fonts/Vazirmatn-Regular.ttf').toString('base64');
+  await page.setContent(`<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8">
+    <style>@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,${font})}
+    p{font-size:20px;font-family:Vazirmatn;margin:16px}</style>
+    ${expected.map((line) => `<p dir="auto">${line}</p>`).join('')}</html>`);
+  await page.evaluate(() => document.fonts.ready);
+  const file = await page.pdf({ format: 'A4', printBackground: true });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await checkDownloads(page, info, file, expected);
+});
+
+async function checkDownloads(page: Page, info: TestInfo, file: Buffer, expected: string[]) {
   for (const [route, button, downloadLabel] of cases) {
     await page.goto(route);
     const consent = page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true });
@@ -71,10 +100,10 @@ test('Persian PDF preserves words, identifiers and lines in three download workf
           Array.from(p.getElementsByTagNameNS(ns, 't'), (r) => r.textContent).join(''),
         );
       }, xml ?? '');
-      expect(paragraphs).toEqual(sentences);
+      expect(paragraphs).toEqual(expected);
     } else {
       const normalized = bytes.toString('utf8').trim();
-      expect(normalized.endsWith(sentences.join('\n'))).toBe(true);
+      expect(normalized.endsWith(expected.join('\n'))).toBe(true);
       await page.getByRole('button', { name: 'کپی', exact: true }).click();
       await expect
         .poll(() =>
@@ -83,4 +112,4 @@ test('Persian PDF preserves words, identifiers and lines in three download workf
         .toBe(normalized);
     }
   }
-});
+}

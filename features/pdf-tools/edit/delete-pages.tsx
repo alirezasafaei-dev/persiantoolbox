@@ -153,6 +153,7 @@ export default function DeletePagesPage() {
       return null;
     }
   }, [pagesInput, totalPages]);
+  const invalidSelection = Boolean(file) && (remainingCount === null || remainingCount <= 0);
 
   return (
     <div className="space-y-6">
@@ -204,15 +205,11 @@ export default function DeletePagesPage() {
             </label>
             <input
               id="delete-pages-input"
-              aria-invalid={remainingCount === null || remainingCount <= 0}
-              aria-describedby={
-                remainingCount === null || remainingCount <= 0
-                  ? 'delete-pages-validation'
-                  : undefined
-              }
+              aria-invalid={invalidSelection}
+              aria-describedby={invalidSelection ? 'delete-pages-validation' : undefined}
               type="text"
               value={pagesInput}
-              disabled={busy}
+              disabled={busy || !file}
               onChange={(e) => {
                 setPagesInput(e.target.value);
                 setDownloadUrl(null);
@@ -225,13 +222,13 @@ export default function DeletePagesPage() {
             </div>
           </div>
 
-          {(remainingCount === null || remainingCount <= 0) && (
+          {invalidSelection ? (
             <p id="delete-pages-validation" className="text-xs text-danger">
               {remainingCount === 0
                 ? 'دست‌کم یک صفحه باید در فایل باقی بماند.'
                 : 'شماره صفحه یا بازه‌ای معتبر وارد کنید.'}
             </p>
-          )}
+          ) : null}
           {typeof remainingCount === 'number' && remainingCount > 0 && (
             <div className="text-xs text-(--text-muted)">
               پس از حذف، {remainingCount.toLocaleString('fa-IR')} صفحه باقی می ماند.
@@ -247,11 +244,7 @@ export default function DeletePagesPage() {
             >
               تغییر فایل
             </Button>
-            <Button
-              type="button"
-              onClick={onDelete}
-              disabled={busy || remainingCount === null || remainingCount <= 0}
-            >
+            <Button type="button" onClick={onDelete} disabled={busy || !file || invalidSelection}>
               {busy ? 'در حال حذف...' : 'حذف صفحات'}
             </Button>
           </div>
