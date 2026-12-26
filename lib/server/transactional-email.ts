@@ -5,11 +5,42 @@ export function transactionalEmailEnabled(): boolean {
   return process.env['PT_TRANSACTIONAL_EMAIL_ENABLED'] === 'true';
 }
 
+// Transactional links must always target one plain mailbox, never an address list.
+export function isAccountEmail(email: string): boolean {
+  if (email.length > 254 || /[\s,;:<>()"\\[\]]/.test(email)) {
+    return false;
+  }
+  for (const character of email) {
+    const code = character.charCodeAt(0);
+    if (code < 32 || code === 127) {
+      return false;
+    }
+  }
+  const parts = email.split('@');
+  if (parts.length !== 2) {
+    return false;
+  }
+  const [local, domain] = parts;
+  return Boolean(
+    local &&
+    local.length <= 64 &&
+    !local.startsWith('.') &&
+    !local.endsWith('.') &&
+    !local.includes('..') &&
+    domain &&
+    domain.includes('.') &&
+    domain
+      .split('.')
+      .every((label) => /^[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?$/u.test(label)),
+  );
+}
+
 export function transactionalEmailAllowedFor(email: string): boolean {
+  const mode = process.env['PT_EMAIL_DELIVERY_MODE'] ?? process.env['PT_AUTH_DELIVERY_MODE'];
   return (
     transactionalEmailEnabled() &&
-    (process.env['PT_AUTH_DELIVERY_MODE'] === 'production' ||
-      email === process.env['PT_AUTH_TEST_EMAIL'])
+    isAccountEmail(email) &&
+    (mode === 'production' || email === process.env['PT_AUTH_TEST_EMAIL'])
   );
 }
 
@@ -17,10 +48,7 @@ async function sendTransactionalEmail(email: string, subject: string, text: stri
   if (!transactionalEmailEnabled()) {
     throw new Error('EMAIL_DISABLED');
   }
-  if (
-    process.env['PT_AUTH_DELIVERY_MODE'] !== 'production' &&
-    email !== process.env['PT_AUTH_TEST_EMAIL']
-  ) {
+  if (!transactionalEmailAllowedFor(email)) {
     throw new Error('EMAIL_DESTINATION_NOT_APPROVED');
   }
   const credentialPath = process.env['PT_TRANSACTIONAL_EMAIL_PASSWORD_FILE'];
@@ -48,7 +76,7 @@ async function sendTransactionalEmail(email: string, subject: string, text: stri
   try {
     const result = await transport.sendMail({
       from: { name: 'جعبه ابزار فارسی', address: sender },
-      to: email,
+      to: { name: '', address: email },
       subject,
       text,
     });

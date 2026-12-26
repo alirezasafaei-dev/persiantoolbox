@@ -17,25 +17,45 @@ export default function PasswordRecoveryForm({
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [token, setToken] = useState('');
-  const tokenRead = useRef(false);
+  const linkVersion = useRef(0);
   const [ready, setReady] = useState(!reset && !verify);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    if ((!reset && !verify) || tokenRead.current) {
+    if (!reset && !verify) {
       return;
     }
-    tokenRead.current = true;
-    const value = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
-    setToken(value);
-    history.replaceState(null, '', location.pathname);
-    setReady(true);
+    function readLink() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      // Strict Mode can mount the effect twice after the original fragment is gone.
+      // Ignore ordinary in-page anchor navigation as well.
+      if (linkVersion.current > 0 && !params.has('token')) {
+        return;
+      }
+      linkVersion.current += 1;
+      const values = params.getAll('token');
+      history.replaceState(null, '', location.pathname);
+      setToken(values.length === 1 ? (values[0] ?? '') : '');
+      setPassword('');
+      setConfirm('');
+      setMessage('');
+      setSuccess(false);
+      setLoading(false);
+      setReady(true);
+    }
+    readLink();
+    window.addEventListener('hashchange', readLink);
+    return () => window.removeEventListener('hashchange', readLink);
   }, [reset, verify]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (loading || !ready) {
+      return;
+    }
+    const submittedVersion = linkVersion.current;
     setMessage('');
     if (reset) {
       const validation = validatePassword(password);
@@ -59,6 +79,9 @@ export default function PasswordRecoveryForm({
         },
       );
       const result = (await response.json()) as { ok?: boolean; message?: string; error?: string };
+      if (submittedVersion !== linkVersion.current) {
+        return;
+      }
       if (response.ok && result.ok) {
         setSuccess(true);
         setMessage(result.message ?? 'درخواست انجام شد.');
@@ -69,9 +92,13 @@ export default function PasswordRecoveryForm({
         setMessage(result.error ?? 'خطا در انجام درخواست.');
       }
     } catch {
-      setMessage('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.');
+      if (submittedVersion === linkVersion.current) {
+        setMessage('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.');
+      }
     } finally {
-      setLoading(false);
+      if (submittedVersion === linkVersion.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -83,7 +110,9 @@ export default function PasswordRecoveryForm({
         </h1>
         {ready && (reset || verify) && !/^[a-f0-9]{64}$/.test(token) && !success ? (
           <p role="alert" className="text-danger">
-            لینک بازیابی نامعتبر است. درخواست جدید ثبت کنید.
+            {verify
+              ? 'لینک تأیید ایمیل نامعتبر است. درخواست جدید ثبت کنید.'
+              : 'لینک بازیابی نامعتبر است. درخواست جدید ثبت کنید.'}
           </p>
         ) : !success ? (
           <form onSubmit={submit} className="space-y-4">

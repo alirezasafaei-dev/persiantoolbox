@@ -101,6 +101,15 @@ test('sets a new password with a synthetic challenge, rejects replay and old ses
       data: { token, password: newPassword },
     });
     expect(replay.status()).toBe(400);
+    // A mail client can reopen a link in the same tab without reloading the document.
+    await page.goto(`/reset-password#token=${token}`);
+    await expect(page.getByLabel('رمز عبور جدید', { exact: true })).toHaveValue('');
+    await expect(page.getByText('لطفاً دوباره وارد شوید.', { exact: false })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/reset-password$/);
+    await page.getByLabel('رمز عبور جدید', { exact: true }).fill(newPassword);
+    await page.getByLabel('تکرار رمز عبور', { exact: true }).fill(newPassword);
+    await page.getByRole('button', { name: 'تعیین رمز عبور' }).click();
+    await expect(page.getByText('لینک بازیابی نامعتبر یا منقضی شده است.')).toBeVisible();
     await page.goto('/account');
     await page.getByLabel('ایمیل', { exact: true }).fill(email);
     await page.getByLabel('رمز عبور', { exact: true }).fill(newPassword);
