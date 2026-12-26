@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
-import { useExportToken } from '@/shared/hooks/useExportToken';
+import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
+import { getCleanExportCreditCost } from '@/lib/export-products';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
-import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
 import type {
   EmploymentData,
   EmploymentTemplateId,
@@ -73,8 +73,6 @@ type Props = {
 export default function EmploymentContractForm({ isPremium: premiumOverride = false }: Props) {
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
-  const exportPending = useRef(false);
-  const [isExporting, setIsExporting] = useState(false);
   const [data, setData] = useState<EmploymentData>(INITIAL_DATA);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
@@ -82,14 +80,6 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
   const [errors, setErrors] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'form' | 'preview' | 'export'>('form');
   const [selectedPremiumClauses, setSelectedPremiumClauses] = useState<string[]>([]);
-  const { requestToken, confirmExport, cancelReservation } = useExportToken();
-  const {
-    trackExportClick,
-    trackUpgradeView,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  } = useExportFunnel('employment-contract', 'employment-contract', isPremium);
 
   const featureGate = isPremium ? FEATURE_GATES.premium : FEATURE_GATES.free;
 
@@ -151,6 +141,27 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
     [data, featureGate.hasWatermark, featureGate.canAddCustomClauses, selectedPremiumClauses],
   );
 
+  const {
+    isExporting,
+    notice,
+    exportError,
+    resetDownload,
+    handleExportPdf,
+    handleExportDocx,
+    trackExportClick,
+    trackUpgradeView,
+  } = useContractDownload({
+    product: 'employment-contract',
+    filename: 'قرارداد-کار',
+    html,
+    premium: isPremium,
+    accepted: disclaimerAccepted,
+    validate: () => validateEmployment(data),
+    setErrors,
+    pdf: downloadPdf,
+    docx: downloadDocx,
+  });
+
   const handleExportHtml = useCallback(() => {
     if (!html) {
       return;
@@ -166,111 +177,6 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
     trackExportClick('print');
     exportAsPrintableHtml(html);
   }, [html, trackExportClick]);
-
-  const handleExportPdf = useCallback(async () => {
-    if (exportPending.current) {
-      return;
-    }
-    exportPending.current = true;
-    setIsExporting(true);
-    setErrors([]);
-    try {
-      if (!html) {
-        return;
-      }
-      trackExportClick('pdf');
-      if (featureGate.hasWatermark) {
-        await downloadPdf(html, 'قرارداد-کار.pdf');
-        return;
-      }
-      const result = await requestToken('employment-contract');
-      if (!result) {
-        trackTokenIssued('pdf', 'error');
-        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-        return;
-      }
-      trackTokenIssued('pdf', 'success');
-      try {
-        await downloadPdf(html, 'قرارداد-کار.pdf');
-        if (result.reservationId) {
-          await confirmExport(result.reservationId);
-          trackExportConfirm('pdf');
-        }
-      } catch {
-        if (result.reservationId) {
-          await cancelReservation(result.reservationId);
-          trackExportCancel('pdf');
-        }
-        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
-      }
-    } catch {
-      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
-    } finally {
-      exportPending.current = false;
-      setIsExporting(false);
-    }
-  }, [
-    html,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
-
-  const handleExportDocx = useCallback(async () => {
-    if (exportPending.current) {
-      return;
-    }
-    exportPending.current = true;
-    setIsExporting(true);
-    setErrors([]);
-    try {
-      trackExportClick('docx');
-      if (featureGate.hasWatermark) {
-        await downloadDocx(html, 'قرارداد-کار.docx');
-        return;
-      }
-      const result = await requestToken('employment-contract');
-      if (!result) {
-        trackTokenIssued('docx', 'error');
-        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-        return;
-      }
-      trackTokenIssued('docx', 'success');
-      try {
-        await downloadDocx(html, 'قرارداد-کار.docx');
-        if (result.reservationId) {
-          await confirmExport(result.reservationId);
-          trackExportConfirm('docx');
-        }
-      } catch {
-        if (result.reservationId) {
-          await cancelReservation(result.reservationId);
-          trackExportCancel('docx');
-        }
-        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
-      }
-    } catch {
-      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
-    } finally {
-      exportPending.current = false;
-      setIsExporting(false);
-    }
-  }, [
-    html,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
 
   const isTemplateLocked = (id: EmploymentTemplateId) =>
     !featureGate.availableTemplates.includes(id);
@@ -296,7 +202,13 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
           <button
             key={tab}
             type="button"
+            disabled={isExporting}
             onClick={() => {
+              if (tab === 'form') {
+                setDisclaimerAccepted(false);
+                resetDownload();
+                setErrors([]);
+              }
               if (tab === 'preview' || tab === 'export') {
                 const errs = validateEmployment(data);
                 setErrors(errs);
@@ -335,6 +247,21 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
         </div>
       ) : null}
 
+      {activeTab === 'export' && (
+        <div className="space-y-2 text-sm text-(--text-secondary)">
+          <p>
+            هزینه خروجی تمیز PDF یا Word{' '}
+            {getCleanExportCreditCost('employment-contract').toLocaleString('fa-IR')} اعتبار است.
+          </p>
+          {isExporting ? <p role="status">در حال آماده‌سازی فایل…</p> : null}
+          {exportError ? (
+            <p role="alert" className="text-danger">
+              {exportError}
+            </p>
+          ) : null}
+          {notice ? <p role="status">{notice}</p> : null}
+        </div>
+      )}
       {errors.length > 0 && (
         <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
           {errors.map((e, i) => (
@@ -672,6 +599,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
+                disabled={isExporting}
                 checked={disclaimerAccepted}
                 onChange={(e) => setDisclaimerAccepted(e.target.checked)}
                 className="mt-1 h-4 w-4 shrink-0 rounded border-(--border-light) text-primary"
@@ -747,10 +675,14 @@ function FormField({
   placeholder?: string;
   disabled?: boolean;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm text-(--text-secondary) mb-1">{label}</label>
+      <label htmlFor={id} className="block text-sm text-(--text-secondary) mb-1">
+        {label}
+      </label>
       <input
+        id={id}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}

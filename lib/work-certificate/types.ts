@@ -1,3 +1,6 @@
+import { checkAmount, checkDate } from '@/lib/contract-tools/standalone-validation';
+import { contractNationalId } from '@/lib/contract-tools/field-values';
+
 export type CertificateTemplateId = 'formal' | 'modern' | 'bilingual';
 
 export interface WorkCertificateData {
@@ -47,14 +50,6 @@ export const PRIVACY_TEXT =
 
 export const WATERMARK_TEXT = 'پیش‌نویس — ساخته‌شده با PersianToolbox';
 
-function isCalendarDate(value: string): boolean {
-  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
 export function validateCertificate(data: WorkCertificateData): string[] {
   const errors: string[] = [];
   if (!data.employeeName.trim()) {
@@ -78,23 +73,24 @@ export function validateCertificate(data: WorkCertificateData): string[] {
   if (!data.certificateDate.trim()) {
     errors.push('تاریخ صدور گواهی الزامی است');
   }
-  for (const [value, label] of [
-    [data.startDate, 'تاریخ شروع'],
-    [data.certificateDate, 'تاریخ صدور گواهی'],
-    [data.isCurrent ? undefined : data.endDate, 'تاریخ پایان'],
-  ] as const) {
-    if (value?.trim() && !isCalendarDate(value)) {
-      errors.push(`${label} باید یک تاریخ معتبر باشد`);
-    }
+  if (data.nationalId?.trim() && !contractNationalId(data.nationalId)) {
+    errors.push('کد ملی کارمند معتبر نیست');
   }
-  if (
-    !data.isCurrent &&
-    data.endDate &&
-    isCalendarDate(data.startDate) &&
-    isCalendarDate(data.endDate) &&
-    data.endDate < data.startDate
-  ) {
+  checkAmount(errors, 'آخرین حقوق', data.salary ?? '');
+  const start = checkDate(errors, 'تاریخ شروع', data.startDate);
+  const issued = checkDate(errors, 'تاریخ صدور گواهی', data.certificateDate);
+  const end = data.isCurrent ? null : checkDate(errors, 'تاریخ پایان', data.endDate ?? '');
+  if (!data.isCurrent && !data.endDate?.trim()) {
+    errors.push('تاریخ پایان کار الزامی است');
+  }
+  if (start !== null && issued !== null && issued < start) {
+    errors.push('تاریخ صدور نباید قبل از شروع کار باشد');
+  }
+  if (start !== null && end !== null && end < start) {
     errors.push('تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد');
+  }
+  if (end !== null && issued !== null && issued < end) {
+    errors.push('تاریخ صدور نباید قبل از پایان کار باشد');
   }
   return errors;
 }

@@ -22,6 +22,7 @@ import {
   PRIVACY_TEXT,
   validateProfile,
   validateExperiences,
+  validateCoverLetter,
 } from '@/lib/career-documents/types';
 import { DOCUMENT_TYPES, FEATURE_GATES } from '@/lib/career-documents/schemas';
 import { renderDocument } from '@/lib/career-documents/render';
@@ -262,14 +263,17 @@ export default function CareerWizard({
       case 'experience':
         return validateExperiences(experiences);
       case 'summary':
-        if (!summary.trim() && !isCoverLetter) {
+        if (isCoverLetter) {
+          return validateCoverLetter(profile, coverLetterBody);
+        }
+        if (!summary.trim()) {
           return ['خلاصه حرفه‌ای الزامی است'];
         }
         return [];
       default:
         return [];
     }
-  }, [step, profile, experiences, summary, isCoverLetter]);
+  }, [step, profile, experiences, summary, isCoverLetter, coverLetterBody]);
 
   const goNext = useCallback(() => {
     const errors = validateCurrentStep();
@@ -320,22 +324,36 @@ export default function CareerWizard({
     });
   }, [draft, featureGate, rtl]);
 
+  const validateOutput = useCallback(() => {
+    const errors = isCoverLetter
+      ? validateCoverLetter(profile, coverLetterBody)
+      : [
+          ...validateProfile(profile),
+          ...validateExperiences(experiences),
+          ...(!summary.trim() ? ['خلاصه حرفه‌ای الزامی است'] : []),
+        ];
+    if (errors.length) {
+      setStepErrors(errors);
+    }
+    return !errors.length;
+  }, [isCoverLetter, profile, coverLetterBody, experiences, summary]);
+
   const handleExportHtml = useCallback(() => {
-    if (!html) {
+    if (!html || !validateOutput()) {
       return;
     }
     trackExportClick('html');
     const title = DOCUMENT_TYPES.find((t) => t.documentType === documentType)?.title ?? 'document';
     exportAsHtml(html, `${title}.html`);
-  }, [html, documentType, trackExportClick]);
+  }, [html, documentType, trackExportClick, validateOutput]);
 
   const handlePrint = useCallback(() => {
-    if (!html) {
+    if (!html || !validateOutput()) {
       return;
     }
     trackExportClick('print');
     exportAsPrintableHtml(html);
-  }, [html, trackExportClick]);
+  }, [html, trackExportClick, validateOutput]);
 
   const handlePaidExport = useCallback(
     async (format: 'pdf' | 'docx') => {
@@ -344,7 +362,8 @@ export default function CareerWizard({
         !html ||
         !featureGate?.[format === 'pdf' ? 'canExportPdf' : 'canExportDocx'] ||
         !isPremium ||
-        exportPending.current
+        exportPending.current ||
+        !validateOutput()
       ) {
         return;
       }
@@ -368,13 +387,17 @@ export default function CareerWizard({
             await downloadDocx(draft, filename);
           }
           if (result.reservationId) {
-            await confirmExport(result.reservationId);
+            if (!(await confirmExport(result.reservationId))) {
+              setStepErrors(['ثبت مصرف اعتبار تأیید نشد. مانده اعتبار را در حساب بررسی کنید.']);
+              return;
+            }
             trackExportConfirm(format);
           }
         } catch {
           if (result.reservationId) {
-            await cancelReservation(result.reservationId);
-            trackExportCancel(format);
+            if (await cancelReservation(result.reservationId)) {
+              trackExportCancel(format);
+            }
           }
           setStepErrors([
             'خطا در دانلود خروجی. اگر اعتباری کسر شده است، وضعیت آن را در حساب خود بررسی کنید.',
@@ -401,6 +424,7 @@ export default function CareerWizard({
       trackTokenIssued,
       trackExportConfirm,
       trackExportCancel,
+      validateOutput,
     ],
   );
 

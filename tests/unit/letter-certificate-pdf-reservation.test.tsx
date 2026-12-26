@@ -21,6 +21,7 @@ vi.mock('@/shared/hooks/useExportToken', () => ({
     requestToken: state.reserve,
     confirmExport: state.confirm,
     cancelReservation: state.cancel,
+    reset: vi.fn(),
   }),
 }));
 vi.mock('@/lib/document-pdf/download', () => ({ downloadDocumentPdf: state.download }));
@@ -65,6 +66,8 @@ vi.mock('@/lib/formal-letter/draft-storage', async (original) => ({
 beforeEach(() => {
   vi.resetAllMocks();
   state.reserve.mockResolvedValue({ reservationId: 'synthetic-reservation' });
+  state.confirm.mockResolvedValue(true);
+  state.cancel.mockResolvedValue(true);
 });
 
 it('associates the formal letter controls with their visible labels', () => {

@@ -18,7 +18,7 @@ export async function createContractDocx(
     throw new Error('Contract content unavailable');
   }
   const children: Paragraph[] = [];
-  const paragraph = (text: string, heading = false, title = false) => {
+  const paragraph = (text: string, heading = false, title = false, paragraphRtl = rtl) => {
     const trimmed = text.trim();
     if (!trimmed) {
       return;
@@ -26,10 +26,14 @@ export async function createContractDocx(
     const bodySize = heading ? 24 : 22;
     children.push(
       new Paragraph({
-        bidirectional: rtl,
+        bidirectional: paragraphRtl,
         alignment: title ? AlignmentType.CENTER : AlignmentType.START,
         spacing: { before: heading ? 180 : 0, after: 90 },
-        children: wordTextRuns(trimmed, { bold: heading, size: title ? 30 : bodySize }, rtl),
+        children: wordTextRuns(
+          trimmed,
+          { bold: heading, size: title ? 30 : bodySize },
+          paragraphRtl,
+        ),
       }),
     );
   };
@@ -106,7 +110,7 @@ export async function createContractDocx(
       return;
     }
     if (heading || element.matches('p') || !element.children.length) {
-      paragraph(element.textContent ?? '', heading, title);
+      paragraph(element.textContent ?? '', heading, title, rtl && !element.closest('[dir="ltr"]'));
       return;
     }
     for (const child of element.children) {

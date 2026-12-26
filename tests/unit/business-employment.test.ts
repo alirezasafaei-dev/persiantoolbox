@@ -34,12 +34,12 @@ import type { EmploymentData } from '@/lib/business-employment/types';
 function makeValidData(overrides?: Partial<EmploymentData>): EmploymentData {
   return {
     employerName: 'شرکت فناوری نوین',
-    employerNationalId: '۱۲۳۴۵۶۷۸۹۰',
+    employerNationalId: '۰۰۱۲۳۴۵۶۷۹',
     employerPhone: '۰۲۱۱۲۳۴۵۶۷۸',
     employerAddress: 'تهران، خیابان ولیعصر، خیابان مطهری',
     employerEconomicCode: '۱۲۳۴۵۶۷۸۹۰۱',
     employeeName: 'علی محمدی',
-    employeeNationalId: '۰۹۸۷۶۵۴۳۲۱',
+    employeeNationalId: '۰۰۹۸۷۶۵۴۳۴',
     employeePhone: '۰۹۱۲۱۲۳۴۵۶۷',
     employeeAddress: 'تهران، خیابان انقلاب',
     employeeFatherName: 'حسین',
@@ -50,7 +50,7 @@ function makeValidData(overrides?: Partial<EmploymentData>): EmploymentData {
     startDate: '2024-01-01',
     endDate: '2026-12-31',
     contractType: 'fixed-term',
-    probationaryPeriod: 'سه ماه',
+    probationaryPeriod: '۳۰',
     baseSalary: '۱۰۰۰۰۰۰۰۰',
     housingAllowance: '۱۰۰۰۰۰۰۰',
     foodAllowance: '۵۰۰۰۰۰۰',
