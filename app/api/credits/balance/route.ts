@@ -41,14 +41,17 @@ export async function GET(request: Request) {
 
     const balance = await getCreditBalance(user.id);
 
-    return NextResponse.json({
-      ok: true,
-      ...balance,
-      creditsRemaining: Math.max(0, balance.monthlyLimit - balance.monthlyUsed),
-    });
-  } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : 'خطای داخلی' },
+      {
+        ok: true,
+        ...balance,
+        creditsRemaining: Math.max(0, balance.monthlyLimit - balance.monthlyUsed),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: 'بررسی مانده اعتبار امکان‌پذیر نشد.' },
       { status: 500 },
     );
   }

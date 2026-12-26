@@ -24,13 +24,17 @@ export default function ProfileHeader({
   return (
     <section className="section-surface p-6 md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl md:text-3xl font-black text-(--text-primary)">حساب کاربری</h1>
-          <div className="flex items-center gap-2 mt-1">
-            <p className="text-(--text-secondary)">{user.email}</p>
+          <div className="flex flex-wrap items-center gap-2 mt-1">
+            <p dir="ltr" className="min-w-0 wrap-anywhere text-(--text-secondary)">
+              {user.email}
+            </p>
             {subscription && subscription.status === 'active' ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-[rgb(var(--color-primary-rgb)/0.12)] px-2.5 py-0.5 text-xs font-bold text-primary">
-                ⭐ پریمیوم
+                {subscription.planId === 'trial' || subscription.planId === 'pack-3'
+                  ? 'اعتبار مدت‌دار'
+                  : 'اشتراک فعال'}
               </span>
             ) : null}
             {user.role && (user.role === 'admin' || user.role === 'editor') ? (
@@ -50,8 +54,10 @@ export default function ProfileHeader({
               <>
                 <span className="rounded-full bg-(--surface-2) px-2.5 py-1">
                   پلن:{' '}
-                  {SUBSCRIPTION_PLANS.find((p) => p.id === subscription.planId)?.title ??
-                    subscription.planId}
+                  {subscription.planId === 'trial'
+                    ? 'هدیه ثبت‌نام'
+                    : (SUBSCRIPTION_PLANS.find((p) => p.id === subscription.planId)?.title ??
+                      'اشتراک')}
                 </span>
                 <span className="rounded-full bg-(--surface-2) px-2.5 py-1">
                   انقضا: {formatDateShort(subscription.expiresAt)}

@@ -57,9 +57,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'بدنه درخواست نامعتبر است.' }, { status: 400 });
   }
 
-  const { product } = body as { product?: string };
+  const { product } = (body ?? {}) as { product?: unknown };
 
-  if (!product || !isExportProduct(product)) {
+  if (typeof product !== 'string' || !isExportProduct(product)) {
     return NextResponse.json({ ok: false, error: 'محصول نامعتبر است.' }, { status: 400 });
   }
 
@@ -76,34 +76,17 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: false,
       error: creditCheck.error,
-      creditsRemaining: 0,
+      creditsRemaining: creditCheck.creditsRemaining,
       upgradeUrl: creditCheck.upgradeUrl ?? '/pricing',
       topUpUrl: '/pricing',
     });
   }
 
-  if (creditCheck.retryToken) {
-    const payload = createExportTokenPayload(user.id, product);
-    const token = signExportToken(payload);
-
-    logger.info('Export token issued (retry window)', {
-      userId: user.id,
-      product,
-      retryTxId: creditCheck.retryToken,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      token,
-      expiresAt: new Date(payload.expiresAt).toISOString(),
-      creditsRemaining: creditCheck.creditsRemaining,
-      retry: true,
-    });
-  }
-
-  let reservation: Awaited<ReturnType<typeof reserveCredit>>;
+  let reservation: Awaited<ReturnType<typeof reserveCredit>> | undefined;
   try {
-    reservation = await reserveCredit(user.id, product);
+    if (!creditCheck.retryToken) {
+      reservation = await reserveCredit(user.id, product);
+    }
   } catch (error) {
     // Another request can legitimately consume the last credit after the
     // initial balance check. Treat that as a normal denial, not a server crash.
@@ -119,7 +102,12 @@ export async function POST(request: Request) {
         {
           ok: false,
           error: 'اعتبار یا دسترسی خروجی تغییر کرده است. لطفاً وضعیت حساب را بررسی کنید.',
-          creditsRemaining: 0,
+          creditsRemaining:
+            error instanceof Error &&
+            'creditsRemaining' in error &&
+            typeof error.creditsRemaining === 'number'
+              ? error.creditsRemaining
+              : 0,
           upgradeUrl: '/pricing',
         },
         { status: 409 },
@@ -128,23 +116,26 @@ export async function POST(request: Request) {
     throw error;
   }
 
-  const payload = createExportTokenPayload(user.id, product);
-  const token = signExportToken(payload);
-
-  logger.info('Export token issued (credit reserved)', {
-    userId: user.id,
-    product,
-    reservationId: reservation.reservationId,
-    creditsRemaining: reservation.creditsRemaining,
-  });
-
-  return NextResponse.json({
-    ok: true,
-    token,
-    expiresAt: new Date(payload.expiresAt).toISOString(),
-    creditsRemaining: reservation.creditsRemaining,
-    reservationId: reservation.reservationId,
-  });
+  try {
+    const payload = createExportTokenPayload(user.id, product);
+    const token = signExportToken(payload);
+    return NextResponse.json({
+      ok: true,
+      token,
+      expiresAt: new Date(payload.expiresAt).toISOString(),
+      creditsRemaining: reservation?.creditsRemaining ?? creditCheck.creditsRemaining,
+      ...(reservation ? { reservationId: reservation.reservationId } : { retry: true }),
+    });
+  } catch {
+    if (reservation) {
+      // An unavailable database is reconciled by the bounded stale-hold cleanup.
+      await cancelReservation(reservation.reservationId, user.id).catch(() => false);
+    }
+    return NextResponse.json(
+      { ok: false, error: 'صدور مجوز خروجی امکان‌پذیر نشد. کمی بعد دوباره تلاش کنید.' },
+      { status: 503 },
+    );
+  }
 }
 
 export async function PATCH(request: Request) {
@@ -171,24 +162,31 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: false, error: 'بدنه درخواست نامعتبر است.' }, { status: 400 });
   }
 
-  const { reservationId, action } = body as { reservationId?: string; action?: string };
+  const { reservationId, action } = (body ?? {}) as { reservationId?: unknown; action?: unknown };
 
-  if (!reservationId || !action) {
+  if (
+    typeof reservationId !== 'string' ||
+    !reservationId.trim() ||
+    reservationId.length > 128 ||
+    !action
+  ) {
     return NextResponse.json(
       { ok: false, error: 'فیلدهای الزامی وارد نشده‌اند.' },
       { status: 400 },
     );
   }
 
-  if (action === 'confirm') {
-    await confirmExport(reservationId, user.id);
-    return NextResponse.json({ ok: true });
+  if (action !== 'confirm' && action !== 'cancel') {
+    return NextResponse.json({ ok: false, error: 'عملیات نامعتبر است.' }, { status: 400 });
   }
-
-  if (action === 'cancel') {
-    await cancelReservation(reservationId, user.id);
-    return NextResponse.json({ ok: true });
-  }
-
-  return NextResponse.json({ ok: false, error: 'عملیات نامعتبر است.' }, { status: 400 });
+  const settled =
+    action === 'confirm'
+      ? await confirmExport(reservationId, user.id)
+      : await cancelReservation(reservationId, user.id);
+  return settled
+    ? NextResponse.json({ ok: true })
+    : NextResponse.json(
+        { ok: false, error: 'وضعیت رزرو تغییر کرده یا معتبر نیست. مانده اعتبار را بررسی کنید.' },
+        { status: 409 },
+      );
 }

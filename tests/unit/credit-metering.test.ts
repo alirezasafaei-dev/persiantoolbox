@@ -29,8 +29,8 @@ function mockSubscription(planId: string) {
     userId: 'user-1',
     planId,
     status: 'active' as const,
-    startDate: '2026-01-01T00:00:00Z',
-    endDate: '2026-12-31T23:59:59Z',
+    startDate: new Date(Date.now() - 3_600_000).toISOString(),
+    endDate: new Date(Date.now() + 86_400_000).toISOString(),
     autoRenew: true,
   };
 }
@@ -69,13 +69,20 @@ describe('Credit Metering', () => {
           return subscription
             ? {
                 rows: [
-                  { plan_id: subscription.planId, expires_at: Date.parse(subscription.endDate) },
+                  {
+                    id: subscription.id,
+                    plan_id: subscription.planId,
+                    started_at: Date.parse(subscription.startDate),
+                    expires_at: Date.parse(subscription.endDate),
+                  },
                 ],
                 rowCount: 1,
               }
             : { rows: [], rowCount: 0 };
         }
         if (sql.includes("status = 'confirmed'")) return retryResponse;
+        if (sql.includes('AS used FROM export_transactions'))
+          return { rows: [{ used: '0' }], rowCount: 1 };
         if (sql.includes('WITH stale AS')) return Promise.resolve({ rows: [], rowCount: 0 });
         return mockQuery(sql, params);
       }) as typeof query),
@@ -256,6 +263,7 @@ describe('Credit Metering', () => {
         expect.any(Number),
         expect.any(Number),
         expect.any(Number),
+        false,
       ]);
       expect(txQuery.mock.calls[2]?.[0]).toContain('monthly_reset_at >= $4');
       expect(txQuery.mock.calls[2]?.[0]).toContain('daily_used - 1');
