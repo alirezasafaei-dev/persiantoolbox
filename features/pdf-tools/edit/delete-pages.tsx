@@ -204,6 +204,12 @@ export default function DeletePagesPage() {
             </label>
             <input
               id="delete-pages-input"
+              aria-invalid={remainingCount === null || remainingCount <= 0}
+              aria-describedby={
+                remainingCount === null || remainingCount <= 0
+                  ? 'delete-pages-validation'
+                  : undefined
+              }
               type="text"
               value={pagesInput}
               disabled={busy}
@@ -219,7 +225,14 @@ export default function DeletePagesPage() {
             </div>
           </div>
 
-          {typeof remainingCount === 'number' && (
+          {(remainingCount === null || remainingCount <= 0) && (
+            <p id="delete-pages-validation" className="text-xs text-danger">
+              {remainingCount === 0
+                ? 'دست‌کم یک صفحه باید در فایل باقی بماند.'
+                : 'شماره صفحه یا بازه‌ای معتبر وارد کنید.'}
+            </p>
+          )}
+          {typeof remainingCount === 'number' && remainingCount > 0 && (
             <div className="text-xs text-(--text-muted)">
               پس از حذف، {remainingCount.toLocaleString('fa-IR')} صفحه باقی می ماند.
             </div>
@@ -234,7 +247,11 @@ export default function DeletePagesPage() {
             >
               تغییر فایل
             </Button>
-            <Button type="button" onClick={onDelete} disabled={busy}>
+            <Button
+              type="button"
+              onClick={onDelete}
+              disabled={busy || remainingCount === null || remainingCount <= 0}
+            >
               {busy ? 'در حال حذف...' : 'حذف صفحات'}
             </Button>
           </div>

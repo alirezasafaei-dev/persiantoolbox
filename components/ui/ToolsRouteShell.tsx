@@ -11,6 +11,9 @@ import { TOOL_METADATA_OVERRIDES } from '@/lib/tool-metadata-overrides';
 
 export default function ToolsRouteShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '';
+  const isDesktopGuide =
+    pathname.replace(/\/$/, '') === '/pdf-tools/convert/word-to-pdf' &&
+    process.env['NEXT_PUBLIC_WORD_PDF_PREVIEW'] !== '1';
   const shouldHideFooter = pathname === '/tools/specialized' || pathname === '/tools/specialized/';
 
   // Generate breadcrumbs using Persian route labels
@@ -40,12 +43,18 @@ export default function ToolsRouteShell({ children }: { children: ReactNode }) {
         <div className="col-span-full min-w-0 w-full">
           <Breadcrumbs items={breadcrumbItems} />
         </div>
-        <ToolTierBadge />
-        <div className="inline-flex items-center gap-2 rounded-full border border-[rgb(var(--color-success-rgb)/0.35)] bg-[rgb(var(--color-success-rgb)/0.12)] px-3 py-1 text-xs font-semibold text-[var(--color-success)]">
-          {getTierByPath(pathname) === 'Online-Required'
-            ? 'نیازمند اتصال اینترنت'
-            : 'اجرای محلی فعال'}
-        </div>
+        {isDesktopGuide ? (
+          <span className="text-sm text-(--text-secondary)">راهنمای Word و LibreOffice</span>
+        ) : (
+          <ToolTierBadge />
+        )}
+        {!isDesktopGuide && (
+          <div className="inline-flex items-center gap-2 rounded-full border border-[rgb(var(--color-success-rgb)/0.35)] bg-[rgb(var(--color-success-rgb)/0.12)] px-3 py-1 text-xs font-semibold text-[var(--color-success)]">
+            {getTierByPath(pathname) === 'Online-Required'
+              ? 'نیازمند اتصال اینترنت'
+              : 'اجرای محلی فعال'}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -235,7 +235,7 @@ export default function RotatePagesPage() {
             >
               تغییر فایل
             </Button>
-            <Button type="button" onClick={onRotate} disabled={busy}>
+            <Button type="button" onClick={onRotate} disabled={busy || !file || !totalPages}>
               {busy ? 'در حال چرخش...' : 'چرخش صفحات'}
             </Button>
           </div>

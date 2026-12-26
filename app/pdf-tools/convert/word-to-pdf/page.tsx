@@ -1,4 +1,3 @@
-import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import RelatedTools from '@/components/ui/RelatedTools';
 import WordToPdfGuide from '@/features/pdf-tools/convert/word-to-pdf';
@@ -25,9 +24,6 @@ export default function WordToPdfRoute() {
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-4 md:py-8">
       <BreadcrumbSchema
         items={breadcrumbs.map(({ label, href }) => ({ name: label, url: `${siteUrl}${href}` }))}
-      />
-      <Breadcrumbs
-        items={breadcrumbs.map((item) => ({ ...item, current: item.href === guide.path }))}
       />
       <WordToPdfGuide />
       {process.env['NEXT_PUBLIC_WORD_PDF_PREVIEW'] === '1' ? <WordToPdfPreview /> : null}

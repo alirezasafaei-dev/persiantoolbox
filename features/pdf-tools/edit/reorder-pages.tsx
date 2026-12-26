@@ -192,6 +192,8 @@ export default function ReorderPagesPage() {
             </label>
             <input
               id="reorder-pages-input"
+              aria-invalid={isValidPreview === false}
+              aria-describedby={isValidPreview === false ? 'reorder-pages-validation' : undefined}
               type="text"
               value={pagesInput}
               disabled={!file || busy}
@@ -208,7 +210,9 @@ export default function ReorderPagesPage() {
           </div>
 
           {isValidPreview === false && (
-            <div className="text-xs text-danger">ترتیب صفحات کامل یا یکتا نیست.</div>
+            <div id="reorder-pages-validation" className="text-xs text-danger">
+              ترتیب صفحات کامل یا یکتا نیست.
+            </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -220,7 +224,11 @@ export default function ReorderPagesPage() {
             >
               تغییر فایل
             </Button>
-            <Button type="button" onClick={onReorder} disabled={busy || !file}>
+            <Button
+              type="button"
+              onClick={onReorder}
+              disabled={busy || !file || isValidPreview !== true}
+            >
               {busy ? 'در حال جابجایی...' : 'جابجایی صفحات'}
             </Button>
           </div>
