@@ -3,6 +3,7 @@ import { Client } from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelReservation,
+  checkCredits,
   cleanupStaleReservations,
   confirmExport,
   getOrCreateBalance,
@@ -12,6 +13,7 @@ import {
 import { query } from '@/lib/server/db';
 import { getTehranCreditPeriods } from '@/lib/server/tehran-credit-period';
 import { up as exportCreditMigration } from '@/lib/server/migrations/add-export-credits';
+import { getActiveSubscription } from '@/lib/subscriptions/subscription-manager';
 
 const database = process.env['PT_CREDIT_TEST_DATABASE_URL'];
 let userId: string;
@@ -458,5 +460,230 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
     } finally {
       await query('ALTER TABLE export_credits DROP CONSTRAINT fixture_no_refund');
     }
+  });
+});
+
+describe.skipIf(!database)('One-time grants on disposable PostgreSQL', () => {
+  const boundary = Date.UTC(2026, 11, 31, 20, 30);
+  const day = 86_400_000;
+  const start = boundary - 2 * 60 * 60_000;
+  let owner: string;
+  let subscription: string;
+
+  beforeEach(async () => {
+    const url = new URL(database ?? '');
+    if (
+      url.protocol !== 'postgresql:' ||
+      url.host !== '127.0.0.1:54341' ||
+      url.pathname !== '/pt_credit_fixture'
+    ) {
+      throw new Error('Expected dedicated loopback credit fixture');
+    }
+    vi.stubEnv('DATABASE_URL', url.toString());
+    await exportCreditMigration();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    owner = randomUUID();
+    subscription = randomUUID();
+    await query('INSERT INTO users (id,email,password_hash,created_at) VALUES ($1,$2,$3,$4)', [
+      owner,
+      `${owner}@example.invalid`,
+      'fixture',
+      start,
+    ]);
+  });
+
+  afterEach(async () => {
+    if (owner) {
+      await query('DELETE FROM payment_fulfillments WHERE subscription_id=$1', [subscription]);
+      await query('DELETE FROM export_transactions WHERE user_id=$1', [owner]);
+      await query('DELETE FROM export_credits WHERE user_id=$1', [owner]);
+      await query('DELETE FROM subscriptions WHERE user_id=$1', [owner]);
+      await query('DELETE FROM payments WHERE user_id=$1', [owner]);
+      await query('DELETE FROM users WHERE id=$1', [owner]);
+    }
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  async function grant(plan: string, from = start, days = plan === 'trial' ? 7 : 30) {
+    await query(
+      "INSERT INTO subscriptions (id,user_id,plan_id,status,started_at,expires_at) VALUES ($1,$2,$3,'active',$4,$5)",
+      [subscription, owner, plan, from, from + days * day],
+    );
+  }
+
+  async function spend(product: string) {
+    const tx = await reserveCredit(owner, product);
+    await confirmExport(tx.reservationId, owner);
+    return tx;
+  }
+
+  async function renewal(
+    from: number,
+    status = 'completed',
+    recordedStart: number | string = from,
+  ) {
+    const id = randomUUID();
+    await query(
+      "INSERT INTO payments (id,user_id,amount,method,status,created_at,metadata) VALUES ($1,$2,49000,'zarinpal',$3,$4,$5)",
+      [id, owner, status, start, JSON.stringify({ planId: 'pack-3' })],
+    );
+    await query(
+      "INSERT INTO payment_fulfillments (payment_id,subscription_id,fulfillment_type,fulfilled_at,metadata) VALUES ($1,$2,'subscription',$3,$4)",
+      [
+        id,
+        subscription,
+        start,
+        JSON.stringify({
+          planId: 'pack-3',
+          coverageStartAt: recordedStart,
+          coverageEndAt: from + 30 * day,
+        }),
+      ],
+    );
+  }
+
+  it.each(['trial', 'pack-3'])(
+    'keeps an exhausted %s exhausted after a new Tehran month',
+    async (plan) => {
+      await grant(plan);
+      if (plan === 'pack-3') await spend('lease-agreement');
+      expect((await spend('career')).creditsRemaining).toBe(0);
+      vi.setSystemTime(boundary);
+      expect(await getCreditBalance(owner)).toMatchObject({
+        monthlyUsed: plan === 'trial' ? 1 : 3,
+        dailyUsed: 0,
+      });
+      expect(await checkCredits(owner, 'business')).toMatchObject({
+        allowed: false,
+        creditsRemaining: 0,
+      });
+      await expect(reserveCredit(owner, 'business')).rejects.toThrow('Monthly credit limit');
+      vi.setSystemTime(start + (plan === 'trial' ? 7 : 30) * day);
+      expect((await getCreditBalance(owner)).planId).toBe('free');
+    },
+  );
+
+  it('retains a single remaining credit across the boundary even when two reserves compete', async () => {
+    await grant('pack-3');
+    await spend('lease-agreement');
+    vi.setSystemTime(boundary + 1);
+    expect(await checkCredits(owner, 'sale-agreement')).toMatchObject({
+      allowed: false,
+      creditsRemaining: 1,
+    });
+    const results = await Promise.allSettled([
+      reserveCredit(owner, 'business'),
+      reserveCredit(owner, 'career'),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 3, dailyUsed: 1 });
+  });
+
+  it('retains a legacy calendar counter and reconciles a later reset from only the current ledger', async () => {
+    await grant('pack-3');
+    await spend('lease-agreement');
+    const month = getTehranCreditPeriods(start).monthStart;
+    await query('UPDATE export_credits SET monthly_reset_at=$2 WHERE user_id=$1', [owner, month]);
+    vi.setSystemTime(boundary);
+    expect((await getCreditBalance(owner)).monthlyUsed).toBe(2);
+    await query(
+      'UPDATE export_credits SET monthly_used=0,monthly_reset_at=$2,updated_at=$2 WHERE user_id=$1',
+      [owner, boundary],
+    );
+    expect((await getCreditBalance(owner)).monthlyUsed).toBe(2);
+    expect((await spend('business')).creditsRemaining).toBe(0);
+  });
+
+  it.each(['cancel', 'expire'])(
+    'refunds the same pack across months only once on %s',
+    async (mode) => {
+      await grant('pack-3');
+      vi.setSystemTime(boundary - 60_000);
+      const tx = await reserveCredit(owner, 'lease-agreement');
+      vi.setSystemTime(boundary + 100);
+      await spend('career');
+      expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 3, dailyUsed: 1 });
+      if (mode === 'expire') {
+        vi.setSystemTime(boundary + 11 * 60_000);
+        expect(await cleanupStaleReservations(owner)).toBe(1);
+      }
+      await cancelReservation(tx.reservationId, owner);
+      await cancelReservation(tx.reservationId, owner);
+      expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 1, dailyUsed: 1 });
+    },
+  );
+
+  it('activates a prepaid renewal only at the recorded coverage start and isolates older refunds', async () => {
+    await grant('pack-3', start, 60);
+    const next = start + 30 * day;
+    await renewal(next);
+    await spend('career');
+    vi.setSystemTime(next - 1000);
+    expect((await getCreditBalance(owner)).monthlyUsed).toBe(1);
+    const old = await reserveCredit(owner, 'lease-agreement');
+    vi.setSystemTime(next);
+    expect((await spend('sale-agreement')).creditsRemaining).toBe(1);
+    await cancelReservation(old.reservationId, owner);
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 2, dailyUsed: 1 });
+  });
+
+  it('ignores malformed and unsettled renewal evidence', async () => {
+    await grant('pack-3');
+    await spend('lease-agreement');
+    await renewal(start + 1, 'pending');
+    await renewal(start + 1, 'completed', 'broken');
+    vi.setSystemTime(start + 2000);
+    expect((await getCreditBalance(owner)).monthlyUsed).toBe(2);
+  });
+
+  it('does not open a future-dated grant early', async () => {
+    await grant('pack-3', boundary);
+    expect(await getActiveSubscription(owner)).toBeUndefined();
+    expect((await getCreditBalance(owner)).planId).toBe('free');
+    await expect(reserveCredit(owner, 'business')).rejects.toThrow('No active subscription');
+  });
+
+  it('distinguishes an idempotent retry from an unauthorized or conflicting settlement', async () => {
+    await grant('pack-3');
+    const { reservationId: id } = await reserveCredit(owner, 'lease-agreement');
+    expect(await confirmExport(id, randomUUID())).toBe(false);
+    expect(await cancelReservation(id, randomUUID())).toBe(false);
+    expect(await confirmExport(id, owner)).toBe(true);
+    expect(await confirmExport(id, owner)).toBe(true);
+    expect(await cancelReservation(id, owner)).toBe(false);
+    expect((await getCreditBalance(owner)).monthlyUsed).toBe(2);
+  });
+
+  it('rejects late confirmation and returns the held cost exactly once', async () => {
+    await grant('pack-3');
+    const { reservationId: id } = await reserveCredit(owner, 'lease-agreement');
+    vi.setSystemTime(start + 11 * 60_000);
+    expect(await confirmExport(id, owner)).toBe(false);
+    expect(
+      (await query('SELECT status FROM export_transactions WHERE id=$1', [id])).rows[0],
+    ).toEqual({ status: 'expired' });
+    expect(await cleanupStaleReservations(owner)).toBe(0);
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 0, dailyUsed: 0 });
+  });
+
+  it('keeps a gift debit out of the paid grant when the two commits share a timestamp', async () => {
+    await grant('trial');
+    const { reservationId: gift } = await reserveCredit(owner, 'career');
+    await query("UPDATE subscriptions SET status='canceled' WHERE user_id=$1", [owner]);
+    subscription = randomUUID();
+    await grant('pack-3');
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 0, dailyUsed: 1 });
+    await spend('lease-agreement');
+    await cancelReservation(gift, owner);
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 2, dailyUsed: 1 });
+  });
+
+  it('still resets recurring limits on the first day of a Tehran month', async () => {
+    await grant('basic');
+    await spend('lease-agreement');
+    vi.setSystemTime(boundary);
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 0, dailyUsed: 0 });
   });
 });

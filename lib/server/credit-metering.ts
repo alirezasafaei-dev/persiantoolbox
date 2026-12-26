@@ -22,11 +22,67 @@ type CreditBalanceRow = {
   daily_reset_at: number;
 };
 
+type ActiveSubscription = {
+  id: string;
+  plan_id: CreditPlanId | 'trial';
+  started_at: string | number;
+  expires_at: string | number;
+};
+
+function isOneTimeGrant(planId: string): boolean {
+  return planId === 'trial' || planId === 'pack-3';
+}
+
+async function activeSubscription(q: typeof query, userId: string, now: number) {
+  const result = await q<ActiveSubscription>(
+    `SELECT id, plan_id, started_at, expires_at FROM subscriptions
+      WHERE user_id = $1 AND status = 'active' AND started_at <= $2 AND expires_at > $2
+      ORDER BY expires_at DESC LIMIT 1`,
+    [userId, now],
+  );
+  return result.rows[0];
+}
+
+// Renewing the same plan extends a single subscription row. Only a settled,
+// delivered coverage interval can move the start of the active pack forward.
+async function grantStart(
+  q: typeof query,
+  userId: string,
+  subscription: ActiveSubscription,
+  now: number,
+): Promise<number> {
+  const start = Number(subscription.started_at);
+  if (!Number.isSafeInteger(start) || start <= 0 || start > now) {
+    throw new Error('Credit period unavailable');
+  }
+  if (subscription.plan_id === 'trial') {
+    return start;
+  }
+  const result = await q<{ coverage_start: string | null }>(
+    `WITH delivered AS (
+       SELECT CASE WHEN jsonb_typeof(f.metadata->'coverageStartAt') = 'number'
+                   THEN (f.metadata->>'coverageStartAt')::numeric END AS begins,
+              CASE WHEN jsonb_typeof(f.metadata->'coverageEndAt') = 'number'
+                   THEN (f.metadata->>'coverageEndAt')::numeric END AS ends
+       FROM payment_fulfillments f JOIN payments p ON p.id = f.payment_id
+       WHERE f.subscription_id = $1 AND p.user_id = $2 AND p.status = 'completed'
+         AND f.fulfillment_type = 'subscription' AND f.metadata->>'planId' = 'pack-3'
+         AND p.metadata->>'planId' = 'pack-3'
+     )
+     SELECT max(begins) AS coverage_start FROM delivered
+     WHERE begins >= $3 AND begins <= $4 AND ends > $4 AND ends <= $5
+       AND begins = trunc(begins) AND ends = trunc(ends)`,
+    [subscription.id, userId, start, now, subscription.expires_at],
+  );
+  return Number(result.rows[0]?.coverage_start ?? start);
+}
+
 type CreditTransactionRow = {
   id: string;
   user_id: string;
   product: string;
   credit_cost: number;
+  export_type?: string;
   status: string;
   created_at: number;
 };
@@ -66,17 +122,19 @@ async function getLockedBalance(
   userId: string,
   planId: CreditPlanId | 'trial',
   initialNow: number,
+  subscription?: ActiveSubscription,
 ): Promise<{ balance: CreditBalanceRow; sampledAt: number }> {
   const { monthlyLimit, dailyLimit } = getPlanLimits(planId);
   const { dayStart: initialDay, monthStart: initialMonth } = getTehranCreditPeriods(initialNow);
   const read = () =>
-    q<CreditBalanceRow>(
+    q<CreditBalanceRow & { updated_at: string | number }>(
       `SELECT user_id, plan_id, monthly_used, monthly_limit, daily_used, daily_limit,
-            monthly_reset_at, daily_reset_at
+            monthly_reset_at, daily_reset_at, updated_at
      FROM export_credits WHERE user_id = $1 FOR UPDATE`,
       [userId],
     );
   let row = (await read()).rows[0];
+  const hadBalance = Boolean(row);
   if (!row) {
     // The unique user_id constraint serializes first use even without an existing row.
     await q(
@@ -109,10 +167,37 @@ async function getLockedBalance(
   ) {
     throw new Error('Credit period unavailable');
   }
-  const monthlyUsed =
+  let periodStart = monthStart;
+  let monthlyUsed =
     Number(row.monthly_reset_at) < monthStart || (row.plan_id === 'trial' && planId !== 'trial')
       ? 0
       : row.monthly_used;
+  if (isOneTimeGrant(planId) && subscription) {
+    periodStart = await grantStart(q, userId, subscription, now);
+    if (row.plan_id === planId && hadBalance && Number(row.monthly_reset_at) === periodStart) {
+      monthlyUsed = row.monthly_used;
+    } else {
+      // Upgrade a legacy calendar anchor lazily. Include outstanding reservations
+      // and confirmed costs, never expired/cancelled rows or a previous grant.
+      const ledger = await q<{ used: string }>(
+        `SELECT COALESCE(sum(credit_cost), 0) AS used FROM export_transactions
+         WHERE user_id = $1 AND created_at >= $2 AND created_at <= $3
+           AND ($4 OR export_type <> 'clean-trial')
+           AND status IN ('reserved', 'confirmed')`,
+        [userId, periodStart, now, planId === 'trial'],
+      );
+      const preserveLegacy =
+        row.plan_id === planId &&
+        Number(row.updated_at) >= periodStart &&
+        Number(row.monthly_reset_at) >= getTehranCreditPeriods(periodStart).monthStart &&
+        (periodStart === Number(subscription.started_at) ||
+          Number(row.monthly_reset_at) >= periodStart);
+      monthlyUsed = Math.max(
+        preserveLegacy ? row.monthly_used : 0,
+        Number(ledger.rows[0]?.used ?? 0),
+      );
+    }
+  }
   const dailyUsed = Number(row.daily_reset_at) < dayStart ? 0 : row.daily_used;
   if (
     monthlyUsed !== row.monthly_used ||
@@ -120,14 +205,24 @@ async function getLockedBalance(
     row.plan_id !== planId ||
     row.monthly_limit !== monthlyLimit ||
     row.daily_limit !== dailyLimit ||
-    Number(row.monthly_reset_at) !== monthStart ||
+    Number(row.monthly_reset_at) !== periodStart ||
     Number(row.daily_reset_at) !== dayStart
   ) {
     await q(
       `UPDATE export_credits SET monthly_used = $1, daily_used = $2, plan_id = $3,
         monthly_limit = $4, daily_limit = $5, monthly_reset_at = $6, daily_reset_at = $7, updated_at = $8
        WHERE user_id = $9`,
-      [monthlyUsed, dailyUsed, planId, monthlyLimit, dailyLimit, monthStart, dayStart, now, userId],
+      [
+        monthlyUsed,
+        dailyUsed,
+        planId,
+        monthlyLimit,
+        dailyLimit,
+        periodStart,
+        dayStart,
+        now,
+        userId,
+      ],
     );
   }
   return {
@@ -138,7 +233,7 @@ async function getLockedBalance(
       monthly_limit: monthlyLimit,
       daily_used: dailyUsed,
       daily_limit: dailyLimit,
-      monthly_reset_at: monthStart,
+      monthly_reset_at: periodStart,
       daily_reset_at: dayStart,
     },
     sampledAt: now,
@@ -152,7 +247,18 @@ export async function getOrCreateBalance(
   return withTransaction(async (q) => {
     const now = nowMs();
     await expireStaleReservations(q, now, userId);
-    return (await getLockedBalance(q, userId, planId, now)).balance;
+    const subscription = isOneTimeGrant(planId)
+      ? await activeSubscription(q, userId, now)
+      : undefined;
+    return (
+      await getLockedBalance(
+        q,
+        userId,
+        planId,
+        now,
+        subscription?.plan_id === planId ? subscription : undefined,
+      )
+    ).balance;
   });
 }
 
@@ -187,18 +293,13 @@ async function activeCreditSnapshot(userId: string, product?: string) {
       return undefined;
     }
     const now = nowMs();
-    const active = await q<{ plan_id: string; expires_at: string | number }>(
-      `SELECT plan_id, expires_at FROM subscriptions WHERE user_id=$1 AND status='active' AND expires_at>$2
-       ORDER BY expires_at DESC LIMIT 1`,
-      [userId, now],
-    );
-    const subscription = active.rows[0];
+    const subscription = await activeSubscription(q, userId, now);
     if (!subscription) {
       return undefined;
     }
-    const planId = subscription.plan_id as CreditPlanId | 'trial';
+    const planId = subscription.plan_id;
     await expireStaleReservations(q, now, userId);
-    const { balance, sampledAt } = await getLockedBalance(q, userId, planId, now);
+    const { balance, sampledAt } = await getLockedBalance(q, userId, planId, now, subscription);
     if (Number(subscription.expires_at) <= sampledAt) {
       return undefined;
     }
@@ -221,7 +322,7 @@ export async function checkCredits(userId: string, product: string): Promise<Cre
       upgradeUrl: '/pricing',
     };
   }
-  const { balance, retryTxId } = snapshot;
+  const { balance, retryTxId, planId } = snapshot;
   const creditCost = getCleanExportCreditCost(product);
 
   if (retryTxId) {
@@ -251,6 +352,9 @@ export async function checkCredits(userId: string, product: string): Promise<Cre
   }
 
   if (balance.monthly_used + creditCost > balance.monthly_limit) {
+    const exhausted = isOneTimeGrant(planId)
+      ? 'اعتبار این بسته تمام شده است.'
+      : 'اعتبار خروجی ماهانه تمام شده است.';
     return {
       allowed: false,
       creditsRemaining,
@@ -261,7 +365,7 @@ export async function checkCredits(userId: string, product: string): Promise<Cre
       error:
         creditCost > 1
           ? `برای این خروجی به ${creditCost.toLocaleString('fa-IR')} اعتبار نیاز است.`
-          : 'اعتبار خروجی ماهانه تمام شده است.',
+          : exhausted,
       upgradeUrl: '/pricing',
     };
   }
@@ -287,25 +391,22 @@ export async function reserveCredit(
       throw new Error('No active subscription');
     }
     const now = nowMs();
-    const subResult = await q<{ plan_id: string; expires_at: string | number }>(
-      `SELECT plan_id, expires_at FROM subscriptions WHERE user_id = $1 AND status = 'active' AND expires_at > $2
-       ORDER BY expires_at DESC LIMIT 1`,
-      [userId, now],
-    );
-    if (!subResult.rows[0]) {
+    const subscription = await activeSubscription(q, userId, now);
+    if (!subscription) {
       throw new Error('No active subscription');
     }
-    const planId = subResult.rows[0].plan_id as CreditPlanId | 'trial';
+    const planId = subscription.plan_id;
     await expireStaleReservations(q, now, userId);
-    const { balance, sampledAt } = await getLockedBalance(q, userId, planId, now);
-    if (Number(subResult.rows[0].expires_at) <= sampledAt) {
+    const { balance, sampledAt } = await getLockedBalance(q, userId, planId, now, subscription);
+    if (Number(subscription.expires_at) <= sampledAt) {
       throw new Error('No active subscription');
     }
-    if (balance.monthly_used + creditCost > balance.monthly_limit) {
-      throw new Error('Monthly credit limit exceeded');
+    const creditsRemaining = Math.max(0, balance.monthly_limit - balance.monthly_used);
+    if (creditCost > creditsRemaining) {
+      throw Object.assign(new Error('Monthly credit limit exceeded'), { creditsRemaining });
     }
     if (balance.daily_used >= balance.daily_limit) {
-      throw new Error('Daily credit limit exceeded');
+      throw Object.assign(new Error('Daily credit limit exceeded'), { creditsRemaining });
     }
     // Both counters and their anchors are part of the same lock/transaction.
     const updated = await q(
@@ -317,10 +418,18 @@ export async function reserveCredit(
       throw new Error('Credit balance unavailable');
     }
     const reservationId = randomUUID();
+    // Keep the gift provenance even if a purchase commits in the same millisecond.
     await q(
       `INSERT INTO export_transactions (id,user_id,product,credit_cost,export_type,status,created_at)
-       VALUES ($1,$2,$3,$4,'clean','reserved',$5)`,
-      [reservationId, userId, product, creditCost, sampledAt],
+       VALUES ($1,$2,$3,$4,$6,'reserved',$5)`,
+      [
+        reservationId,
+        userId,
+        product,
+        creditCost,
+        sampledAt,
+        planId === 'trial' ? 'clean-trial' : 'clean',
+      ],
     );
     return {
       reservationId,
@@ -329,34 +438,45 @@ export async function reserveCredit(
   });
 }
 
-export async function confirmExport(reservationId: string, userId: string): Promise<void> {
-  const now = nowMs();
-  // eslint-disable-next-line quotes
-  await query(
-    "UPDATE export_transactions SET status = 'confirmed', completed_at = $1 WHERE id = $2 AND user_id = $3 AND status = 'reserved'",
-    [now, reservationId, userId],
-  );
+export function confirmExport(reservationId: string, userId: string): Promise<boolean> {
+  return settleReservation(reservationId, userId, 'confirmed');
 }
 
-export async function cancelReservation(reservationId: string, userId?: string): Promise<void> {
-  await withTransaction(async (q) => {
+export function cancelReservation(reservationId: string, userId?: string): Promise<boolean> {
+  return settleReservation(reservationId, userId, 'cancelled');
+}
+
+async function settleReservation(
+  reservationId: string,
+  userId: string | undefined,
+  requested: 'confirmed' | 'cancelled',
+): Promise<boolean> {
+  return withTransaction(async (q) => {
     const tx = await q<CreditTransactionRow>(
-      `SELECT id, user_id, status, credit_cost, created_at FROM export_transactions
+      `SELECT id, user_id, status, credit_cost, export_type, created_at FROM export_transactions
        WHERE id = $1 AND ($2::text IS NULL OR user_id = $2) FOR UPDATE`,
       [reservationId, userId ?? null],
     );
 
-    if (tx.rowCount === 0 || !tx.rows[0] || tx.rows[0].status !== 'reserved') {
-      return;
+    const reservation = tx.rows[0];
+    if (reservation?.status !== 'reserved') {
+      return reservation?.status === requested;
     }
 
     const now = nowMs();
-    await q(
-      "UPDATE export_transactions SET status = 'cancelled', completed_at = $1 WHERE id = $2 AND status = 'reserved'",
-      [now, reservationId],
+    const expired = Number(reservation.created_at) < now - STALE_RESERVATION_MINUTES * 60_000;
+    const status = expired ? 'expired' : requested;
+    const updated = await q(
+      "UPDATE export_transactions SET status = $3, completed_at = $1 WHERE id = $2 AND status = 'reserved'",
+      [now, reservationId, status],
     );
-
-    await refundReservation(q, tx.rows[0], now);
+    if (updated.rowCount !== 1) {
+      return false;
+    }
+    if (status !== 'confirmed') {
+      await refundReservation(q, reservation, now);
+    }
+    return status === requested;
   });
 }
 
@@ -365,7 +485,7 @@ const MAX_STALE_PER_BATCH = 50;
 
 async function refundReservation(
   q: typeof query,
-  reservation: Pick<CreditTransactionRow, 'user_id' | 'credit_cost' | 'created_at'>,
+  reservation: Pick<CreditTransactionRow, 'user_id' | 'credit_cost' | 'created_at' | 'export_type'>,
   now: number,
 ): Promise<void> {
   const period = getTehranCreditPeriods(Number(reservation.created_at));
@@ -376,7 +496,11 @@ async function refundReservation(
   // new monthly allowance (daily usage still follows the existing day rule).
   await q(
     `UPDATE export_credits
-     SET monthly_used = CASE WHEN monthly_reset_at >= $4 AND monthly_reset_at < $5
+     SET monthly_used = CASE WHEN (
+              (plan_id IN ('trial','pack-3') AND monthly_reset_at > 0 AND monthly_reset_at <= $8)
+              OR (plan_id NOT IN ('trial','pack-3') AND monthly_reset_at >= $4 AND monthly_reset_at < $5)
+            )
+            AND (plan_id = 'trial' OR NOT $9::boolean)
             AND NOT (plan_id <> 'trial' AND EXISTS (
               SELECT 1 FROM subscriptions s WHERE s.user_id::text = $3 AND s.plan_id = 'trial'
                 AND s.started_at <= $8 AND s.expires_at > $8
@@ -398,6 +522,7 @@ async function refundReservation(
       period.dayStart,
       period.nextDayStart,
       Number(reservation.created_at),
+      reservation.export_type === 'clean-trial',
     ],
   );
 }
@@ -411,7 +536,7 @@ async function expireStaleReservations(
   // Bounded, skip in-flight confirm/cancel. The caller always holds these tx
   // rows before touching balances, matching cancellation's lock order.
   const stale = await q<
-    Pick<CreditTransactionRow, 'id' | 'user_id' | 'credit_cost' | 'created_at'>
+    Pick<CreditTransactionRow, 'id' | 'user_id' | 'credit_cost' | 'created_at' | 'export_type'>
   >(
     `WITH stale AS (
        SELECT id FROM export_transactions
@@ -421,7 +546,7 @@ async function expireStaleReservations(
      )
      UPDATE export_transactions t SET status = 'expired', completed_at = $1
      FROM stale WHERE t.id = stale.id
-     RETURNING t.id,t.user_id,t.credit_cost,t.created_at`,
+     RETURNING t.id,t.user_id,t.credit_cost,t.created_at,t.export_type`,
     [now, cutoff, userId ?? null, MAX_STALE_PER_BATCH],
   );
   for (const row of stale.rows.sort((a, b) => a.user_id.localeCompare(b.user_id))) {

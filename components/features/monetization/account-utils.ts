@@ -9,7 +9,7 @@ export type UserInfo = {
 
 export type SubscriptionInfo = {
   id: string;
-  planId: PlanId;
+  planId: PlanId | 'trial';
   status: 'active' | 'canceled' | 'expired';
   startedAt: number;
   expiresAt: number;

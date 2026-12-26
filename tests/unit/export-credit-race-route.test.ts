@@ -1,15 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { POST } from '@/app/api/export/token/route';
+import { PATCH, POST } from '@/app/api/export/token/route';
 const mocks = vi.hoisted(() => ({
   check: vi.fn(),
   reserve: vi.fn(),
   sign: vi.fn(),
   cancel: vi.fn(),
+  confirm: vi.fn(),
 }));
 vi.mock('@/lib/server/credit-metering', () => ({
   checkCredits: mocks.check,
   reserveCredit: mocks.reserve,
-  confirmExport: vi.fn(),
+  confirmExport: mocks.confirm,
   cancelReservation: mocks.cancel,
 }));
 vi.mock('@/lib/server/auth', () => ({
@@ -60,4 +61,66 @@ it('keeps token issuance and reservation identity unchanged on successful export
     reservationId: 'fixture-reservation',
   });
   expect(mocks.cancel).not.toHaveBeenCalled();
+});
+
+it('reports the actual balance when it cannot cover a two-credit document', async () => {
+  mocks.check.mockResolvedValue({
+    allowed: false,
+    creditsRemaining: 1,
+    error: 'دو اعتبار لازم است',
+  });
+  const response = await POST(
+    new Request('https://persiantoolbox.ir/api/export/token', {
+      method: 'POST',
+      body: JSON.stringify({ product: 'lease-agreement' }),
+    }),
+  );
+  expect(await response.json()).toMatchObject({ ok: false, creditsRemaining: 1 });
+  expect(mocks.reserve).not.toHaveBeenCalled();
+});
+
+it('releases the exact reservation when a token cannot be issued', async () => {
+  mocks.sign.mockImplementation(() => {
+    throw new Error('fixture signing error');
+  });
+  mocks.cancel.mockResolvedValue(true);
+  const response = await POST(request());
+  expect(response.status).toBe(503);
+  expect(mocks.cancel).toHaveBeenCalledWith('fixture-reservation', 'synthetic-owner');
+  expect(await response.json()).toEqual({ ok: false, error: expect.any(String) });
+});
+
+it.each(['confirm', 'cancel'])(
+  'returns a conflict if %s did not reach the requested state',
+  async (action) => {
+    const handler = action === 'confirm' ? mocks.confirm : mocks.cancel;
+    const patch = () =>
+      PATCH(
+        new Request('https://persiantoolbox.ir/api/export/token', {
+          method: 'PATCH',
+          body: JSON.stringify({ action, reservationId: 'fixture-reservation' }),
+        }),
+      );
+    handler.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const failed = await patch();
+    expect(failed.status).toBe(409);
+    expect(await failed.json()).toMatchObject({ ok: false });
+    expect(handler).toHaveBeenCalledWith('fixture-reservation', 'synthetic-owner');
+    expect(await (await patch()).json()).toEqual({ ok: true });
+  },
+);
+
+it.each([
+  null,
+  { action: 'confirm', reservationId: [] },
+  { action: 'confirm', reservationId: '  ' },
+])('rejects invalid reservation input %j', async (body) => {
+  const response = await PATCH(
+    new Request('https://persiantoolbox.ir/api/export/token', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  );
+  expect(response.status).toBe(400);
+  expect(mocks.confirm).not.toHaveBeenCalled();
 });
