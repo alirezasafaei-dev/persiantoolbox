@@ -1,5 +1,8 @@
+import { additionalDetails, displayDate, embeddedLogo, totalLabel } from './details';
+import { wordTextRuns } from '@/lib/document-docx/text-runs';
 import {
   Document,
+  ImageRun,
   Packer,
   Paragraph,
   TextRun,
@@ -15,7 +18,7 @@ import {
 } from 'docx';
 import type { BusinessDocumentDraft, BusinessDocumentTotals } from './types';
 import { DISCLAIMER } from './types';
-import { formatCurrency, toPersianDigits, toJalali, getDocumentTitle } from './calculations';
+import { formatCurrency, toPersianDigits, getDocumentTitle } from './calculations';
 
 function rtlParagraph(options: IParagraphOptions): Paragraph {
   return new Paragraph({ bidirectional: true, alignment: AlignmentType.START, ...options });
@@ -39,9 +42,12 @@ export function exportAsHtml(htmlContent: string, filename: string): void {
   a.href = url;
   a.download = filename.endsWith('.html') ? filename : `${filename}.html`;
   document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 
 export function exportAsPrintableHtml(htmlContent: string): void {
@@ -82,75 +88,36 @@ export async function downloadPdf(
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
-function makeDocxPartyInfo(
-  party: {
-    name: string;
-    address?: string;
-    phone?: string;
-    nationalId?: string;
-    registrationNo?: string;
-    economicCode?: string;
-  },
-  label: string,
-): Paragraph[] {
-  const paragraphs: Paragraph[] = [];
-  paragraphs.push(
+function makeDocxPartyInfo(party: BusinessDocumentDraft['seller'], label: string): Paragraph[] {
+  const rows = [
     rtlParagraph({
-      children: [new TextRun({ text: label, bold: true, size: 22 })],
+      children: wordTextRuns(label, { bold: true, size: 22 }),
       spacing: { before: 200, after: 100 },
     }),
-  );
-  paragraphs.push(
-    rtlParagraph({
-      children: [new TextRun({ text: party.name, size: 20 })],
-      spacing: { after: 40 },
-    }),
-  );
-  if (party.nationalId) {
-    paragraphs.push(
-      rtlParagraph({
-        children: [new TextRun({ text: `کد ملی: ${toPersianDigits(party.nationalId)}`, size: 18 })],
-        spacing: { after: 40 },
-      }),
-    );
+    rtlParagraph({ children: wordTextRuns(party.name, { size: 20 }), spacing: { after: 40 } }),
+  ];
+  for (const [field, title] of [
+    ['nationalId', 'کد ملی'],
+    ['registrationNo', 'شماره ثبت'],
+    ['economicCode', 'کد اقتصادی'],
+    ['phone', 'تلفن'],
+    ['email', 'ایمیل'],
+    ['address', 'آدرس'],
+  ] as const) {
+    const value = party[field];
+    if (value) {
+      rows.push(
+        rtlParagraph({
+          children: wordTextRuns(
+            `${title}: ${field === 'email' || field === 'address' ? value : toPersianDigits(value)}`,
+            { size: 18 },
+          ),
+          spacing: { after: 40 },
+        }),
+      );
+    }
   }
-  if (party.registrationNo) {
-    paragraphs.push(
-      rtlParagraph({
-        children: [
-          new TextRun({ text: `شماره ثبت: ${toPersianDigits(party.registrationNo)}`, size: 18 }),
-        ],
-        spacing: { after: 40 },
-      }),
-    );
-  }
-  if (party.economicCode) {
-    paragraphs.push(
-      rtlParagraph({
-        children: [
-          new TextRun({ text: `کد اقتصادی: ${toPersianDigits(party.economicCode)}`, size: 18 }),
-        ],
-        spacing: { after: 40 },
-      }),
-    );
-  }
-  if (party.phone) {
-    paragraphs.push(
-      rtlParagraph({
-        children: [new TextRun({ text: `تلفن: ${toPersianDigits(party.phone)}`, size: 18 })],
-        spacing: { after: 40 },
-      }),
-    );
-  }
-  if (party.address) {
-    paragraphs.push(
-      rtlParagraph({
-        children: [new TextRun({ text: `آدرس: ${party.address}`, size: 18 })],
-        spacing: { after: 40 },
-      }),
-    );
-  }
-  return paragraphs;
+  return rows;
 }
 
 export async function downloadDocx(
@@ -160,11 +127,33 @@ export async function downloadDocx(
 ): Promise<void> {
   const docTitle = getDocumentTitle(draft.documentType);
   const docNumber = draft.documentNumber ?? '';
-  const docDate = draft.documentDate
-    ? toJalali(new Date(draft.documentDate))
-    : toJalali(new Date());
+  const docDate = displayDate(draft.documentDate);
 
   const sectionChildren: Array<Paragraph | Table> = [];
+  if (draft.logoDataUrl) {
+    const logo = embeddedLogo(draft.logoDataUrl);
+    if (!logo) {
+      throw new Error('Unsupported document logo');
+    }
+    const image = new Image();
+    image.src = logo;
+    await image.decode();
+    const scale = Math.min(180 / image.naturalWidth, 65 / image.naturalHeight, 1);
+    sectionChildren.push(
+      rtlParagraph({
+        children: [
+          new ImageRun({
+            type: /^data:image\/png/i.test(logo) ? 'png' : 'jpg',
+            data: Uint8Array.from(atob(logo.slice(logo.indexOf(',') + 1)), (c) => c.charCodeAt(0)),
+            transformation: {
+              width: Math.max(1, Math.round(image.naturalWidth * scale)),
+              height: Math.max(1, Math.round(image.naturalHeight * scale)),
+            },
+          }),
+        ],
+      }),
+    );
+  }
 
   sectionChildren.push(
     rtlParagraph({
@@ -177,13 +166,10 @@ export async function downloadDocx(
 
   sectionChildren.push(
     rtlParagraph({
-      children: [
-        new TextRun({
-          text: `شماره: ${toPersianDigits(docNumber)}  |  تاریخ: ${docDate}`,
-          size: 18,
-          color: '666666',
-        }),
-      ],
+      children: wordTextRuns(`شماره: ${toPersianDigits(docNumber)}  |  تاریخ: ${docDate}`, {
+        size: 18,
+        color: '666666',
+      }),
       alignment: AlignmentType.CENTER,
       spacing: { after: 300 },
     }),
@@ -317,15 +303,15 @@ export async function downloadDocx(
   if (totals.taxAmount > 0) {
     summaryItems.push(['مالیات', formatCurrency(totals.taxAmount)]);
   }
-  summaryItems.push(['مبلغ قابل پرداخت', formatCurrency(totals.grandTotal)]);
+  summaryItems.push([totalLabel(draft.documentType), formatCurrency(totals.grandTotal)]);
 
   for (const [label, value] of summaryItems) {
-    const isGrand = label === 'مبلغ قابل پرداخت';
+    const isGrand = label === totalLabel(draft.documentType);
     sectionChildren.push(
       rtlParagraph({
         children: [
           new TextRun({ text: `${label}: `, bold: isGrand, size: isGrand ? 24 : 20 }),
-          new TextRun({ text: value, bold: isGrand, size: isGrand ? 24 : 20 }),
+          ...wordTextRuns(value, { bold: isGrand, size: isGrand ? 24 : 20 }),
         ],
         alignment: AlignmentType.START,
         spacing: { after: 80 },
@@ -333,6 +319,14 @@ export async function downloadDocx(
     );
   }
 
+  for (const { label, value } of additionalDetails(draft)) {
+    sectionChildren.push(
+      rtlParagraph({
+        children: wordTextRuns(`${label}: ${value}`, { size: 20 }),
+        spacing: { after: 80 },
+      }),
+    );
+  }
   if (draft.notes) {
     sectionChildren.push(
       rtlParagraph({
@@ -342,12 +336,20 @@ export async function downloadDocx(
     );
     sectionChildren.push(
       rtlParagraph({
-        children: [new TextRun({ text: draft.notes, size: 20 })],
+        children: wordTextRuns(draft.notes, { size: 20 }),
         spacing: { after: 100 },
       }),
     );
   }
 
+  if (draft.footer) {
+    sectionChildren.push(
+      rtlParagraph({
+        children: wordTextRuns(draft.footer, { size: 18 }),
+        spacing: { before: 160 },
+      }),
+    );
+  }
   sectionChildren.push(
     rtlParagraph({
       children: [new TextRun({ text: DISCLAIMER, size: 16, color: '666666', italics: true })],
@@ -387,9 +389,12 @@ export async function downloadDocx(
   a.href = url;
   a.download = filename.endsWith('.docx') ? filename : `${filename}.docx`;
   document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 
 export function isDocxAvailable(): boolean {

@@ -181,8 +181,11 @@ describe('Business Documents - Validation', () => {
     });
 
     it('accepts valid 10-digit national ID', () => {
-      const errors = validateParty({ name: 'Test', nationalId: '1234567890' }, 'فروشنده');
-      expect(errors.some((e) => e.includes('۱۰ رقمی'))).toBe(false);
+      const errors = validateParty({ name: 'Test', nationalId: '0012345679' }, 'فروشنده');
+      expect(errors).toEqual([]);
+      expect(validateParty({ name: 'Test', nationalId: '1234567890' }, 'فروشنده')).toContain(
+        'کد ملی فروشنده نامعتبر است',
+      );
     });
 
     it('validates phone format', () => {
@@ -207,7 +210,7 @@ describe('Business Documents - Validation', () => {
 
     it('returns empty array for valid party', () => {
       const errors = validateParty(
-        { name: 'Test', nationalId: '1234567890', phone: '09121234567', email: 'a@b.com' },
+        { name: 'Test', nationalId: '0012345679', phone: '09121234567', email: 'a@b.com' },
         'فروشنده',
       );
       expect(errors).toHaveLength(0);

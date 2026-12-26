@@ -5,12 +5,13 @@ import Input from '@/shared/ui/Input';
 
 type Props = {
   label: string;
+  title?: string;
   party: BusinessParty;
   errors: string[];
   onChange: (party: BusinessParty) => void;
 };
 
-export default function PartyForm({ label, party, errors, onChange }: Props) {
+export default function PartyForm({ label, title, party, errors, onChange }: Props) {
   const update = (field: keyof BusinessParty, value: string) => {
     onChange({ ...party, [field]: value });
   };
@@ -18,7 +19,7 @@ export default function PartyForm({ label, party, errors, onChange }: Props) {
   return (
     <div className="space-y-4">
       <h3 className="text-sm font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
-        {label}
+        {title ?? label}
       </h3>
 
       {errors.length > 0 && (

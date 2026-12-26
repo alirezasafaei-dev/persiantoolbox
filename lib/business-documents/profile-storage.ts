@@ -1,60 +1,24 @@
 import type { BusinessProfile, BusinessParty } from './types';
 
-const PROFILE_STORAGE_KEY = 'persian-tools.business-profiles.v1';
+import { createDraftStorage } from '@/lib/draft-storage';
 
-export function saveProfile(profile: BusinessProfile): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    const existing = loadProfiles();
-    const idx = existing.findIndex((p) => p.id === profile.id);
-    const updated = { ...profile, updatedAt: new Date().toISOString() };
-    if (idx >= 0) {
-      existing[idx] = updated;
-    } else {
-      existing.push(updated);
-    }
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(existing));
-  } catch {
-    // silently fail
-  }
-}
-
-export function loadProfiles(): BusinessProfile[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-  try {
-    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (!raw) {
-      return [];
-    }
-    return JSON.parse(raw) as BusinessProfile[];
-  } catch {
-    return [];
-  }
-}
-
-export function loadProfile(id: string): BusinessProfile | undefined {
-  return loadProfiles().find((p) => p.id === id);
-}
-
-export function deleteProfile(id: string): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    const profiles = loadProfiles().filter((p) => p.id !== id);
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profiles));
-  } catch {
-    // silently fail
-  }
-}
-
-export function createProfileId(): string {
-  return `bprof_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
+const storage = createDraftStorage<BusinessProfile>({
+  storageKey: 'persian-tools.business-profiles.v1',
+  idPrefix: 'bprof_',
+  freeMaxDrafts: Infinity,
+  validate: (row): row is BusinessProfile =>
+    !!row &&
+    typeof row === 'object' &&
+    typeof (row as BusinessProfile).name === 'string' &&
+    Object.values(row).every((v) => typeof v === 'string'),
+});
+export const {
+  saveDraft: saveProfile,
+  loadDrafts: loadProfiles,
+  loadDraft: loadProfile,
+  deleteDraft: deleteProfile,
+  createDraftId: createProfileId,
+} = storage;
 
 export function partyToProfile(party: BusinessParty, logoDataUrl?: string): BusinessProfile {
   const profile: BusinessProfile = {

@@ -21,10 +21,16 @@ function getNextDocumentNumber(type: BusinessDocumentType): number {
     return 1;
   }
   const key = `pt_doc_counter_${type}`;
-  const current = parseInt(localStorage.getItem(key) ?? '0', 10);
-  const next = current + 1;
-  localStorage.setItem(key, String(next));
-  return next;
+  try {
+    const saved = localStorage.getItem(key) ?? '0';
+    const current = Number(saved);
+    const next =
+      /^\d+$/.test(saved) && Number.isSafeInteger(current + 1) ? current + 1 : Date.now();
+    localStorage.setItem(key, String(next));
+    return next;
+  } catch {
+    return Date.now();
+  }
 }
 
 export function generateDocumentNumber(type: BusinessDocumentType): string {
@@ -41,6 +47,9 @@ export function toPersianDigits(num: number | string): string {
 }
 
 export function formatCurrency(amount: number): string {
+  if (!Number.isFinite(amount) || Math.abs(amount) > Number.MAX_SAFE_INTEGER) {
+    return 'مبلغ نامعتبر';
+  }
   const rounded = Math.round(amount);
   const withCommas = rounded.toLocaleString('en-US');
   return `${toPersianDigits(withCommas)} تومان`;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import { useExportToken } from '@/shared/hooks/useExportToken';
@@ -26,13 +26,10 @@ import {
 } from '@/lib/career-documents/types';
 import { DOCUMENT_TYPES, FEATURE_GATES } from '@/lib/career-documents/schemas';
 import { renderDocument } from '@/lib/career-documents/render';
-import {
-  saveDraft,
-  loadDrafts,
-  loadDraft,
-  canSaveDraft,
-  createDraftId,
-} from '@/lib/career-documents/draft-storage';
+import * as draftStore from '@/lib/career-documents/draft-storage';
+import DocumentSteps from '@/components/features/DocumentSteps';
+import DocumentDraftControls from '@/components/features/DocumentDraftControls';
+import type { DocumentIdentity } from '@/lib/document-draft-session';
 import {
   exportAsHtml,
   exportAsPrintableHtml,
@@ -145,9 +142,10 @@ export default function CareerWizard({
   const [coverLetterPosition, setCoverLetterPosition] = useState('');
   const [coverLetterBody, setCoverLetterBody] = useState('');
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
-  const [draftId] = useState(() => createDraftId());
+  const [identity, setIdentity] = useState<DocumentIdentity | null>(null);
   const [stepErrors, setStepErrors] = useState<string[]>([]);
-  const [draftLimitReached, setDraftLimitReached] = useState(false);
+  const [validateNow, setValidateNow] = useState(false);
+
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const { requestToken, confirmExport, cancelReservation } = useExportToken();
   const {
@@ -170,41 +168,36 @@ export default function CareerWizard({
   const isCoverLetter = documentType === 'cover-letter';
   const stepOrder = isCoverLetter ? COVER_LETTER_STEP_ORDER : RESUME_STEP_ORDER;
   const stepIndex = stepOrder.indexOf(step);
-  const progress = stepOrder.length > 1 ? ((stepIndex + 1) / stepOrder.length) * 100 : 0;
 
   const rtl = documentType !== 'resume-en';
 
-  useEffect(() => {
-    if (!documentType) {
-      return;
-    }
-    const drafts = loadDrafts().filter((d) => d.documentType === documentType);
-    const latest = drafts[drafts.length - 1];
-    if (latest) {
-      setProfile(latest.profile);
-      setSummary(latest.profile.summary ?? '');
-      setExperiences(latest.experiences);
-      setEducation(latest.education);
-      setSkills(latest.skills);
-      setLanguages(latest.languages);
-      setProjects(latest.projects);
-      setCertifications(latest.certifications);
-      setCoverLetterRecipient(latest.coverLetterRecipient ?? '');
-      setCoverLetterCompany(latest.coverLetterCompany ?? '');
-      setCoverLetterPosition(latest.coverLetterPosition ?? '');
-      setCoverLetterBody(latest.coverLetterBody ?? '');
-    }
-  }, [documentType]);
+  const openDraft = useCallback((next: DocumentIdentity, saved?: ResumeDraft) => {
+    setIdentity(next);
+    setValidateNow(false);
+    setProfile(saved?.profile ?? createEmptyProfile());
+    setSummary(saved?.profile.summary ?? '');
+    setExperiences(saved?.experiences ?? []);
+    setEducation(saved?.education ?? []);
+    setSkills(saved?.skills ?? []);
+    setLanguages(saved?.languages ?? []);
+    setProjects(saved?.projects ?? []);
+    setCertifications(saved?.certifications ?? []);
+    setCoverLetterRecipient(saved?.coverLetterRecipient ?? '');
+    setCoverLetterCompany(saved?.coverLetterCompany ?? '');
+    setCoverLetterPosition(saved?.coverLetterPosition ?? '');
+    setCoverLetterBody(saved?.coverLetterBody ?? '');
+    setDisclaimerAccepted(false);
+    setStepErrors([]);
+    setStep('profile');
+  }, []);
 
   const draft: ResumeDraft | null = useMemo(() => {
-    if (!documentType) {
+    if (!documentType || !identity) {
       return null;
     }
     return {
-      id: draftId,
+      ...identity,
       documentType,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
       profile: { ...profile, summary },
       experiences,
       education,
@@ -232,32 +225,20 @@ export default function CareerWizard({
     coverLetterCompany,
     coverLetterPosition,
     coverLetterBody,
-    draftId,
+    identity,
   ]);
 
-  useEffect(() => {
-    if (!draft) {
-      return;
-    }
-    const isExistingDraft = loadDraft(draft.id) !== undefined;
-    if (isExistingDraft || isPremium || canSaveDraft(draft.documentType)) {
-      setDraftLimitReached(false);
-      const timer = setTimeout(() => {
-        saveDraft(draft);
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-    setDraftLimitReached(true);
-    return undefined;
-  }, [draft, isPremium]);
-
   const handleTypeSelect = useCallback((type: CareerDocumentType) => {
+    setIdentity(null);
+    setValidateNow(false);
     setDocumentType(type);
     setStepErrors([]);
   }, []);
 
   const validateCurrentStep = useCallback((): string[] => {
     switch (step) {
+      case 'type-select':
+        return documentType ? [] : ['نوع سند را انتخاب کنید.'];
       case 'profile':
         return validateProfile(profile);
       case 'experience':
@@ -273,15 +254,16 @@ export default function CareerWizard({
       default:
         return [];
     }
-  }, [step, profile, experiences, summary, isCoverLetter, coverLetterBody]);
+  }, [step, profile, experiences, summary, isCoverLetter, coverLetterBody, documentType]);
 
+  const displayedErrors = validateNow ? validateCurrentStep() : stepErrors;
   const goNext = useCallback(() => {
     const errors = validateCurrentStep();
-    if (errors.length > 0) {
-      setStepErrors(errors);
+    setStepErrors([]);
+    setValidateNow(errors.length > 0);
+    if (errors.length) {
       return;
     }
-    setStepErrors([]);
     const idx = stepOrder.indexOf(step);
     if (idx < stepOrder.length - 1) {
       setStep(stepOrder[idx + 1] as Step);
@@ -289,8 +271,13 @@ export default function CareerWizard({
   }, [step, stepOrder, validateCurrentStep]);
 
   const goBack = useCallback(() => {
+    setValidateNow(false);
+    setDisclaimerAccepted(false);
     setStepErrors([]);
     const idx = stepOrder.indexOf(step);
+    if (idx === 1) {
+      setIdentity(null);
+    }
     if (idx > 0) {
       setStep(stepOrder[idx - 1] as Step);
     }
@@ -386,13 +373,6 @@ export default function CareerWizard({
           } else {
             await downloadDocx(draft, filename);
           }
-          if (result.reservationId) {
-            if (!(await confirmExport(result.reservationId))) {
-              setStepErrors(['ثبت مصرف اعتبار تأیید نشد. مانده اعتبار را در حساب بررسی کنید.']);
-              return;
-            }
-            trackExportConfirm(format);
-          }
         } catch {
           if (result.reservationId) {
             if (await cancelReservation(result.reservationId)) {
@@ -402,6 +382,15 @@ export default function CareerWizard({
           setStepErrors([
             'خطا در دانلود خروجی. اگر اعتباری کسر شده است، وضعیت آن را در حساب خود بررسی کنید.',
           ]);
+          return;
+        }
+        if (result.reservationId) {
+          const confirmed = await confirmExport(result.reservationId).catch(() => false);
+          if (!confirmed) {
+            setStepErrors(['ثبت مصرف اعتبار تأیید نشد. مانده اعتبار را در حساب بررسی کنید.']);
+            return;
+          }
+          trackExportConfirm(format);
         }
       } catch {
         setStepErrors(['خطا در دانلود خروجی. لطفاً دوباره تلاش کنید.']);
@@ -446,39 +435,7 @@ export default function CareerWizard({
         </p>
       </div>
 
-      <nav aria-label="مراحل سند" className="space-y-2">
-        <div className="flex items-center gap-2 text-xs overflow-x-auto pb-1">
-          {stepOrder.map((s, i) => (
-            <div key={s} className="flex items-center gap-2 shrink-0">
-              <span
-                className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${(() => {
-                  if (i < stepIndex) {
-                    return 'bg-success text-(--text-inverted)';
-                  }
-                  if (i === stepIndex) {
-                    return 'bg-primary text-(--text-inverted)';
-                  }
-                  return 'bg-(--surface-2) text-(--text-muted)';
-                })()}`}
-              >
-                {i < stepIndex ? '✓' : i + 1}
-              </span>
-              <span
-                className={`${i === stepIndex ? 'text-(--text-primary) font-bold' : 'text-(--text-muted)'}`}
-              >
-                {STEP_LABELS[s]}
-              </span>
-              {i < stepOrder.length - 1 && <span className="text-(--text-muted)">←</span>}
-            </div>
-          ))}
-        </div>
-        <div className="h-1.5 rounded-full bg-(--surface-2)">
-          <div
-            className="h-full rounded-full bg-primary transition-all duration-300"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </nav>
+      <DocumentSteps labels={stepOrder.map((s) => STEP_LABELS[s])} current={stepIndex} />
 
       {featureGate?.hasWatermark && step !== 'type-select' ? (
         <div className="rounded-md border border-warning/20 bg-warning/5 p-3 flex items-center gap-2">
@@ -489,10 +446,10 @@ export default function CareerWizard({
         </div>
       ) : null}
 
-      <Card className="p-6">
-        {stepErrors.length > 0 && (
+      <Card className="p-4 sm:p-6">
+        {displayedErrors.length > 0 && (
           <div className="mb-4 rounded-md border border-danger/20 bg-danger/5 p-3">
-            {stepErrors.map((e, i) => (
+            {displayedErrors.map((e, i) => (
               <p key={i} className="text-xs text-danger" role="alert">
                 {e}
               </p>
@@ -500,19 +457,25 @@ export default function CareerWizard({
           </div>
         )}
 
-        {draftLimitReached ? (
-          <div className="mb-4 rounded-md border border-warning/20 bg-warning/5 p-3">
-            <p className="text-xs text-warning">
-              حداکثر ۲ پیش‌نویس رایگان ذخیره شده است. برای ذخیره بیشتر، اشتراک حرفه‌ای تهیه کنید.
-            </p>
-          </div>
+        {documentType && step !== 'type-select' ? (
+          <DocumentDraftControls<ResumeDraft>
+            key={documentType}
+            type={documentType}
+            store={draftStore}
+            draft={draft}
+            limit={featureGate?.maxDrafts ?? 2}
+            onOpen={openDraft}
+            disabled={isExporting}
+            showList={step === 'profile'}
+            describe={(row) => row.profile.fullName || 'بدون نام'}
+          />
         ) : null}
 
         {step === 'type-select' && (
           <CareerTypeSelector selected={documentType} onSelect={handleTypeSelect} />
         )}
 
-        {step === 'profile' && (
+        {step === 'profile' && draft ? (
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-(--text-primary)">اطلاعات فردی</h2>
             <ProfileForm
@@ -522,7 +485,7 @@ export default function CareerWizard({
               isPremium={isPremium}
             />
           </div>
-        )}
+        ) : null}
 
         {step === 'summary' && isCoverLetter ? (
           <CoverLetterEditor
@@ -708,11 +671,13 @@ export default function CareerWizard({
       </Card>
 
       <div className="flex items-center justify-between">
-        <Button variant="tertiary" onClick={goBack} disabled={stepIndex === 0}>
+        <Button variant="tertiary" onClick={goBack} disabled={isExporting || stepIndex === 0}>
           بازگشت
         </Button>
         {canGoNext ? (
-          <Button onClick={goNext}>{step === 'preview' ? 'تأیید و دانلود' : 'مرحله بعد'}</Button>
+          <Button onClick={goNext} disabled={isExporting || (step !== 'type-select' && !draft)}>
+            {step === 'preview' ? 'تأیید و دانلود' : 'مرحله بعد'}
+          </Button>
         ) : null}
       </div>
 
