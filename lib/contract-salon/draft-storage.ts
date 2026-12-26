@@ -18,6 +18,7 @@ const storage = createDraftStorage<SalonDraft>({
 
 export const {
   saveDraft,
+  readDrafts,
   loadDrafts,
   loadDraft,
   deleteDraft,

@@ -3,21 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
-import { useExportToken } from '@/shared/hooks/useExportToken';
+import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
+import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
+import { getCleanExportCreditCost } from '@/lib/export-products';
+import { RETRY_WINDOW_MINUTES } from '@/lib/pricing/exportCredits';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
-import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
 import type { SaleAgreementData, SaleTemplateId } from '@/lib/contract-sale/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateSaleAgreement } from '@/lib/contract-sale/types';
 import { SALE_TEMPLATES, FEATURE_GATES } from '@/lib/contract-sale/schemas';
 import { PREMIUM_CLAUSES, STANDARD_CLAUSES } from '@/lib/contract-sale/clauses';
 import { renderSaleAgreement } from '@/lib/contract-sale/render';
-import {
-  saveDraft,
-  loadDrafts,
-  canSaveDraft,
-  createDraftId,
-} from '@/lib/contract-sale/draft-storage';
-import type { SaleAgreementDraft } from '@/lib/contract-sale/draft-storage';
+import * as draftStorage from '@/lib/contract-sale/draft-storage';
 import {
   exportAsHtml,
   exportAsPrintableHtml,
@@ -60,61 +56,28 @@ type Props = {
 export default function SaleAgreementForm({ isPremium: premiumOverride = false }: Props) {
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
-  const exportPending = useRef(false);
-  const [isExporting, setIsExporting] = useState(false);
   const [data, setData] = useState<SaleAgreementData>(INITIAL_DATA);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
-  const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'form' | 'preview' | 'export'>('form');
   const [selectedPremiumClauses, setSelectedPremiumClauses] = useState<string[]>([]);
   const [customClauses, setCustomClauses] = useState<string[]>(['']);
-  const { requestToken, confirmExport, cancelReservation } = useExportToken();
-  const {
-    trackExportClick,
-    trackUpgradeView,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  } = useExportFunnel('sale-agreement', 'sale-agreement', isPremium);
-
   const featureGate = isPremium ? FEATURE_GATES.premium : FEATURE_GATES.free;
-
-  const draftId = useMemo(() => createDraftId(), []);
-
+  const errorSummary = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const drafts = loadDrafts();
-    const latest = drafts[drafts.length - 1];
-    if (latest) {
-      setData(latest.data);
-      setSelectedPremiumClauses(latest.selectedPremiumClauses);
-      setCustomClauses(latest.data.additionalClauses.length ? latest.data.additionalClauses : ['']);
+    if (errors.length) {
+      errorSummary.current?.focus();
     }
+  }, [errors]);
+  const restore = useCallback((saved: SaleAgreementData, selected: string[]) => {
+    setData(saved);
+    setSelectedPremiumClauses(selected);
+    setCustomClauses(saved.additionalClauses.length ? saved.additionalClauses : ['']);
+    setErrors([]);
+    setActiveTab('form');
+    setDisclaimerAccepted(false);
   }, []);
-
-  const draft: SaleAgreementDraft = useMemo(
-    () => ({
-      id: draftId,
-      data: { ...data, additionalClauses: customClauses.filter((c) => c.trim()) },
-      selectedPremiumClauses,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }),
-    [data, customClauses, selectedPremiumClauses, draftId],
-  );
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (isPremium || canSaveDraft()) {
-        setDraftLimitReached(false);
-        saveDraft(draft);
-      } else {
-        setDraftLimitReached(true);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [draft, isPremium]);
 
   const updateField = useCallback(
     <K extends keyof SaleAgreementData>(field: K, value: SaleAgreementData[K]) => {
@@ -151,6 +114,27 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
     ],
   );
 
+  const {
+    isExporting,
+    notice,
+    exportError,
+    resetDownload,
+    handleExportPdf,
+    handleExportDocx,
+    trackExportClick,
+    trackUpgradeView,
+  } = useContractDownload({
+    product: 'sale-agreement',
+    filename: 'مبایعه‌نامه-ملک',
+    html,
+    premium: isPremium,
+    accepted: disclaimerAccepted,
+    validate: () => validateSaleAgreement(data),
+    setErrors,
+    pdf: downloadPdf,
+    docx: downloadDocx,
+  });
+
   const handleExportHtml = useCallback(() => {
     if (!html) {
       return;
@@ -167,111 +151,6 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
     exportAsPrintableHtml(html);
   }, [html, trackExportClick]);
 
-  const handleExportPdf = useCallback(async () => {
-    if (exportPending.current) {
-      return;
-    }
-    exportPending.current = true;
-    setIsExporting(true);
-    setErrors([]);
-    try {
-      if (!html) {
-        return;
-      }
-      trackExportClick('pdf');
-      if (featureGate.hasWatermark) {
-        await downloadPdf(html, 'مبایعه‌نامه-ملک.pdf');
-        return;
-      }
-      const result = await requestToken('sale-agreement');
-      if (!result) {
-        trackTokenIssued('pdf', 'error');
-        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-        return;
-      }
-      trackTokenIssued('pdf', 'success');
-      try {
-        await downloadPdf(html, 'مبایعه‌نامه-ملک.pdf');
-        if (result.reservationId) {
-          await confirmExport(result.reservationId);
-          trackExportConfirm('pdf');
-        }
-      } catch {
-        if (result.reservationId) {
-          await cancelReservation(result.reservationId);
-          trackExportCancel('pdf');
-        }
-        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
-      }
-    } catch {
-      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
-    } finally {
-      exportPending.current = false;
-      setIsExporting(false);
-    }
-  }, [
-    html,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
-
-  const handleExportDocx = useCallback(async () => {
-    if (exportPending.current) {
-      return;
-    }
-    exportPending.current = true;
-    setIsExporting(true);
-    setErrors([]);
-    try {
-      trackExportClick('docx');
-      if (featureGate.hasWatermark) {
-        await downloadDocx(html, 'مبایعه‌نامه-ملک.docx');
-        return;
-      }
-      const result = await requestToken('sale-agreement');
-      if (!result) {
-        trackTokenIssued('docx', 'error');
-        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-        return;
-      }
-      trackTokenIssued('docx', 'success');
-      try {
-        await downloadDocx(html, 'مبایعه‌نامه-ملک.docx');
-        if (result.reservationId) {
-          await confirmExport(result.reservationId);
-          trackExportConfirm('docx');
-        }
-      } catch {
-        if (result.reservationId) {
-          await cancelReservation(result.reservationId);
-          trackExportCancel('docx');
-        }
-        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
-      }
-    } catch {
-      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
-    } finally {
-      exportPending.current = false;
-      setIsExporting(false);
-    }
-  }, [
-    html,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
-
   const isTemplateLocked = (id: SaleTemplateId) => !featureGate.availableTemplates.includes(id);
 
   return (
@@ -283,12 +162,18 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
         </p>
       </div>
 
-      <div className="flex gap-2 border-b border-(--border-light) pb-2">
+      <div className="flex flex-wrap gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
+            disabled={isExporting}
             onClick={() => {
+              if (tab === 'form') {
+                setDisclaimerAccepted(false);
+                setErrors([]);
+                resetDownload();
+              }
               if (tab === 'preview' || tab === 'export') {
                 const errs = validateSaleAgreement(data);
                 setErrors(errs);
@@ -327,8 +212,38 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
         </div>
       ) : null}
 
+      <ContractDraftActions
+        storage={draftStorage}
+        initial={INITIAL_DATA}
+        data={{ ...data, additionalClauses: customClauses.filter((c) => c.trim()) }}
+        selected={selectedPremiumClauses}
+        restore={restore}
+        premium={isPremium}
+        disabled={isExporting}
+      />
+      {activeTab === 'export' && (
+        <div className="space-y-2 text-sm text-(--text-secondary)">
+          <p>
+            هزینه خروجی تمیز PDF یا Word برای این قرارداد{' '}
+            {getCleanExportCreditCost('sale-agreement').toLocaleString('fa-IR')} اعتبار است. دریافت
+            مجدد همین نوع قرارداد تا {RETRY_WINDOW_MINUTES.toLocaleString('fa-IR')} دقیقه هزینه
+            دیگری ندارد.
+          </p>
+          {isExporting ? <p role="status">در حال آماده‌سازی فایل و بررسی اعتبار…</p> : null}
+          {!isExporting && exportError ? (
+            <p role="alert" className="text-danger">
+              {exportError}
+            </p>
+          ) : null}
+          {!isExporting && notice ? <p role="status">{notice}</p> : null}
+        </div>
+      )}
       {errors.length > 0 && (
-        <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
+        <div
+          ref={errorSummary}
+          tabIndex={-1}
+          className="rounded-md border border-danger/20 bg-danger/5 p-3"
+        >
           {errors.map((e, i) => (
             <p key={i} className="text-xs text-danger" role="alert">
               {e}
@@ -337,15 +252,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
         </div>
       )}
 
-      {draftLimitReached ? (
-        <div className="rounded-md border border-warning/20 bg-warning/5 p-3">
-          <p className="text-xs text-warning">
-            حداکثر ۲ پیش‌نویس رایگان ذخیره شده است. برای ذخیره بیشتر، اشتراک حرفه‌ای تهیه کنید.
-          </p>
-        </div>
-      ) : null}
-
-      <Card className="p-6">
+      <Card className="p-3 sm:p-6">
         {activeTab === 'form' && (
           <div className="space-y-6">
             <div className="space-y-4">
@@ -681,8 +588,15 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
               قرارداد را بررسی کنید. قبل از دانلود، سلب مسئولیت را تأیید کنید.
             </p>
             <PreviewFrame html={html} />
-            <div className="flex gap-3">
-              <Button variant="tertiary" onClick={() => setActiveTab('form')}>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                variant="tertiary"
+                onClick={() => {
+                  setActiveTab('form');
+                  setDisclaimerAccepted(false);
+                  resetDownload();
+                }}
+              >
                 بازگشت به فرم
               </Button>
               <Button onClick={() => setActiveTab('export')}>تأیید و دانلود</Button>
@@ -696,6 +610,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
+                disabled={isExporting}
                 checked={disclaimerAccepted}
                 onChange={(e) => setDisclaimerAccepted(e.target.checked)}
                 className="mt-1 h-4 w-4 shrink-0 rounded border-(--border-light) text-primary"

@@ -18,6 +18,7 @@ const storage = createDraftStorage<LeaseDraft>({
 
 export const {
   saveDraft,
+  readDrafts,
   loadDrafts,
   loadDraft,
   deleteDraft,

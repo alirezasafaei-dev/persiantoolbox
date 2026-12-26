@@ -14,53 +14,81 @@ type DraftStorageOptions<T extends DraftBase> = {
 export function createDraftStorage<T extends DraftBase>(options: DraftStorageOptions<T>) {
   const { storageKey, idPrefix, freeMaxDrafts, filterByType } = options;
 
-  function saveDraft(draft: T): void {
+  // A missing key is an empty collection. A malformed or inaccessible key
+  // must never be treated as permission to overwrite the user's documents.
+  function readDrafts(): T[] | null {
     if (typeof window === 'undefined') {
-      return;
+      return null;
     }
     try {
-      const existing = loadDrafts();
-      const idx = existing.findIndex((d) => d.id === draft.id);
-      if (idx >= 0) {
-        existing[idx] = { ...draft, updatedAt: new Date().toISOString() } as T;
-      } else {
-        existing.push({ ...draft, updatedAt: new Date().toISOString() } as T);
+      const raw = localStorage.getItem(storageKey);
+      if (raw === null) {
+        return [];
       }
-      localStorage.setItem(storageKey, JSON.stringify(existing));
+      const value: unknown = JSON.parse(raw);
+      if (
+        !Array.isArray(value) ||
+        !value.every(
+          (row) =>
+            row &&
+            typeof row === 'object' &&
+            typeof row.id === 'string' &&
+            row.id.trim() &&
+            typeof row.updatedAt === 'string',
+        )
+      ) {
+        return null;
+      }
+      const drafts = value as T[];
+      return new Set(drafts.map((draft) => draft.id)).size === drafts.length ? drafts : null;
     } catch {
-      // storage unavailable
+      return null;
     }
   }
 
   function loadDrafts(): T[] {
-    if (typeof window === 'undefined') {
-      return [];
-    }
+    return readDrafts() ?? [];
+  }
+
+  function persist(drafts: T[]) {
     try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) {
-        return [];
+      const serialized = JSON.stringify(drafts);
+      if (drafts.length === 0) {
+        localStorage.removeItem(storageKey);
+        return localStorage.getItem(storageKey) === null;
       }
-      return JSON.parse(raw) as T[];
+      localStorage.setItem(storageKey, serialized);
+      return localStorage.getItem(storageKey) === serialized;
     } catch {
-      return [];
+      return false;
     }
+  }
+
+  function saveDraft(draft: T): boolean {
+    const existing = readDrafts();
+    if (!existing || !draft.id.trim()) {
+      return false;
+    }
+    const updated = { ...draft, updatedAt: new Date().toISOString() };
+    const idx = existing.findIndex((d) => d.id === draft.id);
+    if (idx >= 0) {
+      existing[idx] = updated;
+    } else {
+      existing.push(updated);
+    }
+    return persist(existing);
   }
 
   function loadDraft(id: string): T | undefined {
     return loadDrafts().find((d) => d.id === id);
   }
 
-  function deleteDraft(id: string): void {
-    if (typeof window === 'undefined') {
-      return;
+  function deleteDraft(id: string): boolean {
+    const existing = readDrafts();
+    if (!existing?.some((draft) => draft.id === id)) {
+      return false;
     }
-    try {
-      const drafts = loadDrafts().filter((d) => d.id !== id);
-      localStorage.setItem(storageKey, JSON.stringify(drafts));
-    } catch {
-      // storage unavailable
-    }
+    return persist(existing.filter((draft) => draft.id !== id));
   }
 
   function getDraftCount(): number {
@@ -68,7 +96,10 @@ export function createDraftStorage<T extends DraftBase>(options: DraftStorageOpt
   }
 
   function canSaveDraft(type?: string): boolean {
-    const drafts = loadDrafts();
+    const drafts = readDrafts();
+    if (!drafts) {
+      return false;
+    }
     if (!type) {
       return drafts.length < freeMaxDrafts;
     }
@@ -84,6 +115,7 @@ export function createDraftStorage<T extends DraftBase>(options: DraftStorageOpt
 
   return {
     saveDraft,
+    readDrafts,
     loadDrafts,
     loadDraft,
     deleteDraft,

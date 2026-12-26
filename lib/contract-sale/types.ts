@@ -1,3 +1,5 @@
+import { checkAmount, checkDate, checkParty } from '@/lib/contract-tools/standalone-validation';
+
 export type SaleTemplateId = 'standard' | 'detailed' | 'apartment';
 
 export interface SaleAgreementData {
@@ -95,6 +97,23 @@ export function validateSaleAgreement(data: SaleAgreementData): string[] {
   }
   if (!data.possessionDate.trim()) {
     errors.push('تاریخ تصرف الزامی است');
+  }
+  checkParty(errors, 'فروشنده', data.sellerNationalId, data.sellerPhone, data.sellerAddress);
+  checkParty(errors, 'خریدار', data.buyerNationalId, data.buyerPhone, data.buyerAddress);
+  checkAmount(errors, 'متراژ ملک', data.propertyArea, { positive: true, decimal: true });
+  const price = checkAmount(errors, 'قیمت فروش', data.salePrice, { positive: true });
+  const deposit = checkAmount(errors, 'مبلغ بیعانه', data.depositAmount);
+  if (deposit !== null && price !== null && deposit > price) {
+    errors.push('بیعانه نمی‌تواند از قیمت فروش بیشتر باشد');
+  }
+  const signed = checkDate(errors, 'تاریخ قرارداد', data.contractDate);
+  const delivery = checkDate(errors, 'تاریخ تحویل', data.deliveryDate);
+  const possession = checkDate(errors, 'تاریخ تصرف', data.possessionDate);
+  if (signed !== null && delivery !== null && delivery < signed) {
+    errors.push('تاریخ تحویل نباید قبل از تاریخ قرارداد باشد');
+  }
+  if (signed !== null && possession !== null && possession < signed) {
+    errors.push('تاریخ تصرف نباید قبل از تاریخ قرارداد باشد');
   }
   return errors;
 }

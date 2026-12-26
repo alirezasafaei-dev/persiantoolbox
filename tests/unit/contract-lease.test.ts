@@ -27,11 +27,11 @@ import {
 function makeValidData(overrides?: Partial<LeaseData>): LeaseData {
   return {
     landlordName: 'رضا محمدی',
-    landlordNationalId: '۱۲۳۴۵۶۷۸۹۰',
+    landlordNationalId: '۰۰۱۲۳۴۵۶۷۹',
     landlordPhone: '۰۹۱۲۱۲۳۴۵۶۷',
     landlordAddress: 'تهران، خیابان ولیعصر',
     tenantName: 'سارا احمدی',
-    tenantNationalId: '۰۹۸۷۶۵۴۳۲۱',
+    tenantNationalId: '۰۰۹۸۷۶۵۴۳۴',
     tenantPhone: '۰۹۱۹۸۷۶۵۴۳۲',
     tenantAddress: 'تهران، خیابان انقلاب',
     propertyAddress: 'تهران، خیابان آزادی، پلاک ۱۲۳',

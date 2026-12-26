@@ -8,7 +8,7 @@ import { DISCLAIMER } from '@/lib/contract-tools/types';
 export const metadata = buildMetadata({
   title: 'ابزارهای قرارداد — نمونه قرارداد آنلاین فارسی',
   description:
-    'ابزار تولید پیش‌نویس قرارداد قابل ویرایش: اجاره مسکونی، مبایعه ملک، قرارداد کار، قرارداد سالن زیبایی، مبایعه خودرو. بدون نیاز به ثبت‌نام.',
+    'ابزار تولید پیش‌نویس قرارداد قابل ویرایش: اجاره مسکونی، مبایعه ملک، پیمانکاری، قرارداد سالن زیبایی و مبایعه خودرو. بدون نیاز به ثبت‌نام.',
   path: '/contract-tools',
   keywords: [
     'نمونه قرارداد',
@@ -23,8 +23,15 @@ export const metadata = buildMetadata({
 const templates = [
   {
     id: 'rental-lease',
-    title: 'اجاره‌نامه مسکونی',
-    description: 'پیش‌نویس قرارداد اجاره با اطلاعات کامل طرفین، ملک، مبلغ و شرایط',
+    title: 'اجاره‌نامه مسکونی مرحله‌ای',
+    description: 'راهنمای گام‌به‌گام با مبلغ به تومان و پیش‌نویس رایگان PDF و متن با واترمارک',
+    icon: '🗂️',
+    path: '/contract-tools/rental-lease',
+  },
+  {
+    id: 'lease-agreement',
+    title: 'اجاره‌نامه مسکونی فرم سریع',
+    description: 'ورود یک‌جای اطلاعات با مبلغ به ریال و پیش‌نویس رایگان HTML و چاپ با واترمارک',
     icon: '🏠',
     path: '/contract-tools/lease-agreement',
   },
@@ -38,7 +45,7 @@ const templates = [
   {
     id: 'construction-contractor',
     title: 'قرارداد پیمانکاری',
-    description: 'پیش‌نویس قرارداد پیمانکاری و معماری ساختمان با بندهای تخصصی',
+    description: 'قرارداد مرحله‌ای با مبلغ به تومان و پیش‌نویس رایگان PDF و متن با واترمارک',
     icon: '🏗️',
     path: '/contract-tools/construction-contractor',
   },
@@ -91,6 +98,9 @@ export default function ContractToolsPage() {
             ابزار تولید پیش‌نویس قرارداد قابل ویرایش بر اساس اطلاعات واردشده توسط کاربر. این ابزار
             جایگزین مشاوره حقوقی، وکالت یا ثبت رسمی نیست.
           </p>
+          <p className="text-sm text-(--text-secondary)">
+            هزینه دریافت PDF یا Word بدون واترمارک برای هر قرارداد ۲ اعتبار است.
+          </p>
         </section>
 
         <div className="grid gap-6 md:grid-cols-2">
@@ -129,7 +139,7 @@ export default function ContractToolsPage() {
               },
               {
                 q: 'آیا خروجی Word/PDF دارد؟',
-                a: 'در نسخه رایگان خروجی متنی با واترمارک. در نسخه حرفه‌ای PDF و Word بدون واترمارک.',
+                a: 'پیش‌نویس‌های رایگان واترمارک دارند. در ابزارهای مرحله‌ای، متن و PDF رایگان است. در فرم‌های مستقل، HTML و چاپ رایگان است. دریافت فایل تمیز PDF یا Word برای هر قرارداد ۲ اعتبار نیاز دارد.',
               },
             ].map((item) => (
               <div

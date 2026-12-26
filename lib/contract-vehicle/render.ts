@@ -137,7 +137,7 @@ export function renderVehicleContract(
     <div class="signature-box"><div class="signature-line">امضای خریدار</div></div>
   </div>
 
-  ${data.witness1 ? `<div style="margin-top:20px;display:flex;justify-content:space-between;font-size:12px;color:#64748b"><span>گواه اول: ${escapeHtml(data.witness1)}</span><span>گواه دوم: ${escapeHtml(data.witness2 ?? '')}</span></div>` : ''}
+  ${[data.witness1, data.witness2].some(Boolean) ? `<div style="margin-top:20px;display:flex;justify-content:space-between;font-size:12px;color:#64748b">${data.witness1 ? `<span>گواه اول: ${escapeHtml(data.witness1)}</span>` : ''}${data.witness2 ? `<span>گواه دوم: ${escapeHtml(data.witness2)}</span>` : ''}</div>` : ''}
 
   <div class="disclaimer">${escapeHtml(DISCLAIMER)}</div>
   ${watermark ? `<div class="watermark">${escapeHtml(WATERMARK_TEXT)}</div>` : ''}

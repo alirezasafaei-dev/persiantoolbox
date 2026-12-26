@@ -1,3 +1,8 @@
+import { checkAmount, checkDate, checkParty } from '@/lib/contract-tools/standalone-validation';
+import { civilDay, getCurrentDate } from '@/lib/contract-tools/civil-date';
+import { toEnglishDigits } from '@/shared/utils/numbers';
+import { isValidIranianPlate } from '@/shared/utils/validation/iran';
+
 export type VehicleTemplateId = 'standard' | 'comprehensive';
 
 export interface VehicleData {
@@ -97,5 +102,38 @@ export function validateVehicle(data: VehicleData): string[] {
   if (!data.paymentMethod.trim()) {
     errors.push('روش پرداخت الزامی است');
   }
+  checkParty(errors, 'فروشنده', data.sellerNationalId, data.sellerPhone);
+  checkParty(errors, 'خریدار', data.buyerNationalId, data.buyerPhone);
+  const year = toEnglishDigits(data.vehicleYear.trim());
+  const today = getCurrentDate();
+  const maxJalali = civilDay(today)?.year;
+  const plausibleYear =
+    /^\d{4}$/.test(year) &&
+    ((maxJalali !== undefined && Number(year) >= 1264 && Number(year) <= maxJalali + 1) ||
+      (Number(year) >= 1886 && Number(year) <= Number(today.slice(0, 4)) + 1));
+  if (year && !plausibleYear) {
+    errors.push('سال ساخت را به شکل یک سال شمسی یا میلادی معتبر وارد کنید');
+  }
+  const plate = toEnglishDigits(data.plateNumber.trim());
+  const validPlate =
+    data.vehicleType === 'موتورسیکلت'
+      ? /^\d{3}[ -]?\d{5}$/.test(plate)
+      : isValidIranianPlate(plate.replace('الف', 'ب'));
+  if (plate && !validPlate) {
+    errors.push('شماره پلاک را به همراه کد منطقه و مطابق نوع وسیله وارد کنید');
+  }
+  for (const [label, raw] of [
+    ['شماره شاسی', data.chassisNumber],
+    ['شماره موتور', data.engineNumber],
+  ] as const) {
+    const code = toEnglishDigits(raw.trim()).replace(/[ -]/g, '');
+    if (raw.trim() && (!/^[a-zA-Z0-9]{4,30}$/.test(code) || !/\d/.test(code))) {
+      errors.push(`${label} باید ۴ تا ۳۰ حرف لاتین و رقم و شامل حداقل یک رقم باشد`);
+    }
+  }
+  checkAmount(errors, 'کارکرد', data.mileage);
+  checkAmount(errors, 'مبلغ فروش', data.salePrice, { positive: true });
+  checkDate(errors, 'تاریخ پرداخت', data.paymentDate);
+  checkDate(errors, 'تاریخ تحویل', data.deliveryDate);
   return errors;
 }
