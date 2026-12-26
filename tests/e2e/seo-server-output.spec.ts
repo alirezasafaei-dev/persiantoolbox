@@ -321,7 +321,7 @@ test.describe('Processing disclosures without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   for (const [path, count] of [
     ['/trust', 3],
-    ['/business-tools/document-studio', 4],
+    ['/business-tools/document-studio', 5],
     ['/career-tools/work-certificate', 4],
     ['/career-tools/employment-contract', 4],
     ['/career-tools/resume-builder', 4],
@@ -348,6 +348,14 @@ test.describe('Processing disclosures without JavaScript', () => {
       const faq = schemas.filter((node) => node['@type'] === 'FAQPage');
       expect(faq).toHaveLength(1);
       expect(faq[0].mainEntity).toHaveLength(count);
+      if (path === '/business-tools/document-studio') {
+        await expect(
+          page.getByText('پیش‌نویس من کجا ذخیره می‌شود؟', { exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByText('هزینه خروجی حرفه‌ای چقدر است؟', { exact: true }),
+        ).toBeVisible();
+      }
       for (const item of faq[0].mainEntity) {
         const question = page.getByText(item.name, { exact: true });
         await expect(question).toBeVisible();

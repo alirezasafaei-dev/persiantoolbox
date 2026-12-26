@@ -1,8 +1,9 @@
+import { additionalDetails, displayDate, totalLabel } from './details';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { createInvoiceFont, finishInvoiceFonts } from '@/lib/invoice-tools/rtl-pdf';
 import type { BusinessDocumentDraft, BusinessDocumentTotals, BusinessParty } from './types';
 import { DISCLAIMER, WATERMARK_TEXT } from './types';
-import { formatCurrency, getDocumentTitle, toJalali, toPersianDigits } from './calculations';
+import { formatCurrency, getDocumentTitle, toPersianDigits } from './calculations';
 
 export async function createBusinessPdfBytes(
   draft: BusinessDocumentDraft,
@@ -59,14 +60,12 @@ export async function createBusinessPdfBytes(
   };
   if (draft.logoDataUrl) {
     // Only embedded image data is accepted; never fetch a user document/logo URL.
-    const logo = /^data:image\/png;base64,/i.test(draft.logoDataUrl)
-      ? await doc.embedPng(draft.logoDataUrl)
-      : /^data:image\/jpe?g;base64,/i.test(draft.logoDataUrl)
-        ? await doc.embedJpg(draft.logoDataUrl)
-        : null;
-    if (!logo) {
+    if (!/^data:image\/(?:png|jpe?g);base64,/i.test(draft.logoDataUrl)) {
       throw new Error('Unsupported document logo');
     }
+    const logo = /^data:image\/png;base64,/i.test(draft.logoDataUrl)
+      ? await doc.embedPng(draft.logoDataUrl)
+      : await doc.embedJpg(draft.logoDataUrl);
     const scale = Math.min(150 / logo.width, 50 / logo.height);
     page.drawImage(logo, {
       x: 545 - logo.width * scale,
@@ -80,7 +79,10 @@ export async function createBusinessPdfBytes(
   if (draft.documentNumber) {
     text(`شماره: ${toPersianDigits(draft.documentNumber)}`);
   }
-  text(`تاریخ: ${toJalali(draft.documentDate ? new Date(draft.documentDate) : new Date())}`);
+  const date = displayDate(draft.documentDate);
+  if (date) {
+    text(`تاریخ: ${date}`);
+  }
   const party = (value: BusinessParty, label: string) => {
     y -= 10;
     text(label, 13, true);
@@ -163,7 +165,9 @@ export async function createBusinessPdfBytes(
     (totals.taxAmount > 0
       ? regular.wrap(`مالیات: ${formatCurrency(totals.taxAmount)}`, 495, 11).length * 18
       : 0) +
-    bold.wrap(`مبلغ قابل پرداخت: ${formatCurrency(totals.grandTotal)}`, 495, 14).length * 21;
+    bold.wrap(`${totalLabel(draft.documentType)}: ${formatCurrency(totals.grandTotal)}`, 495, 14)
+      .length *
+      21;
   // Ordinary totals remain together; oversized blocks still use per-line pagination.
   ensure(Math.min(summaryHeight, 725));
   text(`جمع کل: ${formatCurrency(totals.subtotal)}`, 12, true);
@@ -173,7 +177,10 @@ export async function createBusinessPdfBytes(
   if (totals.taxAmount > 0) {
     text(`مالیات: ${formatCurrency(totals.taxAmount)}`);
   }
-  text(`مبلغ قابل پرداخت: ${formatCurrency(totals.grandTotal)}`, 14, true);
+  text(`${totalLabel(draft.documentType)}: ${formatCurrency(totals.grandTotal)}`, 14, true);
+  for (const { label, value } of additionalDetails(draft)) {
+    text(`${label}: ${value}`);
+  }
   if (draft.notes) {
     y -= 12;
     text('توضیحات', 12, true);

@@ -1,3 +1,7 @@
+import { calculateTotals } from './calculations';
+import { toEnglishDigits } from '@/shared/utils/numbers';
+import { isValidNationalId } from '@/shared/utils/validation/iran';
+
 export type BusinessDocumentType = 'invoice' | 'proforma' | 'receipt';
 
 export interface BusinessParty {
@@ -29,6 +33,12 @@ export interface BusinessDocumentDraft {
   notes?: string;
   documentNumber?: string;
   documentDate?: string;
+  validUntil?: string;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  paymentMethod?: string;
+  trackingNumber?: string;
+  invoiceReference?: string;
   discountPercent?: number;
   taxPercent?: number;
   footer?: string;
@@ -85,10 +95,13 @@ export function validateParty(party: BusinessParty, role: string): string[] {
   if (!party.name?.trim()) {
     errors.push(`نام ${role} الزامی است`);
   }
-  if (party.nationalId && !/^\d{10}$/.test(party.nationalId)) {
+  const nationalId = toEnglishDigits(party.nationalId?.trim() ?? '');
+  if (nationalId && !/^\d{10}$/.test(nationalId)) {
     errors.push(`کد ملی ${role} باید ۱۰ رقمی باشد`);
+  } else if (nationalId && !isValidNationalId(nationalId)) {
+    errors.push(`کد ملی ${role} نامعتبر است`);
   }
-  if (party.phone && !/^0\d{10}$/.test(party.phone)) {
+  if (party.phone && !/^0\d{10}$/.test(toEnglishDigits(party.phone.trim()))) {
     errors.push(`شماره تلفن ${role} نامعتبر است`);
   }
   if (party.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(party.email)) {
@@ -97,22 +110,43 @@ export function validateParty(party: BusinessParty, role: string): string[] {
   return errors;
 }
 
-export function validateItems(items: BusinessLineItem[]): string[] {
+export function validateItems(
+  items: BusinessLineItem[],
+  discountPercent = 0,
+  taxPercent = 0,
+): string[] {
   const errors: string[] = [];
   if (items.length === 0) {
     errors.push('حداقل یک ردیف کالا/خدمت الزامی است');
+  }
+  if (items.length > 1000) {
+    errors.push('حداکثر ۱۰۰۰ ردیف در هر سند قابل ثبت است');
+  }
+  if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+    errors.push('درصد تخفیف باید بین صفر و ۱۰۰ باشد');
+  }
+  if (!Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100) {
+    errors.push('درصد مالیات باید بین صفر و ۱۰۰ باشد');
   }
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (!item?.description?.trim()) {
       errors.push(`شرح ردیف ${i + 1} الزامی است`);
     }
-    if ((item?.quantity ?? 0) <= 0) {
+    if (!Number.isFinite(item?.quantity) || (item?.quantity ?? 0) <= 0) {
       errors.push(`تعداد ردیف ${i + 1} باید بیشتر از صفر باشد`);
     }
-    if ((item?.unitPrice ?? 0) <= 0) {
+    if (!Number.isFinite(item?.unitPrice) || (item?.unitPrice ?? 0) <= 0) {
       errors.push(`قیمت واحد ردیف ${i + 1} باید بیشتر از صفر باشد`);
     }
+  }
+  if (
+    !errors.length &&
+    Object.values(calculateTotals(items, discountPercent, taxPercent)).some(
+      (value) => !Number.isFinite(value) || value > Number.MAX_SAFE_INTEGER,
+    )
+  ) {
+    errors.push('جمع مبلغ سند خارج از محدوده مجاز است');
   }
   return errors;
 }

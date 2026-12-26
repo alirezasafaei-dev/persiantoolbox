@@ -8,6 +8,7 @@ type DraftStorageOptions<T extends DraftBase> = {
   storageKey: string;
   idPrefix: string;
   freeMaxDrafts: number;
+  validate?: (row: unknown) => row is T;
   filterByType?: (draft: T, type: string) => boolean;
 };
 
@@ -34,7 +35,8 @@ export function createDraftStorage<T extends DraftBase>(options: DraftStorageOpt
             typeof row === 'object' &&
             typeof row.id === 'string' &&
             row.id.trim() &&
-            typeof row.updatedAt === 'string',
+            typeof row.updatedAt === 'string' &&
+            (!options.validate || options.validate(row)),
         )
       ) {
         return null;

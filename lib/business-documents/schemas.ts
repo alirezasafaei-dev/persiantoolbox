@@ -4,7 +4,7 @@ export const DOCUMENT_TYPES: BusinessDocumentTemplate[] = [
   {
     id: 'invoice',
     title: 'فاکتور فروش',
-    description: 'سند رسمی فروش کالا یا خدمات با اطلاعات فروشنده و خریدار',
+    description: 'شرح فروش کالا یا خدمات با اطلاعات فروشنده و خریدار',
   },
   {
     id: 'proforma',

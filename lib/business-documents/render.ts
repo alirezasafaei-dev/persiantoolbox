@@ -1,6 +1,7 @@
+import { additionalDetails, displayDate, embeddedLogo, totalLabel } from './details';
 import type { BusinessDocumentDraft, BusinessDocumentTotals } from './types';
 import { DISCLAIMER, WATERMARK_TEXT } from './types';
-import { toPersianDigits, formatCurrency, toJalali, getDocumentTitle } from './calculations';
+import { toPersianDigits, formatCurrency, getDocumentTitle } from './calculations';
 import { getThemeById } from './themes';
 
 function escapeHtml(text: string): string {
@@ -26,16 +27,16 @@ function partyBlock(
   const lines: string[] = [escapeHtml(label)];
   lines.push(`<strong>${escapeHtml(party.name)}</strong>`);
   if (party.nationalId) {
-    lines.push(`کد ملی: ${toPersianDigits(party.nationalId)}`);
+    lines.push(`کد ملی: ${escapeHtml(toPersianDigits(party.nationalId))}`);
   }
   if (party.registrationNo) {
-    lines.push(`شماره ثبت: ${toPersianDigits(party.registrationNo)}`);
+    lines.push(`شماره ثبت: ${escapeHtml(toPersianDigits(party.registrationNo))}`);
   }
   if (party.economicCode) {
-    lines.push(`کد اقتصادی: ${toPersianDigits(party.economicCode)}`);
+    lines.push(`کد اقتصادی: ${escapeHtml(toPersianDigits(party.economicCode))}`);
   }
   if (party.phone) {
-    lines.push(`تلفن: ${toPersianDigits(party.phone)}`);
+    lines.push(`تلفن: ${escapeHtml(toPersianDigits(party.phone))}`);
   }
   if (party.email) {
     lines.push(`ایمیل: ${escapeHtml(party.email)}`);
@@ -54,9 +55,7 @@ export function renderDocument(
   const theme = getThemeById(options.theme ?? 'classic');
   const docTitle = getDocumentTitle(draft.documentType);
   const docNumber = draft.documentNumber ?? '';
-  const docDate = draft.documentDate
-    ? toJalali(new Date(draft.documentDate))
-    : toJalali(new Date());
+  const docDate = displayDate(draft.documentDate);
 
   const itemRows = draft.items
     .map((item, idx) => {
@@ -65,7 +64,7 @@ export function renderDocument(
         <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${toPersianDigits(String(idx + 1))}</td>
         <td style="padding:8px 12px;border:1px solid ${theme.colors.border};">${escapeHtml(item.description)}</td>
         <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${item.unit ? escapeHtml(item.unit) : '-'}</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${toPersianDigits(String(item.quantity))}</td>
+        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${escapeHtml(toPersianDigits(String(item.quantity)))}</td>
         <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${formatCurrency(item.unitPrice)}</td>
         <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${formatCurrency(total)}</td>
       </tr>`;
@@ -107,8 +106,9 @@ export function renderDocument(
       </div>`
     : '';
 
-  const logoSection = draft.logoDataUrl
-    ? `<img src="${escapeHtml(draft.logoDataUrl)}" style="max-height:60px;max-width:180px;object-fit:contain;" alt="لوگو" />`
+  const logo = embeddedLogo(draft.logoDataUrl);
+  const logoSection = logo
+    ? `<img src="${escapeHtml(logo)}" style="max-height:60px;max-width:180px;object-fit:contain;" alt="لوگو" />`
     : '';
 
   return `<!DOCTYPE html>
@@ -116,7 +116,7 @@ export function renderDocument(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${escapeHtml(docTitle)} ${toPersianDigits(docNumber)}</title>
+<title>${escapeHtml(docTitle)} ${escapeHtml(toPersianDigits(docNumber))}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -213,6 +213,15 @@ export function renderDocument(
     color: #92400e;
     line-height: 1.8;
   }
+  .party-box { min-width: 0; overflow-wrap: anywhere; }
+  td, p, .meta { overflow-wrap: anywhere; }
+  @media screen and (max-width: 620px) {
+    .container { padding: 10px; }
+    .parties { flex-direction: column; gap: 8px; }
+    .items-table { table-layout: fixed; font-size: 11px; }
+    .items-table th, .items-table td { width: auto !important; padding: 5px 2px !important; }
+    .totals-box table { max-width: 100%; }
+  }
   @media print {
     body { background: ${theme.colors.surface}; }
     .container { box-shadow: none; margin: 0; padding: 20px; max-width: 100%; }
@@ -226,7 +235,7 @@ ${watermarkOverlay}
     ${logoSection}
     <h1>${escapeHtml(docTitle)}</h1>
     <div class="meta">
-      شماره: ${toPersianDigits(docNumber)}${docDate ? ` | تاریخ: ${docDate}` : ''}
+      شماره: ${escapeHtml(toPersianDigits(docNumber))}${docDate ? ` | تاریخ: ${docDate}` : ''}
     </div>
   </div>
 
@@ -264,12 +273,18 @@ ${watermarkOverlay}
       ${discountRow}
       ${taxRow}
       <tr class="grand-total">
-        <td>مبلغ قابل پرداخت</td>
+        <td>${totalLabel(draft.documentType)}</td>
         <td style="text-align:center;">${formatCurrency(totals.grandTotal)}</td>
       </tr>
     </table>
   </div>
 
+  ${additionalDetails(draft)
+    .map(
+      ({ label, value }) =>
+        `<p style="white-space:pre-wrap"><strong>${label}</strong> <bdi>${escapeHtml(value)}</bdi></p>`,
+    )
+    .join('')}
   ${notesSection}
   ${footerSection}
 
