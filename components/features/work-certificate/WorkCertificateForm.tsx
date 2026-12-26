@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
-import { useExportToken } from '@/shared/hooks/useExportToken';
-import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
+import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
+import { getCleanExportCreditCost } from '@/lib/export-products';
 import type { WorkCertificateData, CertificateTemplateId } from '@/lib/work-certificate/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateCertificate } from '@/lib/work-certificate/types';
 import { CERTIFICATE_TEMPLATES, FEATURE_GATES } from '@/lib/work-certificate/schemas';
@@ -58,18 +58,8 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const pdfPending = useRef(false);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'form' | 'preview' | 'export'>('form');
-  const { requestToken, confirmExport, cancelReservation } = useExportToken();
-  const {
-    trackExportClick,
-    trackUpgradeView,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  } = useExportFunnel('work-certificate', 'work-certificate', isPremium);
 
   const draftId = useMemo(() => createDraftId(), []);
 
@@ -132,6 +122,27 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
     [data, featureGate.hasWatermark],
   );
 
+  const {
+    isExporting,
+    notice,
+    exportError,
+    resetDownload,
+    handleExportPdf,
+    handleExportDocx,
+    trackExportClick,
+    trackUpgradeView,
+  } = useContractDownload({
+    product: 'work-certificate',
+    filename: 'گواهی-سابقه-کار',
+    html,
+    premium: isPremium,
+    accepted: disclaimerAccepted,
+    validate: () => validateCertificate(data),
+    setErrors,
+    pdf: downloadPdf,
+    docx: downloadDocx,
+  });
+
   const handleExportHtml = useCallback(() => {
     if (!html) {
       return;
@@ -148,91 +159,6 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
     exportAsPrintableHtml(html);
   }, [html, trackExportClick]);
 
-  const handleExportPdf = useCallback(async () => {
-    if (!html || pdfPending.current) {
-      return;
-    }
-    pdfPending.current = true;
-    setIsExportingPdf(true);
-    setErrors([]);
-    let reservationId: string | null = null;
-    try {
-      trackExportClick('pdf');
-      if (!featureGate.hasWatermark) {
-        const result = await requestToken('work-certificate');
-        if (!result) {
-          trackTokenIssued('pdf', 'error');
-          setErrors(['خطا در دریافت مجوز خروجی. لطفاً دوباره تلاش کنید.']);
-          return;
-        }
-        reservationId = result.reservationId;
-        trackTokenIssued('pdf', 'success');
-      }
-      await downloadPdf(html, 'گواهی-سابقه-کار.pdf');
-      if (reservationId) {
-        await confirmExport(reservationId);
-        trackExportConfirm('pdf');
-      }
-    } catch {
-      if (reservationId) {
-        await cancelReservation(reservationId);
-        trackExportCancel('pdf');
-      }
-      setErrors(['خطا در دانلود فایل. اعتبار شما برگردانده شد.']);
-    } finally {
-      pdfPending.current = false;
-      setIsExportingPdf(false);
-    }
-  }, [
-    html,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
-
-  const handleExportDocx = useCallback(async () => {
-    trackExportClick('docx');
-    if (featureGate.hasWatermark) {
-      await downloadDocx(data, 'گواهی-سابقه-کار.docx');
-      return;
-    }
-    const result = await requestToken('work-certificate');
-    if (!result) {
-      trackTokenIssued('docx', 'error');
-      setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-      return;
-    }
-    trackTokenIssued('docx', 'success');
-    try {
-      await downloadDocx(data, 'گواهی-سابقه-کار.docx');
-      if (result.reservationId) {
-        await confirmExport(result.reservationId);
-        trackExportConfirm('docx');
-      }
-    } catch {
-      if (result.reservationId) {
-        await cancelReservation(result.reservationId);
-        trackExportCancel('docx');
-      }
-      setErrors(['خطا در دانلود فایل. اعتبار شما برگردانده شد.']);
-    }
-  }, [
-    data,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
-
   const isTemplateLocked = (id: CertificateTemplateId) => !availableTemplates.includes(id);
 
   return (
@@ -242,8 +168,13 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
           <button
             key={tab}
             type="button"
-            disabled={!draftReady}
+            disabled={!draftReady || isExporting}
             onClick={() => {
+              if (tab === 'form') {
+                setDisclaimerAccepted(false);
+                resetDownload();
+                setErrors([]);
+              }
               if (tab === 'preview' || tab === 'export') {
                 const errs = validateCertificate(data);
                 setErrors(errs);
@@ -282,6 +213,21 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
         </div>
       ) : null}
 
+      {activeTab === 'export' && (
+        <div className="space-y-2 text-sm text-(--text-secondary)">
+          <p>
+            هزینه خروجی تمیز PDF یا Word{' '}
+            {getCleanExportCreditCost('work-certificate').toLocaleString('fa-IR')} اعتبار است.
+          </p>
+          {isExporting ? <p role="status">در حال آماده‌سازی فایل…</p> : null}
+          {exportError ? (
+            <p role="alert" className="text-danger">
+              {exportError}
+            </p>
+          ) : null}
+          {notice ? <p role="status">{notice}</p> : null}
+        </div>
+      )}
       {errors.length > 0 && (
         <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
           {errors.map((e, i) => (
@@ -370,7 +316,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                   onChange={(v) => updateField('startDate', v)}
                 />
                 <FormField
-                  label="تاریخ پایان"
+                  label={data.isCurrent ? 'تاریخ پایان' : 'تاریخ پایان *'}
                   type="date"
                   value={data.endDate ?? ''}
                   onChange={(v) => updateField('endDate', v)}
@@ -396,7 +342,8 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                 />
                 <FormField
                   label="علت خاتمه همکاری"
-                  value={data.reasonForLeaving ?? ''}
+                  value={data.isCurrent ? '' : (data.reasonForLeaving ?? '')}
+                  disabled={data.isCurrent}
                   onChange={(v) => updateField('reasonForLeaving', v)}
                   placeholder="مثال: اتمام قرارداد"
                 />
@@ -608,6 +555,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
+                disabled={isExporting}
                 checked={disclaimerAccepted}
                 onChange={(e) => setDisclaimerAccepted(e.target.checked)}
                 className="mt-1 h-4 w-4 shrink-0 rounded border-(--border-light) text-primary focus:ring-primary"
@@ -626,13 +574,13 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                 </Button>
                 {featureGate.canExportPdf ? (
                   <div className="space-y-2">
-                    <Button onClick={handleExportPdf} disabled={isExportingPdf} variant="primary">
-                      {isExportingPdf ? 'در حال ساخت PDF…' : 'دانلود PDF'}
+                    <Button onClick={handleExportPdf} disabled={isExporting} variant="primary">
+                      {isExporting ? 'در حال ساخت PDF…' : 'دانلود PDF'}
                     </Button>
                   </div>
                 ) : null}
                 {featureGate.canExportDocx && isDocxAvailable() ? (
-                  <Button onClick={handleExportDocx} variant="primary">
+                  <Button onClick={handleExportDocx} disabled={isExporting} variant="primary">
                     دانلود Word
                   </Button>
                 ) : null}

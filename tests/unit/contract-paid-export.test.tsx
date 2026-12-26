@@ -16,10 +16,10 @@ const cases = [
     EmploymentContractForm,
     {
       employerName: 'کارفرمای نمونه',
-      employerNationalId: '0000000000',
+      employerNationalId: '0012345679',
       employerPhone: '09000000000',
       employeeName: 'کارمند نمونه',
-      employeeNationalId: '0000000001',
+      employeeNationalId: '0098765434',
       employeePhone: '09000000001',
       jobTitle: 'کارشناس',
       workplace: 'دفتر نمونه',

@@ -1,6 +1,12 @@
 import type { ResumeDraft } from './types';
 import { DISCLAIMER, WATERMARK_TEXT } from './types';
-import { toPersianDigits, formatDate, formatDateEn, getDocumentTitle } from './calculations';
+import {
+  toPersianDigits,
+  formatDate,
+  formatDateEn,
+  getDocumentTitle,
+  getCurrentDate,
+} from './calculations';
 import { getResumeThemeById } from './themes';
 
 function escapeHtml(text: string): string {
@@ -11,6 +17,21 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function safeWebLink(raw?: string): string | null {
+  if (!raw?.trim()) {
+    return null;
+  }
+  try {
+    const url = new URL(raw.trim());
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+      return null;
+    }
+    return escapeHtml(url.href);
+  } catch {
+    return null;
+  }
+}
+
 function renderProfileSection(profile: ResumeDraft['profile'], isRtl: boolean): string {
   const name = escapeHtml(profile.fullName);
   const contactParts: string[] = [];
@@ -18,7 +39,7 @@ function renderProfileSection(profile: ResumeDraft['profile'], isRtl: boolean): 
     contactParts.push(escapeHtml(profile.email));
   }
   if (profile.phone) {
-    contactParts.push(toPersianDigits(profile.phone));
+    contactParts.push(escapeHtml(isRtl ? toPersianDigits(profile.phone) : profile.phone));
   }
   if (profile.address) {
     contactParts.push(escapeHtml(profile.address));
@@ -27,16 +48,15 @@ function renderProfileSection(profile: ResumeDraft['profile'], isRtl: boolean): 
     contactParts.length > 0 ? `<div class="contact">${contactParts.join(' | ')}</div>` : '';
 
   const linkParts: string[] = [];
-  if (profile.linkedin) {
-    linkParts.push(`<a href="${escapeHtml(profile.linkedin)}">LinkedIn</a>`);
-  }
-  if (profile.github) {
-    linkParts.push(`<a href="${escapeHtml(profile.github)}">GitHub</a>`);
-  }
-  if (profile.portfolio) {
-    linkParts.push(
-      `<a href="${escapeHtml(profile.portfolio)}">${isRtl ? 'نمونه‌کار' : 'Portfolio'}</a>`,
-    );
+  for (const [value, label] of [
+    [profile.linkedin, 'LinkedIn'],
+    [profile.github, 'GitHub'],
+    [profile.portfolio, isRtl ? 'نمونه‌کار' : 'Portfolio'],
+  ] as const) {
+    const link = safeWebLink(value);
+    if (link) {
+      linkParts.push(`<a href="${link}">${label}</a>`);
+    }
   }
   const linksLine =
     linkParts.length > 0 ? `<div class="links">${linkParts.join(' &middot; ')}</div>` : '';
@@ -67,7 +87,9 @@ function renderExperiencesSection(experiences: ResumeDraft['experiences'], isRtl
     .map((exp) => {
       let dateRange: string;
       if (exp.isCurrent) {
-        dateRange = isRtl ? 'تاکنون' : 'Present';
+        const start = isRtl ? formatDate(exp.startDate) : formatDateEn(exp.startDate);
+        const present = isRtl ? 'تاکنون' : 'Present';
+        dateRange = start ? `${start}${isRtl ? ' تا ' : ' - '}${present}` : present;
       } else if (exp.endDate) {
         dateRange = isRtl
           ? `${formatDate(exp.startDate)} تا ${formatDate(exp.endDate)}`
@@ -75,7 +97,7 @@ function renderExperiencesSection(experiences: ResumeDraft['experiences'], isRtl
       } else {
         dateRange = isRtl ? formatDate(exp.startDate) : formatDateEn(exp.startDate);
       }
-      const descLines = exp.description
+      const descLines = (exp.description ?? '')
         .split('\n')
         .filter((l) => l.trim())
         .map((l) => `<li>${escapeHtml(l.trim())}</li>`)
@@ -185,8 +207,9 @@ function renderProjectsSection(projects: ResumeDraft['projects'], isRtl: boolean
       const techBlock = proj.technologies
         ? `<div class="entry-desc">${escapeHtml(proj.technologies)}</div>`
         : '';
-      const urlBlock = proj.url
-        ? `<a href="${escapeHtml(proj.url)}" class="entry-link">${escapeHtml(proj.url)}</a>`
+      const projectLink = safeWebLink(proj.url);
+      const urlBlock = projectLink
+        ? `<a href="${projectLink}" class="entry-link">${escapeHtml(proj.url ?? '')}</a>`
         : '';
       const descBlock = proj.description
         ? `<div class="entry-desc">${escapeHtml(proj.description)}</div>`
@@ -224,8 +247,9 @@ function renderCertificationsSection(
       if (cert.date) {
         parts.push(isRtl ? ` (${formatDate(cert.date)})` : ` (${formatDateEn(cert.date)})`);
       }
-      const link = cert.url
-        ? ` <a href="${escapeHtml(cert.url)}">${isRtl ? 'مشاهده' : 'View'}</a>`
+      const certificateLink = safeWebLink(cert.url);
+      const link = certificateLink
+        ? ` <a href="${certificateLink}">${isRtl ? 'مشاهده' : 'View'}</a>`
         : '';
       return `<div class="entry"><span class="entry-title">${parts.join('')}${link}</span></div>`;
     })
@@ -254,9 +278,7 @@ function renderCoverLetter(draft: ResumeDraft, isRtl: boolean): string {
   const body = draft.coverLetterBody
     ? escapeHtml(draft.coverLetterBody).replace(/\n/g, '<br/>')
     : '';
-  const dateStr = isRtl
-    ? formatDate(new Date().toISOString())
-    : formatDateEn(new Date().toISOString());
+  const dateStr = isRtl ? formatDate(getCurrentDate()) : formatDateEn(getCurrentDate());
   const closing = isRtl ? 'با احترام' : 'Sincerely,';
   const signatureBlock = `
     <div class="signature">

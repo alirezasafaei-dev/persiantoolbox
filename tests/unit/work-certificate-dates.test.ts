@@ -47,16 +47,16 @@ describe('work certificate calendar dates', () => {
     {},
     { startDate: '2000-02-29' },
     { startDate: '2026-01-01', endDate: '2026-01-01' },
-    { endDate: '' },
+    { isCurrent: true, endDate: '' },
     { isCurrent: true, endDate: 'not-a-date' },
     { isCurrent: true, startDate: '2026-01-01', endDate: '2025-01-01' },
   ])('accepts supported optional/current employment dates: %j', (overrides) => {
     expect(validateCertificate({ ...valid, ...overrides })).toEqual([]);
   });
 
-  it('accepts an omitted optional end date', () => {
+  it('requires an end date for completed employment', () => {
     const data = { ...valid };
     delete data.endDate;
-    expect(validateCertificate(data)).toEqual([]);
+    expect(validateCertificate(data)).toContain('تاریخ پایان کار الزامی است');
   });
 });

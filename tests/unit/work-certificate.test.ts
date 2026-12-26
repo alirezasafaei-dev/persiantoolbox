@@ -32,7 +32,7 @@ import type { WorkCertificateData } from '@/lib/work-certificate/types';
 function makeValidData(overrides?: Partial<WorkCertificateData>): WorkCertificateData {
   return {
     employeeName: 'علی محمدی',
-    nationalId: '۱۲۳۴۵۶۷۸۹۰',
+    nationalId: '۰۰۱۲۳۴۵۶۷۹',
     position: 'کارشناس فناوری اطلاعات',
     department: 'فناوری اطلاعات',
     employerName: 'شرکت داده‌پرداز',

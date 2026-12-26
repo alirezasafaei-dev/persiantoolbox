@@ -214,3 +214,30 @@ test('denied credit does not download paid output', async ({ page }) => {
   expect(downloads).toEqual([]);
   await expect(page.getByRole('button', { name: 'دانلود Word' })).toBeEnabled();
 });
+
+test('whitespace cover letter cannot proceed to preview or request a paid export', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/export/token') requests.push(request.method());
+  });
+  await page.goto('/career-tools/resume-builder?type=cover-letter');
+  const name = page.locator('#profile-fullName');
+  if (!(await name.isVisible())) {
+    await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  }
+  await name.fill('متقاضی نمونه');
+  const next = page.getByRole('button', { name: 'مرحله بعد' });
+  await next.click();
+  const body = page.locator('#cl-body');
+  await body.fill('   ');
+  await next.click();
+  await expect(page.getByText('متن نامه الزامی است').first()).toBeVisible();
+  await expect(body).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تأیید و دانلود' })).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await body.fill('بدنه آزمایشی کاورلتر');
+  await next.click();
+  await expect(body).toHaveCount(0);
+});

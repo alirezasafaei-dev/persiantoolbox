@@ -196,11 +196,11 @@ function renderBilingual(data: WorkCertificateData): string {
   }
   return `
   <div class="bilingual-block">
-    <div class="en-section">
+    <div class="en-section" dir="ltr">
       <h2>Work Experience Certificate</h2>
       <p>This is to certify that <strong>${escapeHtml(data.employeeName)}</strong> 
       ${data.nationalId ? `(National ID: ${escapeHtml(toPersianDigits(data.nationalId))})` : ''}
-      was employed at <strong>${escapeHtml(data.employerName)}</strong> 
+      ${data.isCurrent ? 'is employed at' : 'was employed at'} <strong>${escapeHtml(data.employerName)}</strong>
       ${data.department ? `in the <strong>${escapeHtml(data.department)}</strong> department` : ''}
       as <strong>${escapeHtml(data.position)}</strong>.</p>
       <p>Employment Period: ${formatDateEn(data.startDate)} ${endPeriodText}</p>
@@ -236,7 +236,9 @@ export function renderCertificate(
     bodyParts.push(`در واحد <strong>${escapeHtml(data.department)}</strong>`);
   }
 
-  bodyParts.push(`به عنوان <strong>${escapeHtml(data.position)}</strong> مشغول به کار بوده است.`);
+  bodyParts.push(
+    `به عنوان <strong>${escapeHtml(data.position)}</strong> مشغول به کار ${data.isCurrent ? 'است' : 'بوده است'}.`,
+  );
 
   let periodText: string;
   if (data.isCurrent) {
@@ -255,7 +257,7 @@ export function renderCertificate(
     );
   }
 
-  if (data.reasonForLeaving) {
+  if (!data.isCurrent && data.reasonForLeaving) {
     bodyParts.push(`علت خاتمه همکاری: ${escapeHtml(data.reasonForLeaving)}.`);
   }
 
@@ -299,7 +301,7 @@ ${watermarkOverlay}
   <div class="header">
     <div class="seal">&#9670;</div>
     <h1>گواهی سابقه کار</h1>
-    <div class="subtitle">طبق ماده ۲۴ قانون کار جمهوری اسلامی ایران</div>
+    ${data.isCurrent ? '' : '<div class="subtitle">گواهی انجام کار موضوع ماده ۱۸۷ قانون کار</div>'}
   </div>
   <div class="certificate-number">شماره: ${certNo}</div>
   <div class="body-text">

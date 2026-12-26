@@ -8,26 +8,35 @@ import type {
   ResumeCertification,
 } from './types';
 
+import { formatDate as formatCivilDate, getCurrentDate } from '@/lib/contract-tools/civil-date';
+
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
 export function toPersianDigits(num: number | string): string {
   return String(num).replace(/[0-9]/g, (d) => PERSIAN_DIGITS[Number(d)] ?? d);
 }
 
-export function formatDate(dateStr: string): string {
-  if (!dateStr) {
-    return '';
-  }
-  const d = new Date(dateStr);
-  return toPersianDigits(d.toLocaleDateString('fa-IR'));
+function civilDateText(dateStr: string): string {
+  const match = /^(\d{4}-\d{2})(?:-(\d{2}))?$/.exec(dateStr);
+  return match ? `${match[1]}-${match[2] ?? '01'}` : '';
 }
+
+export function formatDate(dateStr: string): string {
+  return formatCivilDate(civilDateText(dateStr));
+}
+
+export { getCurrentDate };
 
 export function formatDateEn(dateStr: string): string {
   if (!dateStr) {
     return '';
   }
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
+  const civil = civilDateText(dateStr);
+  if (!civil || !formatCivilDate(civil)) {
+    return '';
+  }
+  const d = new Date(`${civil}T12:00:00Z`);
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
 export function generateResumeId(): string {

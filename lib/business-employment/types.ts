@@ -1,3 +1,7 @@
+import { checkAmount, checkDate } from '@/lib/contract-tools/standalone-validation';
+import { contractNationalId, contractPhone } from '@/lib/contract-tools/field-values';
+import { toEnglishDigits } from '@/shared/utils/numbers';
+
 export type EmploymentTemplateId = 'standard' | 'comprehensive';
 
 export type ContractType = 'permanent' | 'fixed-term' | 'part-time' | 'probationary';
@@ -108,6 +112,72 @@ export function validateEmployment(data: EmploymentData): string[] {
   if (!data.annualLeave.trim()) {
     errors.push('مرخصی سالانه الزامی است');
   }
+  const employerId = toEnglishDigits(data.employerNationalId.trim());
+  if (employerId && !contractNationalId(employerId) && !/^(?:\d{1,9}|\d{11})$/.test(employerId)) {
+    errors.push('کد ملی شخص یا شماره ثبت کارفرما معتبر نیست');
+  }
+  if (data.employeeNationalId.trim() && !contractNationalId(data.employeeNationalId)) {
+    errors.push('کد ملی کارمند معتبر نیست');
+  }
+  if (data.employerPhone.trim() && !contractPhone(data.employerPhone)) {
+    errors.push('تلفن کارفرما معتبر نیست');
+  }
+  if (data.employeePhone.trim() && !contractPhone(data.employeePhone)) {
+    errors.push('تلفن کارمند معتبر نیست');
+  }
+  checkAmount(errors, 'حقوق پایه', data.baseSalary, { positive: true });
+  for (const [label, raw] of [
+    ['حق مسکن', data.housingAllowance],
+    ['بن خواربار', data.foodAllowance],
+    ['هزینه رفت‌وآمد', data.transportation],
+    ['مرخصی سالانه', data.annualLeave],
+    ['مرخصی استعلاجی', data.sickLeave],
+  ] as const) {
+    const isLeave = label.startsWith('مرخصی');
+    const value = (raw ?? '').trim();
+    const numeric = isLeave ? value.replace(/\s*روز$/, '') : value;
+    if (value && !numeric) {
+      errors.push(`${label} باید شامل تعداد روز باشد`);
+    }
+    const days = checkAmount(errors, label, numeric, { decimal: isLeave });
+    if (isLeave && days !== null && days > 366) {
+      errors.push(`${label} نمی‌تواند بیشتر از ۳۶۶ روز باشد`);
+    }
+  }
+  const enteredHours = data.dailyWorkingHours.trim().replace(/\s*ساعت$/, '');
+  if (data.dailyWorkingHours.trim() && !enteredHours) {
+    errors.push('تعداد ساعت کار روزانه را وارد کنید');
+  }
+  const hours = checkAmount(errors, 'ساعت کار روزانه', enteredHours, {
+    positive: true,
+    decimal: true,
+  });
+  if (hours !== null && hours > 24) {
+    errors.push('ساعت کار روزانه نمی‌تواند بیشتر از ۲۴ باشد');
+  }
+  const start = checkDate(errors, 'تاریخ شروع کار', data.startDate);
+  const end = checkDate(errors, 'تاریخ پایان کار', data.endDate ?? '');
+  const birth = checkDate(errors, 'تاریخ تولد', data.employeeBirthDate ?? '');
+  if (data.contractType === 'fixed-term' && !data.endDate?.trim()) {
+    errors.push('تاریخ پایان برای قرارداد مدت‌معین الزامی است');
+  }
+  if (data.contractType === 'permanent' && data.endDate?.trim()) {
+    errors.push('برای قرارداد دائم تاریخ پایان وارد نکنید');
+  }
+  if (start !== null && end !== null && end < start) {
+    errors.push('تاریخ پایان نمی‌تواند قبل از شروع کار باشد');
+  }
+  if (birth !== null && start !== null && birth >= start) {
+    errors.push('تاریخ تولد باید قبل از شروع کار باشد');
+  }
+  if (data.contractType === 'probationary' && !data.probationaryPeriod?.trim()) {
+    errors.push('مدت دوره آزمایشی به روز الزامی است');
+  }
+  const daysOfTrial = (data.probationaryPeriod ?? '').trim().replace(/\s*روز$/, '');
+  if (data.probationaryPeriod?.trim() && !daysOfTrial) {
+    errors.push('تعداد روزهای آزمایشی را وارد کنید');
+  }
+  checkAmount(errors, 'مدت آزمایش (روز)', daysOfTrial, { positive: true });
   return errors;
 }
 

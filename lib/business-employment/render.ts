@@ -168,7 +168,9 @@ export function renderEmployment(
 ): string {
   const contractNo = `EC-${Date.now().toString(36).toUpperCase()}`;
 
-  const allClauses = [...STANDARD_CLAUSES];
+  const allClauses = STANDARD_CLAUSES.filter(
+    (clause) => clause.id !== 'probation' || !!data.probationaryPeriod?.trim(),
+  );
   if (options.premiumClauses) {
     for (const clauseId of options.premiumClauses) {
       const premiumClause = PREMIUM_CLAUSES.find((c) => c.id === clauseId);
@@ -254,7 +256,7 @@ ${watermarkOverlay}
     <div class="field-row"><span class="field-label">نوع قرارداد:</span><span class="field-value">${contractTypeLabel(data.contractType)}</span></div>
     <div class="field-row"><span class="field-label">تاریخ شروع:</span><span class="field-value">${formatDate(data.startDate)}</span></div>
     ${data.endDate ? `<div class="field-row"><span class="field-label">تاریخ پایان:</span><span class="field-value">${formatDate(data.endDate)}</span></div>` : ''}
-    ${data.probationaryPeriod ? `<div class="field-row"><span class="field-label">دوره آزمایشی:</span><span class="field-value">${escapeHtml(data.probationaryPeriod)}</span></div>` : ''}
+    ${data.probationaryPeriod ? `<div class="field-row"><span class="field-label">دوره آزمایشی:</span><span class="field-value">${escapeHtml(data.probationaryPeriod.trim().replace(/\s*روز$/, ''))} روز</span></div>` : ''}
   </div>
 
   <div class="section">
