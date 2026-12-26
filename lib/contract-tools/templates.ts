@@ -1,5 +1,25 @@
 import type { ContractTemplate, ContractField, ContractClause } from './types';
 
+const signingDate: ContractField = {
+  id: 'signingDate',
+  label: 'تاریخ تنظیم قرارداد (میلادی)',
+  type: 'date',
+  required: true,
+  group: 'signing',
+  groupLabel: 'تاریخ تنظیم و تاریخ‌های قرارداد به تقویم میلادی',
+};
+
+function clauseField(id: string, label: string): ContractField {
+  return {
+    id,
+    label,
+    type: 'text',
+    required: true,
+    group: 'clauseDetails',
+    groupLabel: 'تکمیل بندهای انتخابی',
+  };
+}
+
 const landlordFields: ContractField[] = [
   {
     id: 'landlord.name',
@@ -15,7 +35,7 @@ const landlordFields: ContractField[] = [
     label: 'کد ملی موجر',
     type: 'text',
     required: true,
-    placeholder: '0012345678',
+    placeholder: 'کد ملی ۱۰ رقمی',
     group: 'landlord',
     groupLabel: 'اطلاعات موجر (مالک)',
   },
@@ -54,7 +74,7 @@ const tenantFields: ContractField[] = [
     label: 'کد ملی مستأجر',
     type: 'text',
     required: true,
-    placeholder: '0098765432',
+    placeholder: 'کد ملی ۱۰ رقمی',
     group: 'tenant',
     groupLabel: 'اطلاعات مستأجر',
   },
@@ -301,7 +321,7 @@ const rentalClauses: ContractClause[] = [
   {
     id: 'default-obligations',
     title: 'تعهدات مستأجر',
-    text: 'مستأجر متعهد است اجاره‌بها را در موعد مقرر پرداخت نماید و از اجاره دادن ملک به غیر بدون اجازه کتبی موجر خودداری کند.',
+    text: 'مستأجر متعهد است اجاره‌بها را در موعد مقرر پرداخت نماید.',
     required: true,
     defaultEnabled: true,
   },
@@ -332,14 +352,16 @@ const rentalOptionalClauses: ContractClause[] = [
   {
     id: 'optional-parking',
     title: 'پارکینگ',
-    text: 'یک پارکینگ سرپوشیده به شماره ... در اختیار مستأجر قرار می‌گیرد.',
+    text: 'یک پارکینگ مطابق شماره تعیین‌شده در اختیار مستأجر قرار می‌گیرد.',
+    detail: clauseField('parkingNumber', 'شماره پارکینگ'),
     required: false,
     defaultEnabled: false,
   },
   {
     id: 'optional-storage',
     title: 'انباری',
-    text: 'یک انباری به متراژ ... در اختیار مستأجر قرار می‌گیرد.',
+    text: 'یک انباری با مساحت تعیین‌شده در اختیار مستأجر قرار می‌گیرد.',
+    detail: clauseField('storageArea', 'مساحت انباری (متر مربع)'),
     required: false,
     defaultEnabled: false,
   },
@@ -368,6 +390,7 @@ export const rentalLeaseTemplate: ContractTemplate = {
     ...landlordFields,
     ...tenantFields,
     ...propertyFields,
+    signingDate,
     ...termFields,
     ...financialFields,
     ...obligationFields,
@@ -386,6 +409,7 @@ export const rentalLeaseTemplate: ContractTemplate = {
     'property.postalCode',
     'property.area',
     'property.deedType',
+    'signingDate',
     'startDate',
     'endDate',
     'deliveryDate',
@@ -414,10 +438,10 @@ const constructionClientFields: ContractField[] = [
   },
   {
     id: 'client.nationalId',
-    label: 'کد ملی / شماره ثبت کارفرما',
+    label: 'کد ملی کارفرما یا نماینده',
     type: 'text',
     required: true,
-    placeholder: '0012345678',
+    placeholder: 'کد ملی ۱۰ رقمی',
     group: 'client',
     groupLabel: 'اطلاعات کارفرما',
   },
@@ -459,7 +483,7 @@ const constructionContractorFields: ContractField[] = [
   },
   {
     id: 'contractor.nationalId',
-    label: 'کد ملی / شماره ثبت پیمانکار',
+    label: 'کد ملی پیمانکار یا نماینده',
     type: 'text',
     required: true,
     group: 'contractor',
@@ -711,7 +735,8 @@ const constructionOptionalClauses: ContractClause[] = [
   {
     id: 'construction-warranty',
     title: 'گارانتی',
-    text: 'پیمانکار گارانتی ... ماهه برای خدمات ارائه‌شده ارائه می‌دهد.',
+    text: 'پیمانکار خدمات ارائه‌شده را برای مدت تعیین‌شده تضمین می‌کند.',
+    detail: clauseField('warrantyMonths', 'مدت گارانتی (ماه)'),
     required: false,
     defaultEnabled: false,
   },
@@ -733,6 +758,7 @@ export const constructionContractorTemplate: ContractTemplate = {
     ...constructionClientFields,
     ...constructionContractorFields,
     ...constructionProjectFields,
+    signingDate,
     ...constructionDateFields,
     ...constructionFinancialFields,
     ...constructionObligationFields,
@@ -751,6 +777,7 @@ export const constructionContractorTemplate: ContractTemplate = {
     'projectAddress',
     'scopeOfWork',
     'deliverables',
+    'signingDate',
     'startDate',
     'endDate',
     'contractAmount',
@@ -770,7 +797,7 @@ export const allTemplates: Record<string, ContractTemplate> = {
 };
 
 export function getTemplate(templateId: string): ContractTemplate | undefined {
-  return allTemplates[templateId];
+  return Object.hasOwn(allTemplates, templateId) ? allTemplates[templateId] : undefined;
 }
 
 export function getAllTemplates(): ContractTemplate[] {

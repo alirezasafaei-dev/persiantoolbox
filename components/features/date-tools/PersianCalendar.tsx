@@ -1,11 +1,15 @@
 'use client';
 
+import DateToolReady from './DateToolReady';
+
 import { useState, useMemo, useSyncExternalStore } from 'react';
 import { Card } from '@/components/ui';
 import {
   createUtcDate,
   gregorianToJalali,
   isLeapJalali,
+  isValidJalaliDate,
+  parseDatePartsInput,
   jalaliToGregorian,
 } from '@/features/date-tools/date-tools.logic';
 
@@ -81,6 +85,33 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
   }, [date]);
   const [selected, setSelected] = useState<{ year: number; month: number } | null>(null);
   const { year: selectedYear, month: selectedMonth } = selected ?? today;
+  const [jumpYear, setJumpYear] = useState<string | null>(null);
+  const [jumpMonth, setJumpMonth] = useState<string | null>(null);
+  const [jumpError, setJumpError] = useState(false);
+  const clearJump = () => {
+    setJumpYear(null);
+    setJumpMonth(null);
+    setJumpError(false);
+  };
+  const showMonth = (year: number, month: number) => {
+    if (!isValidJalaliDate({ year, month, day: 1 })) {
+      return;
+    }
+    setSelected({ year, month });
+    clearJump();
+  };
+  const jump = () => {
+    const date = parseDatePartsInput({
+      year: jumpYear ?? String(selectedYear),
+      month: jumpMonth ?? String(selectedMonth),
+      day: '1',
+    });
+    if (!date || !isValidJalaliDate(date)) {
+      setJumpError(true);
+      return;
+    }
+    showMonth(date.year, date.month);
+  };
 
   const calendar = useMemo(() => {
     const daysInMonth = getDaysInPersianMonth(selectedYear, selectedMonth);
@@ -100,7 +131,7 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
   }, [selectedYear, selectedMonth, today]);
 
   return (
-    <div className="space-y-8">
+    <DateToolReady className="space-y-8">
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-success-rgb)/0.15),transparent_55%)]" />
         <div className="relative space-y-4">
@@ -116,14 +147,13 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
       <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
-          onClick={() => {
-            if (selectedMonth === 1) {
-              setSelected({ year: selectedYear - 1, month: 12 });
-            } else {
-              setSelected({ year: selectedYear, month: selectedMonth - 1 });
-            }
-          }}
-          className="px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle)"
+          onClick={() =>
+            selectedMonth === 1
+              ? showMonth(selectedYear - 1, 12)
+              : showMonth(selectedYear, selectedMonth - 1)
+          }
+          disabled={selectedYear === 1 && selectedMonth === 1}
+          className="min-h-11 min-w-11 px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle) disabled:opacity-50"
           aria-label="ماه قبل"
         >
           ◀
@@ -133,27 +163,77 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
         </span>
         <button
           type="button"
-          onClick={() => {
-            if (selectedMonth === 12) {
-              setSelected({ year: selectedYear + 1, month: 1 });
-            } else {
-              setSelected({ year: selectedYear, month: selectedMonth + 1 });
-            }
-          }}
-          className="px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle)"
+          onClick={() =>
+            selectedMonth === 12
+              ? showMonth(selectedYear + 1, 1)
+              : showMonth(selectedYear, selectedMonth + 1)
+          }
+          disabled={selectedYear === 3177 && selectedMonth === 12}
+          className="min-h-11 min-w-11 px-3 py-1 rounded-full bg-(--surface-1) border border-(--border-light) text-sm hover:bg-(--bg-subtle) disabled:opacity-50"
           aria-label="ماه بعد"
         >
           ▶
         </button>
         <button
           type="button"
-          onClick={() => setSelected(null)}
-          className="px-3 py-1 rounded-full bg-primary text-(--text-inverted) text-sm font-semibold"
+          onClick={() => {
+            setSelected(null);
+            clearJump();
+          }}
+          className="min-h-11 min-w-11 px-3 py-1 rounded-full bg-primary text-(--text-inverted) text-sm font-semibold"
         >
           امروز
         </button>
       </div>
 
+      <Card className="p-4 space-y-3">
+        <form
+          className="grid grid-cols-2 gap-3 items-end sm:grid-cols-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            jump();
+          }}
+        >
+          <label className="min-w-0 space-y-1 text-sm text-(--text-muted)">
+            سال تقویم
+            <input
+              type="text"
+              inputMode="numeric"
+              value={jumpYear ?? String(selectedYear)}
+              onChange={(event) => {
+                setJumpYear(event.target.value);
+                setJumpError(false);
+              }}
+              className="w-full min-h-11 rounded-md border border-(--border-light) bg-(--surface-1) px-2"
+            />
+          </label>
+          <label className="min-w-0 space-y-1 text-sm text-(--text-muted)">
+            ماه تقویم
+            <select
+              value={jumpMonth ?? String(selectedMonth)}
+              onChange={(event) => setJumpMonth(event.target.value)}
+              className="w-full min-h-11 rounded-md border border-(--border-light) bg-(--surface-1) px-2"
+            >
+              {PERSIAN_MONTHS.map((month, index) => (
+                <option key={month} value={index + 1}>
+                  {month}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="col-span-2 sm:col-span-1 min-h-11 rounded-md bg-primary px-3 font-semibold text-(--text-inverted)"
+          >
+            نمایش ماه
+          </button>
+        </form>
+        {jumpError ? (
+          <p role="alert" className="text-sm text-danger">
+            سال شمسی باید عدد صحیح بین ۱ و ۳۱۷۷ باشد.
+          </p>
+        ) : null}
+      </Card>
       <Card className="p-4">
         <div className="grid grid-cols-7 gap-1">
           {PERSIAN_WEEKDAYS.map(([start, end]) => (
@@ -184,6 +264,6 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
           ))}
         </div>
       </Card>
-    </div>
+    </DateToolReady>
   );
 }

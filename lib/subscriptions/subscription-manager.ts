@@ -141,7 +141,7 @@ export async function getActiveSubscription(userId: string): Promise<Subscriptio
   const now = Date.now();
   const result = await query<SubscriptionRow>(
     `SELECT id, user_id, plan_id, status, started_at, expires_at, payment_id
-     FROM subscriptions WHERE user_id = $1 AND status = $2 AND expires_at > $3
+     FROM subscriptions WHERE user_id = $1 AND status = $2 AND started_at <= $3 AND expires_at > $3
      ORDER BY expires_at DESC LIMIT 1`,
     [userId, 'active', now],
   );

@@ -77,6 +77,7 @@ export default function ContractFormFields({ fields, values, errors, onChange }:
                             }`
                           }
                           aria-invalid={!!errors[field.id]}
+                          aria-describedby={errors[field.id] ? `${field.id}-error` : undefined}
                         >
                           <option value="">انتخاب کنید...</option>
                           {field.options?.map((opt) => (
@@ -98,7 +99,7 @@ export default function ContractFormFields({ fields, values, errors, onChange }:
                       />
                     );
                   })()}
-                  {errors[field.id] ? (
+                  {errors[field.id] && (field.type === 'select' || field.type === 'textarea') ? (
                     <p id={`${field.id}-error`} className="mt-1 text-xs text-danger" role="alert">
                       {errors[field.id]}
                     </p>

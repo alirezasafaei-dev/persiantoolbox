@@ -17,6 +17,10 @@ async function run() {
   const aiQuotaMigrationPath = resolve(process.cwd(), 'db/migrations/20261008_ai_chat_quota.sql');
   const aiQuotaMigrationSql = await readFile(aiQuotaMigrationPath, 'utf8');
 
+  const passwordRecoveryMigration = await readFile(
+    resolve(process.cwd(), 'db/migrations/20261225_password_recovery.sql'),
+    'utf8',
+  );
   const client = new Client({ connectionString });
   await client.connect();
   try {
@@ -25,6 +29,7 @@ async function run() {
       await client.query("SET LOCAL lock_timeout = '5s'");
       await client.query(schemaSql);
       await client.query(aiQuotaMigrationSql);
+      await client.query(passwordRecoveryMigration);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});

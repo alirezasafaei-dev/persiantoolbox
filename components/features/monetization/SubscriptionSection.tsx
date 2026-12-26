@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { SUBSCRIPTION_PLANS, type PlanId } from '@/lib/subscriptionPlans';
 import type { SubscriptionInfo } from './account-utils';
 import { formatDate } from './account-utils';
+import CreditBalancePanel from './CreditBalancePanel';
 
 interface SubscriptionSectionProps {
   subscription: SubscriptionInfo | null;
@@ -69,13 +70,26 @@ export default function SubscriptionSection({
           </div>
         ) : subscription ? (
           <div className="text-sm text-(--text-muted) space-y-1">
-            <div>پلن: {subscription.planId}</div>
-            <div>وضعیت: {subscription.status}</div>
-            <div>انقضا: {formatDate(subscription.expiresAt)}</div>
+            <div className="font-bold text-(--text-primary)">
+              {subscription.planId === 'trial'
+                ? 'هدیه ثبت‌نام'
+                : (SUBSCRIPTION_PLANS.find((plan) => plan.id === subscription.planId)?.title ??
+                  'اشتراک')}
+            </div>
+            <div>
+              {subscription.status === 'active' ? 'فعال' : 'غیرفعال'} تا{' '}
+              {formatDate(subscription.expiresAt)}
+            </div>
           </div>
         ) : (
           <div className="text-sm text-(--text-muted)">اشتراکی فعال نیست.</div>
         )}
+        {subscriptionVerified && subscription?.status === 'active' ? (
+          <CreditBalancePanel
+            key={`${subscription.id}-${subscription.planId}-${subscription.expiresAt}`}
+            planId={subscription.planId}
+          />
+        ) : null}
         {recoveryNotice ? (
           <p role="status" className="text-sm text-(--text-muted)">
             {recoveryNotice}

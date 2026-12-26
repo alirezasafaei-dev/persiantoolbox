@@ -13,13 +13,11 @@ function escape(value: string): string {
 // User-supplied values are escaped, and the original disclaimer is preserved.
 export function contractTextToHtml(text: string, draft: boolean): string {
   const lines = text.split(/\r?\n/);
-  let section = false;
   let title = true;
   const blocks: string[] = [];
   for (const [index, value] of lines.entries()) {
     const line = value.trim();
     if (/^[═─]{10,}$/.test(line)) {
-      section = true;
       continue;
     }
     if (!line) {
@@ -31,12 +29,14 @@ export function contractTextToHtml(text: string, draft: boolean): string {
     let tag = 'p';
     if (title) {
       tag = 'h1';
-    } else if (section) {
+    } else if (
+      /^─{10,}$/.test(lines[index - 1]?.trim() ?? '') &&
+      /^─{10,}$/.test(lines[index + 1]?.trim() ?? '')
+    ) {
       tag = 'h2';
     }
     blocks.push(`<${tag}>${escape(line)}</${tag}>`);
     title = false;
-    section = false;
   }
   return `<div class="container" dir="rtl">${draft ? `<div class="watermark">${DRAFT_WATERMARK}</div>` : ''}${blocks.join('')}</div>`;
 }

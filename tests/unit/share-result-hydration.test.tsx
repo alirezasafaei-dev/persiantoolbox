@@ -31,3 +31,15 @@ describe('ShareResult hydration', () => {
     container.remove();
   });
 });
+
+it('keeps compact default sharing controls and provides larger date-tool touch targets on request', () => {
+  const props = { title: 'آزمون', text: 'نمونه' };
+  const compact = renderToString(<ShareResult {...props} />);
+  const large = renderToString(<ShareResult {...props} largeTouchTargets />);
+  const container = document.createElement('div');
+  container.innerHTML = compact;
+  expect(container.querySelector('a')).toHaveClass('h-8', 'w-8');
+  container.innerHTML = large;
+  expect(container.querySelector('a')).toHaveClass('h-11', 'w-11');
+  expect(container.querySelector('button')).toHaveClass('h-11', 'w-11');
+});

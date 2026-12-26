@@ -1,4 +1,5 @@
-import { AlignmentType, Document, Packer, Paragraph, TextRun } from 'docx';
+import { AlignmentType, Document, Packer, Paragraph } from 'docx';
+import { wordTextRuns } from '@/lib/document-docx/text-runs';
 
 // Local text only. Maintain paragraph order (including empty lines) and RTL
 // layout without executing or embedding markup from a user's text.
@@ -12,7 +13,7 @@ export async function createWritingDocx(text: string): Promise<Blob> {
             new Paragraph({
               bidirectional: true,
               alignment: AlignmentType.RIGHT,
-              children: [new TextRun({ text: line, rightToLeft: true, font: 'Arial', size: 22 })],
+              children: wordTextRuns(line, { font: 'Arial', size: 22 }),
             }),
         ),
       },

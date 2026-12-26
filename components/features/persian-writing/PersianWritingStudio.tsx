@@ -140,7 +140,7 @@ export default function PersianWritingStudio() {
         const text = clean ? result.cleanedText : `${result.cleanedText}\n\n---\n${WATERMARK_TEXT}`;
         if (format === 'copy') {
           await copyText(text);
-          showToast('متن پاک‌سازی‌شده کپی شد', 'success');
+          showToast('کپی شد', 'success');
         } else if (format === 'docx') {
           const blob = await createWritingDocx(text);
           downloadBlob(blob, 'persian-text-cleaned.docx');

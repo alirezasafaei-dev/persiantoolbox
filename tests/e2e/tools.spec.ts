@@ -278,11 +278,52 @@ test.describe('Tool flows', () => {
     await expect(page.getByRole('heading', { name: 'تاریخ میلادی' })).toBeVisible();
     await expect(page.getByText('2024-03-20', { exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'میلادی → شمسی' }).click();
+    await page.getByRole('button', { name: 'میلادی به شمسی' }).click();
     await page.getByRole('textbox', { name: 'سال میلادی' }).fill('٢٠٢٤');
     await page.getByRole('textbox', { name: 'ماه میلادی' }).fill('٣');
     await page.getByRole('textbox', { name: 'روز میلادی' }).fill('٢٠');
     await expect(page.getByText('1403/01/01', { exact: true })).toBeVisible();
+  });
+
+  test('date converter accepts a complete date on a phone and invalidates the previous result', async ({
+    page,
+    baseURL,
+  }) => {
+    const path = '/date-tools/shamsi-gregorian';
+    const origin = new URL(path, baseURL).origin;
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      return new URL(request.url()).origin === origin && request.method() === 'GET'
+        ? route.continue()
+        : route.abort();
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.setFixedTime(new Date('2026-03-20T20:30:01Z'));
+    const response = await page.goto(path);
+    expect(await response?.text()).toContain('۱۰ فروردین ۱۴۰۳');
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    const year = page.getByRole('textbox', { name: 'سال شمسی' });
+    await expect(year).toBeInViewport({ ratio: 1 });
+    await year.pressSequentially('14031230');
+    const output = page.getByText('2025-03-20', { exact: true });
+    await expect(output).toBeInViewport({ ratio: 1 });
+    expect(
+      await output.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.right - 3, box.y + box.height / 2));
+      }),
+    ).toBe(true);
+    await year.fill('۱۴۰۴۱۲۳۰');
+    await expect(page.getByText('2025-03-20', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/تاریخ واردشده معتبر نیست/)).toBeVisible();
+    await page.getByRole('button', { name: 'امروز به وقت تهران' }).click();
+    await expect(page.getByText('2026-03-21', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'میلادی به شمسی' }).click();
+    await page.getByRole('textbox', { name: 'سال میلادی' }).fill('٢٠٢٤-٠٣-٢٠');
+    await expect(page.getByText('1403/01/01', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   });
 
   test('pdf compress page should render primary action', async ({ page }) => {

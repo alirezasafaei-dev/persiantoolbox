@@ -21,9 +21,8 @@ describe('signup gift credit contract', () => {
   });
 
   it('creates the gift idempotently with a PostgreSQL UUID and reports all gift states', async () => {
-    const { createSignupGiftInTransaction, getSignupGiftStatus } = await import(
-      '@/lib/server/trial'
-    );
+    const { createSignupGiftInTransaction, getSignupGiftStatus } =
+      await import('@/lib/server/trial');
     mocks.txQuery
       .mockResolvedValueOnce({ rows: [], rowCount: 0 })
       .mockResolvedValueOnce({ rows: [], rowCount: 0 })
@@ -31,9 +30,13 @@ describe('signup gift credit contract', () => {
 
     await createSignupGiftInTransaction(mocks.txQuery, '22222222-2222-4222-8222-222222222222');
 
-    const insert = mocks.txQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO subscriptions'));
+    const insert = mocks.txQuery.mock.calls.find(([sql]) =>
+      String(sql).includes('INSERT INTO subscriptions'),
+    );
     expect(insert).toBeDefined();
-    expect(insert?.[1]?.[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(insert?.[1]?.[0]).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
     expect(String(insert?.[0])).toContain('ON CONFLICT DO NOTHING');
 
     mocks.query.mockResolvedValueOnce({
@@ -56,8 +59,12 @@ describe('signup gift credit contract', () => {
   });
 
   it('keeps user creation and gift creation in the same transaction', () => {
-    const source = readFileSync('app/api/auth/register/route.ts', 'utf8');
-    expect(source).toContain('createUserWithSignupGift');
+    const registration = readFileSync('app/api/auth/register/route.ts', 'utf8');
+    const source = readFileSync('lib/server/email-identity.ts', 'utf8');
+    expect(registration).toContain('enqueueEmailIdentity');
+    expect(registration).not.toContain('createUserWithSignupGift');
+    expect(source).toContain('withTransaction');
+    expect(source).toContain('createSignupGiftInTransaction(tx, userId)');
     expect(source).not.toContain('await createUser(');
     expect(source).not.toContain('await startTrial(');
   });
@@ -72,6 +79,9 @@ describe('signup gift credit contract', () => {
     expect(pricing).not.toContain('دسترسی کامل رایگان');
     expect(pricing).not.toContain('نامحدود');
     expect(pricing).not.toContain('تأیید ایمیل');
+    expect(pricing).toContain('تکمیل ثبت‌نام از طریق لینک ایمیل');
+    expect(pricing).toContain('۱ اعتبار هدیه برای ۷ روز');
+    expect(pricing).toContain('برای قرارداد ۲ اعتباری کافی نیست');
     expect(authForm).toContain('یک خروجی حرفه‌ای هدیه');
     expect(authForm).toContain('۷ روز');
   });

@@ -13,7 +13,10 @@ vi.mock('@/shared/hooks/useSubscriptionStatus', () => ({
     expiresAt: null,
   }),
 }));
-vi.mock('@/shared/ui/toast-context', () => ({ useToast: () => ({ showToast: mocks.toast }) }));
+vi.mock(import('@/shared/ui/toast-context'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useToast: () => ({ showToast: mocks.toast }),
+}));
 vi.mock('@/components/features/pricing/UpgradeModal', () => ({
   default: () => <div>fixture upgrade</div>,
 }));
@@ -159,7 +162,7 @@ it('contract generation failure cancels the exact reservation', async () => {
     ]),
   );
 });
-it('contract incomplete required data remains free draft and does not reserve a paid output', async () => {
+it('contract incomplete required data blocks every download without a reservation', async () => {
   render(
     <ExportPanel
       renderedText={draft}
@@ -169,8 +172,12 @@ it('contract incomplete required data remains free draft and does not reserve a 
       paidReady={false}
     />,
   );
+  for (const name of [/فایل متنی/, /PDF با واترمارک/, /PDF تمیز/, /Word/]) {
+    expect(screen.getByRole('button', { name })).toBeDisabled();
+  }
   await userEvent.setup().click(screen.getByRole('button', { name: /PDF تمیز/ }));
   expect(requests).toEqual([]);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
   expect(mocks.pdf).not.toHaveBeenCalled();
 });
 it('writing free TXT remains available without token and clean download requires access', async () => {

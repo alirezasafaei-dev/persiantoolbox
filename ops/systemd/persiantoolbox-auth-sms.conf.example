@@ -1,0 +1,3 @@
+[Service]
+# Install only with the distinct PersianToolbox SMS credential and approved template.
+LoadCredential=sms-api-key:@PRIVATE_SMS_CREDENTIAL@

@@ -1,14 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Modal from '@/shared/ui/Modal';
 import { Card, Button } from '@/components/ui';
 import {
   DISCLAIMER,
   validateRentalLease,
   validateConstructionContractor,
-  type ContractTemplateId,
+  validateClauseDetails,
+  type ContractTemplate,
+  type ContractField,
 } from '@/lib/contract-tools/types';
-import { renderContract } from '@/lib/contract-tools/render';
+import { tehranToday } from '@/features/date-tools/days-until';
+import { renderContract, resolvedClauseText } from '@/lib/contract-tools/render';
 import { getTemplate, getAllTemplates } from '@/lib/contract-tools/templates';
 import ContractFormFields from './ContractFormFields';
 import ContractClauseSelector from './ContractClauseSelector';
@@ -33,6 +37,17 @@ const STEP_LABELS: Record<Step, string> = {
 
 const STEP_ORDER: Step[] = ['select', 'parties', 'details', 'clauses', 'preview', 'export'];
 
+const isParty = (field: ContractField) =>
+  ['landlord', 'tenant', 'client', 'contractor'].includes(field.group);
+
+function defaultClauses(template?: ContractTemplate) {
+  return (
+    template?.clauses
+      .filter((clause) => clause.defaultEnabled || clause.required)
+      .map((clause) => clause.id) ?? []
+  );
+}
+
 type Props = {
   initialTemplateId?: string;
 };
@@ -40,13 +55,23 @@ type Props = {
 export default function ContractWizard({ initialTemplateId }: Props) {
   const [step, setStep] = useState<Step>(initialTemplateId ? 'parties' : 'select');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(initialTemplateId ?? '');
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() => ({
+    signingDate: tehranToday(),
+  }));
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [selectedClauses, setSelectedClauses] = useState<string[]>([]);
+  const [selectedClauses, setSelectedClauses] = useState<string[]>(() =>
+    defaultClauses(getTemplate(initialTemplateId ?? '')),
+  );
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const { isPremium } = useSubscriptionStatus();
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const [draftId] = useState(() => createDraftId());
+  const [draftId, setDraftId] = useState(createDraftId);
+  const [saveStatus, setSaveStatus] = useState<'new' | 'edited' | 'saved' | 'failed'>('new');
+  const [revision, setRevision] = useState(0);
+  const [pending, setPending] = useState<{
+    next: ContractTemplate;
+    draft: DraftRecord | undefined;
+  } | null>(null);
 
   const template = selectedTemplateId ? getTemplate(selectedTemplateId) : undefined;
   const allTemplates = getAllTemplates();
@@ -61,41 +86,45 @@ export default function ContractWizard({ initialTemplateId }: Props) {
       template ? renderContract(template.templateId, template, values, selectedClauses, false) : '',
     [template, values, selectedClauses],
   );
+  const detailFields = useMemo(
+    () =>
+      template?.optionalClauses.flatMap((clause) =>
+        selectedClauses.includes(clause.id) && clause.detail ? [clause.detail] : [],
+      ) ?? [],
+    [template, selectedClauses],
+  );
   const validation = useMemo(() => {
-    const normalized = { ...values };
-    // Validate Iranian/Persian digit input without changing the rendered values.
-    for (const field of [
-      'landlord.nationalId',
-      'tenant.nationalId',
-      'client.nationalId',
-      'contractor.nationalId',
-    ]) {
-      if (normalized[field]) {
-        normalized[field] = normalized[field].replace(/[۰-۹٠-٩]/g, (d) =>
-          String(d.charCodeAt(0) & 15),
-        );
+    if (!template) {
+      return {};
+    }
+    const base =
+      template.templateId === 'rental-lease'
+        ? validateRentalLease(values)
+        : validateConstructionContractor(values);
+    for (const field of template.fields) {
+      const current = values[field.id];
+      if (field.type === 'select' && current && !field.options?.includes(current)) {
+        base[field.id] = 'یکی از گزینه‌های فهرست را انتخاب کنید.';
       }
     }
-    if (template?.templateId === 'rental-lease') {
-      return validateRentalLease(normalized);
-    }
-    if (template?.templateId === 'construction-contractor') {
-      return validateConstructionContractor(normalized);
-    }
-    return {};
-  }, [template, values]);
+    return { ...base, ...validateClauseDetails(detailFields, values) };
+  }, [template, values, detailFields]);
   useEffect(() => setDisclaimerAccepted(false), [template, values, selectedClauses]);
 
   useEffect(() => {
-    if (template) {
-      const defaultClauses = template.clauses
-        .filter((c) => c.defaultEnabled || c.required)
-        .map((c) => c.id);
-      setSelectedClauses(defaultClauses);
+    if (saveStatus !== 'edited' && saveStatus !== 'failed') {
+      return;
     }
-  }, [template]);
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saveStatus]);
 
   const handleFieldChange = useCallback((fieldId: string, value: string) => {
+    setSaveStatus('edited');
     setValues((prev) => ({ ...prev, [fieldId]: value }));
     setErrors((prev) => {
       const next = { ...prev };
@@ -105,45 +134,104 @@ export default function ContractWizard({ initialTemplateId }: Props) {
   }, []);
 
   const handleClauseToggle = useCallback((clauseId: string) => {
+    setSaveStatus('edited');
     setSelectedClauses((prev) =>
       prev.includes(clauseId) ? prev.filter((id) => id !== clauseId) : [...prev, clauseId],
     );
   }, []);
 
-  useEffect(() => {
-    if (!selectedTemplateId || Object.keys(values).length === 0) {
+  const handleSave = () => {
+    if (!template) {
       return;
     }
-    const timer = setTimeout(() => {
-      saveDraft({
-        id: draftId,
-        templateId: selectedTemplateId as ContractTemplateId,
-        templateVersion: template?.version ?? '1.0.0',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        inputs: values,
-        selectedClauses,
-        name:
-          values['landlord.name'] ??
-          values['client.name'] ??
-          `پیش‌نویس ${new Date().toLocaleDateString('fa-IR')}`,
-      });
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [values, selectedClauses, selectedTemplateId, template, draftId]);
-
-  const handleLoadDraft = useCallback((draft: DraftRecord) => {
-    setValues(draft.inputs);
-    setSelectedClauses(draft.selectedClauses);
-    setStep('details');
-  }, []);
-
-  const goNext = useCallback(() => {
-    const idx = STEP_ORDER.indexOf(step);
-    if (idx < STEP_ORDER.length - 1) {
-      setStep(STEP_ORDER[idx + 1] as (typeof STEP_ORDER)[number]);
+    const now = Date.now();
+    const saved = saveDraft({
+      id: draftId,
+      templateId: template.templateId,
+      templateVersion: template.version,
+      createdAt: now,
+      updatedAt: now,
+      inputs: values,
+      selectedClauses,
+      name: template.title,
+    });
+    setSaveStatus(saved ? 'saved' : 'failed');
+    if (saved) {
+      setRevision((value) => value + 1);
     }
-  }, [step]);
+  };
+
+  function openTemplate(next: ContractTemplate, draft?: DraftRecord, confirmed = false) {
+    if (!confirmed && (saveStatus === 'edited' || saveStatus === 'failed')) {
+      setPending({ next, draft });
+      return;
+    }
+    setPending(null);
+    const allowed = [
+      ...next.fields,
+      ...next.optionalClauses.flatMap((clause) => (clause.detail ? [clause.detail] : [])),
+    ];
+    const restored = Object.fromEntries(
+      allowed.flatMap(({ id }) => {
+        const value = draft?.inputs[id];
+        return value !== undefined ? [[id, value]] : [];
+      }),
+    );
+    setValues({ signingDate: tehranToday(), ...restored });
+    setSelectedTemplateId(next.templateId);
+    setDraftId(draft?.id ?? createDraftId());
+    setSaveStatus('new');
+    setErrors({});
+    setDisclaimerAccepted(false);
+    setSelectedClauses(
+      draft
+        ? [...next.clauses, ...next.optionalClauses]
+            .filter((clause) => clause.required || draft.selectedClauses.includes(clause.id))
+            .map((clause) => clause.id)
+        : defaultClauses(next),
+    );
+    setStep('parties');
+  }
+
+  function handleLoadDraft(draft: DraftRecord) {
+    const next = getTemplate(draft.templateId);
+    if (next) {
+      openTemplate(next, draft);
+    }
+  }
+
+  const goNext = () => {
+    if (!template) {
+      return;
+    }
+    const groups: [Step, ContractField[]][] = [
+      ['parties', template.fields.filter(isParty)],
+      ['details', template.fields.filter((field) => !isParty(field))],
+      ['clauses', detailFields],
+    ];
+    for (const [target, fields] of groups) {
+      if (STEP_ORDER.indexOf(target) > STEP_ORDER.indexOf(step)) {
+        break;
+      }
+      const invalid = fields.filter((field) => validation[field.id]);
+      if (invalid[0]) {
+        const first = invalid[0].id;
+        setErrors(
+          Object.fromEntries(
+            invalid.map(({ id }) => [id, validation[id] ?? 'مقدار را بررسی کنید.']),
+          ),
+        );
+        setStep(target);
+        requestAnimationFrame(() => document.getElementById(first)?.focus());
+        return;
+      }
+    }
+    setErrors({});
+    const next = STEP_ORDER[STEP_ORDER.indexOf(step) + 1];
+    if (next) {
+      setStep(next);
+    }
+  };
 
   const goBack = useCallback(() => {
     const idx = STEP_ORDER.indexOf(step);
@@ -212,8 +300,11 @@ export default function ContractWizard({ initialTemplateId }: Props) {
                   key={t.templateId}
                   type="button"
                   onClick={() => {
-                    setSelectedTemplateId(t.templateId);
-                    setStep('parties');
+                    if (t.templateId === selectedTemplateId) {
+                      setStep('parties');
+                    } else {
+                      openTemplate(t);
+                    }
                   }}
                   className={`text-right rounded-md border p-5 transition-all ${
                     selectedTemplateId === t.templateId
@@ -231,7 +322,13 @@ export default function ContractWizard({ initialTemplateId }: Props) {
             </div>
 
             <div className="border-t border-(--border-light) pt-6">
-              <DraftHistory templateId="rental-lease" onLoadDraft={handleLoadDraft} />
+              {allTemplates.map((item) => (
+                <DraftHistory
+                  key={item.templateId}
+                  templateId={item.templateId}
+                  onLoadDraft={handleLoadDraft}
+                />
+              ))}
             </div>
           </div>
         )}
@@ -239,14 +336,19 @@ export default function ContractWizard({ initialTemplateId }: Props) {
         {step === 'parties' && template ? (
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-(--text-primary)">اطلاعات طرفین قرارداد</h2>
+            <DraftHistory
+              key={template.templateId + revision}
+              templateId={template.templateId}
+              onLoadDraft={handleLoadDraft}
+              onDeleted={(id) => {
+                if (id === draftId) {
+                  setDraftId(createDraftId());
+                  setSaveStatus('new');
+                }
+              }}
+            />
             <ContractFormFields
-              fields={template.fields.filter(
-                (f) =>
-                  f.group === 'landlord' ||
-                  f.group === 'tenant' ||
-                  f.group === 'client' ||
-                  f.group === 'contractor',
-              )}
+              fields={template.fields.filter(isParty)}
               values={values}
               errors={errors}
               onChange={handleFieldChange}
@@ -258,9 +360,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-(--text-primary)">جزئیات قرارداد</h2>
             <ContractFormFields
-              fields={template.fields.filter(
-                (f) => !['landlord', 'tenant', 'client', 'contractor'].includes(f.group),
-              )}
+              fields={template.fields.filter((field) => !isParty(field))}
               values={values}
               errors={errors}
               onChange={handleFieldChange}
@@ -272,10 +372,22 @@ export default function ContractWizard({ initialTemplateId }: Props) {
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-(--text-primary)">بندهای قرارداد</h2>
             <ContractClauseSelector
-              clauses={template.clauses}
-              optionalClauses={template.optionalClauses}
+              clauses={template.clauses.map((clause) => ({
+                ...clause,
+                text: resolvedClauseText(clause, values),
+              }))}
+              optionalClauses={template.optionalClauses.map((clause) => ({
+                ...clause,
+                text: resolvedClauseText(clause, values),
+              }))}
               selectedClauses={selectedClauses}
               onToggle={handleClauseToggle}
+            />
+            <ContractFormFields
+              fields={detailFields}
+              values={values}
+              errors={errors}
+              onChange={handleFieldChange}
             />
           </div>
         ) : null}
@@ -289,8 +401,8 @@ export default function ContractWizard({ initialTemplateId }: Props) {
             <ContractPreview renderedText={renderedText} isPremium={false} />
             <div className="rounded-md border border-[rgb(var(--color-info-rgb)/0.3)] bg-[rgb(var(--color-info-rgb)/0.08)] p-4">
               <p className="text-xs text-info leading-6">
-                اطلاعات قرارداد تا حد امکان در مرورگر شما پردازش می‌شود. هیچ داده‌ای به سرور ارسال
-                نمی‌شود.
+                متن و اطلاعات طرفین در مرورگر شما می‌ماند. برای خروجی حرفه‌ای فقط نوع ابزار و
+                اطلاعات لازم برای بررسی دسترسی و ثبت مصرف اعتبار به سرور ارسال می‌شود.
               </p>
             </div>
           </div>
@@ -313,7 +425,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
 
             {Object.keys(validation).length > 0 ? (
               <div className="text-sm text-(--text-muted)">
-                <p>برای دریافت نسخه حرفه‌ای، موارد زیر را تکمیل کنید:</p>
+                <p>برای دریافت خروجی، اطلاعات زیر را کامل کنید.</p>
                 <ul className="list-disc ps-5">
                   {Object.values(validation).map((message, index) => (
                     <li key={index}>{message}</li>
@@ -321,7 +433,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
                 </ul>
               </div>
             ) : null}
-            {disclaimerAccepted ? (
+            {disclaimerAccepted && !Object.keys(validation).length ? (
               <ExportPanel
                 renderedText={renderedText}
                 templateId={selectedTemplateId}
@@ -344,6 +456,49 @@ export default function ContractWizard({ initialTemplateId }: Props) {
         )}
       </div>
 
+      {template && step !== 'select' ? (
+        <aside className="rounded-md border border-(--border-light) p-4 space-y-3 text-sm text-(--text-secondary)">
+          <p>
+            ذخیره اختیاری است. اطلاعات طرفین و متن پیش‌نویس تا زمان حذف در همین مرورگر می‌ماند و
+            برای دیگر استفاده‌کنندگان این دستگاه قابل مشاهده است.
+          </p>
+          <Button
+            variant="secondary"
+            onClick={handleSave}
+            disabled={saveStatus === 'saved' || saveStatus === 'new'}
+          >
+            ذخیره پیش‌نویس روی این دستگاه
+          </Button>
+          {saveStatus === 'saved' && (
+            <p role="status">
+              پیش‌نویس ذخیره شد. برای بازیابی یا حذف، به مرحله اطلاعات طرفین بروید.
+            </p>
+          )}
+          {saveStatus === 'failed' && (
+            <p role="alert" className="text-danger">
+              ذخیره انجام نشد. دسترسی و فضای ذخیره‌سازی مرورگر را بررسی کنید و صفحه را نبندید.
+            </p>
+          )}
+        </aside>
+      ) : null}
+
+      <Modal isOpen={pending !== null} onClose={() => setPending(null)} title="تغییرهای ذخیره‌نشده">
+        <p>با باز کردن این پیش‌نویس، تغییرهای ذخیره‌نشده کنار گذاشته می‌شوند.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setPending(null)}>
+            بازگشت به فرم
+          </Button>
+          <Button
+            onClick={() => {
+              if (pending) {
+                openTemplate(pending.next, pending.draft, true);
+              }
+            }}
+          >
+            کنار گذاشتن تغییرها
+          </Button>
+        </div>
+      </Modal>
       {showUpgrade && product ? (
         <UpgradeModal
           product={product}

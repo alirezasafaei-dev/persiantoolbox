@@ -1,4 +1,4 @@
-import type { ContractTemplate } from './types';
+import type { ContractClause, ContractTemplate } from './types';
 import { DISCLAIMER, DRAFT_WATERMARK } from './types';
 
 function toPersianDigits(str: string): string {
@@ -12,25 +12,42 @@ function formatDate(dateStr: string): string {
   if (!dateStr) {
     return '________';
   }
-  return toPersianDigits(dateStr);
+  return `${toPersianDigits(dateStr)} (${dateStr.includes('/') ? 'شمسی' : 'میلادی'})`;
+}
+
+export function resolvedClauseText(clause: ContractClause, inputs: Record<string, string>) {
+  if (clause.id === 'default-obligations' && !inputs['subleasePermission']) {
+    return `${clause.text} اجاره دادن ملک به غیر بدون اجازه کتبی موجر مجاز نیست.`;
+  }
+  const detail = clause.detail && inputs[clause.detail.id]?.trim();
+  if (!detail) {
+    return clause.text;
+  }
+  const value = toPersianDigits(detail);
+  if (clause.id === 'optional-parking') {
+    return `پارکینگ شماره ${value} در اختیار مستأجر قرار می‌گیرد.`;
+  }
+  if (clause.id === 'optional-storage') {
+    return `انباری به مساحت ${value} متر مربع در اختیار مستأجر قرار می‌گیرد.`;
+  }
+  if (clause.id === 'construction-warranty') {
+    return `پیمانکار خدمات ارائه‌شده را به مدت ${value} ماه تضمین می‌کند.`;
+  }
+  return clause.text;
 }
 
 function groupInputs(inputs: Record<string, string>): Record<string, Record<string, string>> {
-  const groups: Record<string, Record<string, string>> = {};
+  const groups: Record<string, Record<string, string>> = Object.create(null);
   for (const [key, value] of Object.entries(inputs)) {
     const parts = key.split('.');
     if (parts.length === 2) {
       const group = parts[0] as string;
       const field = parts[1] as string;
-      if (!groups[group]) {
-        groups[group] = {};
-      }
-      groups[group][field] = value;
+      const values = (groups[group] ??= Object.create(null) as Record<string, string>);
+      values[field] = value;
     } else {
-      if (!groups['_root']) {
-        groups['_root'] = {};
-      }
-      groups['_root'][key] = value;
+      const values = (groups['_root'] ??= Object.create(null) as Record<string, string>);
+      values[key] = value;
     }
   }
   return groups;
@@ -57,7 +74,7 @@ export function renderRentalLease(
   lines.push('    قرارداد اجاره مسکونی');
   lines.push('═══════════════════════════════════════════════');
   lines.push('');
-  lines.push(`تاریخ تنظیم: ${formatDate(inputs['startDate'] ?? '')}`);
+  lines.push(`تاریخ تنظیم: ${formatDate(inputs['signingDate'] ?? '')}`);
   lines.push('');
 
   lines.push('───────────────────────────────────────────────');
@@ -111,12 +128,14 @@ export function renderRentalLease(
   lines.push('');
 
   if (
-    inputs['utilityCosts'] ??
-    inputs['municipalCharges'] ??
-    inputs['taxFees'] ??
-    inputs['subleasePermission'] ??
-    inputs['latePaymentPenalty'] ??
-    inputs['lateVacatePenalty']
+    [
+      'utilityCosts',
+      'municipalCharges',
+      'taxFees',
+      'subleasePermission',
+      'latePaymentPenalty',
+      'lateVacatePenalty',
+    ].some((field) => inputs[field]?.trim())
   ) {
     lines.push('───────────────────────────────────────────────');
     lines.push('تعهدات و شرایط');
@@ -152,13 +171,13 @@ export function renderRentalLease(
   for (const clause of allClauses) {
     if (selectedClauses.includes(clause.id)) {
       lines.push(`ماده ${toPersianDigits(String(clauseNum))} - ${clause.title}:`);
-      lines.push(clause.text);
+      lines.push(resolvedClauseText(clause, inputs));
       lines.push('');
       clauseNum++;
     }
   }
 
-  if (inputs['witness1'] ?? inputs['witness2']) {
+  if (['witness1', 'witness2'].some((field) => inputs[field]?.trim())) {
     lines.push('───────────────────────────────────────────────');
     lines.push('شاهدان');
     lines.push('───────────────────────────────────────────────');
@@ -206,7 +225,7 @@ export function renderConstructionContractor(
   lines.push('    قرارداد پیمانکاری / معماری ساختمان');
   lines.push('═══════════════════════════════════════════════');
   lines.push('');
-  lines.push(`تاریخ تنظیم: ${formatDate(inputs['startDate'] ?? '')}`);
+  lines.push(`تاریخ تنظیم: ${formatDate(inputs['signingDate'] ?? '')}`);
   lines.push('');
 
   lines.push('───────────────────────────────────────────────');
@@ -216,14 +235,22 @@ export function renderConstructionContractor(
   lines.push('کارفرما:');
   const client = g['client'] ?? {};
   lines.push(`  نام: ${client['name'] ?? '________'}`);
-  lines.push(`  کد ملی/شماره ثبت: ${toPersianDigits(client['nationalId'] ?? '________')}`);
+  lines.push(`  کد ملی کارفرما یا نماینده: ${toPersianDigits(client['nationalId'] ?? '________')}`);
+  if (client['registrationNo']) {
+    lines.push(`  شماره ثبت: ${toPersianDigits(client['registrationNo'])}`);
+  }
   lines.push(`  تلفن: ${toPersianDigits(client['phone'] ?? '________')}`);
   lines.push(`  آدرس: ${client['address'] ?? '________'}`);
   lines.push('');
   lines.push('پیمانکار / معمار:');
   const contractor = g['contractor'] ?? {};
   lines.push(`  نام: ${contractor['name'] ?? '________'}`);
-  lines.push(`  کد ملی/شماره ثبت: ${toPersianDigits(contractor['nationalId'] ?? '________')}`);
+  lines.push(
+    `  کد ملی پیمانکار یا نماینده: ${toPersianDigits(contractor['nationalId'] ?? '________')}`,
+  );
+  if (contractor['registrationNo']) {
+    lines.push(`  شماره ثبت: ${toPersianDigits(contractor['registrationNo'])}`);
+  }
   lines.push(`  تلفن: ${toPersianDigits(contractor['phone'] ?? '________')}`);
   lines.push(`  آدرس: ${contractor['address'] ?? '________'}`);
   lines.push('');
@@ -296,13 +323,13 @@ export function renderConstructionContractor(
   for (const clause of [...template.clauses, ...template.optionalClauses]) {
     if (selectedClauses.includes(clause.id)) {
       lines.push(`ماده ${toPersianDigits(String(clauseNum))} - ${clause.title}:`);
-      lines.push(clause.text);
+      lines.push(resolvedClauseText(clause, inputs));
       lines.push('');
       clauseNum++;
     }
   }
 
-  if (inputs['witness1'] ?? inputs['witness2']) {
+  if (['witness1', 'witness2'].some((field) => inputs[field]?.trim())) {
     lines.push('───────────────────────────────────────────────');
     lines.push('شاهدان');
     lines.push('───────────────────────────────────────────────');

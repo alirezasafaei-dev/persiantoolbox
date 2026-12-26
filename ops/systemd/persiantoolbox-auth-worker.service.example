@@ -1,0 +1,23 @@
+[Unit]
+Description=PersianToolbox transactional identity delivery
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=persiantoolbox-auth
+Group=persiantoolbox-auth
+# Replace these placeholders with the verified worker directory and private runtime paths.
+WorkingDirectory=@WORKER_DIRECTORY@
+EnvironmentFile=@WORKER_PUBLIC_FLAGS_FILE@
+LoadCredential=database-url:@PRIVATE_DATABASE_CREDENTIAL@
+LoadCredential=email-password:@PRIVATE_EMAIL_CREDENTIAL@
+ExecStart=@NODE_BINARY@ @WORKER_BUNDLE@
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+UMask=0077
+TimeoutStartSec=10min
+StandardOutput=journal
+StandardError=journal

@@ -17,6 +17,24 @@ type LogEntry = {
   timestamp: string;
 };
 
+const SENSITIVE_CONTEXT_KEY =
+  /(?:password|passwd|secret|token|authorization|cookie|otp|api.?key|credential)/i;
+
+function redactContext(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(redactContext);
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        SENSITIVE_CONTEXT_KEY.test(key) ? '[REDACTED]' : redactContext(item),
+      ]),
+    );
+  }
+  return value;
+}
+
 class Logger {
   private level: LogLevel;
   private isProduction: boolean;
@@ -54,7 +72,7 @@ class Logger {
     return {
       level,
       message,
-      context,
+      context: context ? (redactContext(context) as Record<string, unknown>) : undefined,
       timestamp: new Date().toISOString(),
     };
   }

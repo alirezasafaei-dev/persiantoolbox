@@ -17,51 +17,90 @@ function getStorageKey(templateId: string): string {
   return `${DRAFT_STORAGE_KEY}.${templateId}`;
 }
 
-export function saveDraft(draft: DraftRecord): void {
-  if (typeof window === 'undefined') {
-    return;
+function validDraft(value: unknown, template: ContractTemplateId): value is DraftRecord {
+  if (!value || typeof value !== 'object') {
+    return false;
   }
+  const draft = value as Partial<DraftRecord>;
+  return (
+    draft.templateId === template &&
+    typeof draft.id === 'string' &&
+    draft.id.length > 0 &&
+    typeof draft.templateVersion === 'string' &&
+    typeof draft.name === 'string' &&
+    typeof draft.createdAt === 'number' &&
+    Number.isFinite(new Date(draft.createdAt).getTime()) &&
+    typeof draft.updatedAt === 'number' &&
+    Number.isFinite(new Date(draft.updatedAt).getTime()) &&
+    !!draft.inputs &&
+    typeof draft.inputs === 'object' &&
+    !Array.isArray(draft.inputs) &&
+    Object.values(draft.inputs).every((item) => typeof item === 'string') &&
+    Array.isArray(draft.selectedClauses) &&
+    draft.selectedClauses.every((id) => typeof id === 'string')
+  );
+}
+
+// A missing draft collection is writable. An unreadable collection must be
+// preserved until the user can recover it, never replaced with an empty list.
+export function readDrafts(templateId: ContractTemplateId): DraftRecord[] | null {
   try {
-    const key = getStorageKey(draft.templateId);
-    const existing = loadDrafts(draft.templateId);
-    const idx = existing.findIndex((d) => d.id === draft.id);
-    if (idx >= 0) {
-      existing[idx] = { ...draft, updatedAt: Date.now() };
-    } else {
-      existing.push(draft);
+    const raw = localStorage.getItem(getStorageKey(templateId));
+    if (raw === null) {
+      return [];
     }
-    localStorage.setItem(key, JSON.stringify(existing));
+    const drafts: unknown = JSON.parse(raw);
+    if (!Array.isArray(drafts) || !drafts.every((item) => validDraft(item, templateId))) {
+      return null;
+    }
+    return new Set(drafts.map((item) => item.id)).size === drafts.length ? drafts : null;
   } catch {
-    // silently fail
+    return null;
+  }
+}
+
+export function saveDraft(draft: DraftRecord): boolean {
+  try {
+    const drafts = readDrafts(draft.templateId);
+    if (!drafts || !validDraft(draft, draft.templateId)) {
+      return false;
+    }
+    const idx = drafts.findIndex((item) => item.id === draft.id);
+    const previous = drafts[idx];
+    if (previous) {
+      drafts[idx] = { ...draft, createdAt: previous.createdAt, updatedAt: Date.now() };
+    } else {
+      drafts.push(draft);
+    }
+    const key = getStorageKey(draft.templateId);
+    const json = JSON.stringify(drafts);
+    localStorage.setItem(key, json);
+    return localStorage.getItem(key) === json;
+  } catch {
+    return false;
   }
 }
 
 export function loadDrafts(templateId: ContractTemplateId): DraftRecord[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-  try {
-    const key = getStorageKey(templateId);
-    const raw = localStorage.getItem(key);
-    if (!raw) {
-      return [];
-    }
-    return JSON.parse(raw) as DraftRecord[];
-  } catch {
-    return [];
-  }
+  return readDrafts(templateId) ?? [];
 }
 
-export function deleteDraft(templateId: ContractTemplateId, draftId: string): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
+export function deleteDraft(templateId: ContractTemplateId, draftId: string): boolean {
   try {
     const key = getStorageKey(templateId);
-    const drafts = loadDrafts(templateId).filter((d) => d.id !== draftId);
-    localStorage.setItem(key, JSON.stringify(drafts));
+    const drafts = readDrafts(templateId);
+    if (!drafts) {
+      return false;
+    }
+    const remaining = drafts.filter((item) => item.id !== draftId);
+    if (remaining.length) {
+      localStorage.setItem(key, JSON.stringify(remaining));
+    } else {
+      localStorage.removeItem(key);
+    }
+    return readDrafts(templateId)?.every((item) => item.id !== draftId) === true;
   } catch {
-    // silently fail
+    return false;
   }
 }
 

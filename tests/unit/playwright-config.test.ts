@@ -8,7 +8,6 @@ describe('Playwright web server configuration', () => {
     expect(webServer).toBeDefined();
     expect(webServer?.command).not.toMatch(/^ADMIN_EMAIL_ALLOWLIST=/);
     expect(webServer?.env).toMatchObject({
-      ADMIN_EMAIL_ALLOWLIST: 'admin-e2e@persian-tools.local',
       NEXT_PUBLIC_ANALYTICS_ID: 'playwright-e2e',
     });
   });

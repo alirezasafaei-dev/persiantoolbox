@@ -1,8 +1,9 @@
 'use client';
 
+import DateToolReady from './DateToolReady';
+
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
-import { toEnglishDigits } from '@/shared/utils/numbers';
 import {
   jalaliToGregorian,
   gregorianToJalali,
@@ -11,12 +12,8 @@ import {
   compareDateParts,
   isValidJalaliDate,
   isValidGregorianDate,
+  parseDatePartsInput,
 } from '@/features/date-tools/date-tools.logic';
-
-function parseDatePart(value: string): number | null {
-  const digits = toEnglishDigits(value).trim();
-  return /^\d+$/.test(digits) ? Number(digits) : null;
-}
 
 export default function AgeCalculatorPage() {
   const [mode, setMode] = useState<'jalali' | 'gregorian'>('jalali');
@@ -29,41 +26,38 @@ export default function AgeCalculatorPage() {
     return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
   }, []);
 
-  const result = useMemo(() => {
-    const y = parseDatePart(birthYear);
-    const m = parseDatePart(birthMonth);
-    const d = parseDatePart(birthDay);
-    if (y === null || m === null || d === null) {
-      return null;
+  const { result, error } = useMemo(() => {
+    if (![birthYear, birthMonth, birthDay].every((part) => part.trim() !== '')) {
+      return { result: null, error: null };
     }
-    if (mode === 'jalali' && !isValidJalaliDate({ year: y, month: m, day: d })) {
-      return null;
-    }
-    if (mode === 'gregorian' && !isValidGregorianDate({ year: y, month: m, day: d })) {
-      return null;
+    const birth = parseDatePartsInput({ year: birthYear, month: birthMonth, day: birthDay });
+    if (!birth || !(mode === 'jalali' ? isValidJalaliDate(birth) : isValidGregorianDate(birth))) {
+      return { result: null, error: 'تاریخ تولد معتبر نیست. سال، ماه و روز صحیح را وارد کنید.' };
     }
     try {
-      let birthG: { year: number; month: number; day: number };
-      if (mode === 'jalali') {
-        birthG = jalaliToGregorian(y, m, d);
-      } else {
-        birthG = { year: y, month: m, day: d };
-      }
+      const birthG =
+        mode === 'jalali' ? jalaliToGregorian(birth.year, birth.month, birth.day) : birth;
       if (compareDateParts(birthG, today) > 0) {
-        return null;
+        return { result: null, error: 'تاریخ تولد نمی‌تواند در آینده باشد.' };
       }
       return {
-        ...differenceInYmd(birthG, today),
-        totalDays: differenceInDays(birthG, today),
-        persian: gregorianToJalali(birthG.year, birthG.month, birthG.day),
+        result: {
+          ...differenceInYmd(birthG, today),
+          totalDays: differenceInDays(birthG, today),
+          persian: gregorianToJalali(birthG.year, birthG.month, birthG.day),
+        },
+        error: null,
       };
     } catch {
-      return null;
+      return {
+        result: null,
+        error: 'تاریخ تولد خارج از بازهٔ پشتیبانی‌شده (سال شمسی ۱ تا ۳۱۷۷) است.',
+      };
     }
   }, [mode, birthYear, birthMonth, birthDay, today]);
 
   return (
-    <div className="space-y-8">
+    <DateToolReady className="space-y-8">
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-primary-rgb)/0.15),transparent_55%)]" />
         <div className="relative space-y-4">
@@ -84,7 +78,7 @@ export default function AgeCalculatorPage() {
             type="button"
             onClick={() => setMode(opt.value as typeof mode)}
             aria-pressed={mode === opt.value}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-all ${
+            className={`min-h-11 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
               mode === opt.value
                 ? 'bg-primary text-(--text-inverted)'
                 : 'bg-(--surface-1) text-(--text-primary) border border-(--border-light)'
@@ -144,6 +138,15 @@ export default function AgeCalculatorPage() {
             />
           </div>
         </div>
+        <p className="text-sm text-(--text-muted)">
+          بازهٔ پشتیبانی‌شده: سال شمسی ۱ تا ۳۱۷۷ و معادل میلادی آن. تاریخ تولد نباید از امروز جلوتر
+          باشد.
+        </p>
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
       </Card>
 
       {result ? (
@@ -194,6 +197,6 @@ export default function AgeCalculatorPage() {
           </div>
         </Card>
       ) : null}
-    </div>
+    </DateToolReady>
   );
 }

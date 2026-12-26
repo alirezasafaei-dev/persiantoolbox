@@ -1,0 +1,11 @@
+[Unit]
+Description=Run PersianToolbox transactional identity delivery
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+Unit=persiantoolbox-auth-worker.service
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

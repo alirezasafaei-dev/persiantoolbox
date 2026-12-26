@@ -38,8 +38,8 @@ const dependencyRules: Partial<Record<FeatureId, string[]>> = {
   dashboard: ['DATABASE_URL'],
   subscription: ['DATABASE_URL'],
   checkout: ['DATABASE_URL'],
-  'admin-site-settings': ['DATABASE_URL', 'ADMIN_EMAIL_ALLOWLIST'],
-  'admin-monetization': ['DATABASE_URL', 'ADMIN_EMAIL_ALLOWLIST'],
+  'admin-site-settings': ['DATABASE_URL'],
+  'admin-monetization': ['DATABASE_URL'],
 };
 
 function isPresent(key: string): boolean {
@@ -93,7 +93,6 @@ const report = {
     disabled: auditedFeatures.filter((feature) => !feature.enabled).length,
     warnings: auditedFeatures.reduce((total, feature) => total + feature.warnings.length, 0),
     databaseUrlPresent: isPresent('DATABASE_URL'),
-    adminAllowlistPresent: isPresent('ADMIN_EMAIL_ALLOWLIST'),
     analyticsConfigured: isPresent('NEXT_PUBLIC_ANALYTICS_ID'),
     siteSettingsEnvPresent:
       isPresent('SITE_SETTINGS_DEVELOPER_NAME') ||

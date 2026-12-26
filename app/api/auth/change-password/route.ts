@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server';
 import { isFeatureEnabled } from '@/lib/features/availability';
 import { disabledApiResponse } from '@/lib/server/feature-flags';
 import { isSameOrigin } from '@/lib/server/csrf';
-import { getUserFromRequest } from '@/lib/server/auth';
+import { getSessionToken, getUserFromRequest } from '@/lib/server/auth';
 import { verifyPassword, hashPassword } from '@/lib/server/passwords';
-import { query } from '@/lib/server/db';
+import { enqueueSecurityEmail } from '@/lib/server/security-email';
+import { purgeLegacySessionCache } from '@/lib/server/sessions';
+import { withTransaction } from '@/lib/server/db';
 import { validatePassword } from '@/components/features/monetization/account-utils';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 import { logger } from '@/lib/server/logger';
@@ -38,12 +40,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'بدنه درخواست نامعتبر است.' }, { status: 400 });
   }
 
-  const { currentPassword, newPassword } = body as {
-    currentPassword?: string;
-    newPassword?: string;
+  const { currentPassword, newPassword } = (body ?? {}) as {
+    currentPassword?: unknown;
+    newPassword?: unknown;
   };
 
-  if (!currentPassword || !newPassword) {
+  if (
+    typeof currentPassword !== 'string' ||
+    typeof newPassword !== 'string' ||
+    !currentPassword ||
+    !newPassword ||
+    currentPassword.length > 256 ||
+    newPassword.length > 256
+  ) {
     return NextResponse.json(
       { ok: false, error: 'رمز عبور فعلی و جدید الزامی هستند.' },
       { status: 400 },
@@ -76,29 +85,48 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Get current password hash
-    const result = await query<{ password_hash: string }>(
-      'SELECT password_hash FROM users WHERE id = $1 LIMIT 1',
-      [user.id],
-    );
-
-    if (result.rowCount === 0 || !result.rows[0]) {
-      return NextResponse.json({ ok: false, error: 'کاربر یافت نشد.' }, { status: 404 });
+    const currentToken = getSessionToken(request);
+    let revoked: string[] = [];
+    const changed = await withTransaction(async (tx) => {
+      const result = await tx<{ password_hash: string }>(
+        'SELECT password_hash FROM users WHERE id = $1 FOR UPDATE',
+        [user.id],
+      );
+      const row = result.rows[0];
+      if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
+        return false;
+      }
+      const active = await tx(
+        'SELECT id FROM sessions WHERE token = $1 AND user_id = $2 AND expires_at > $3',
+        [currentToken, user.id, Date.now()],
+      );
+      if (!active.rowCount) {
+        return false;
+      }
+      const newHash = await hashPassword(newPassword);
+      await tx('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, user.id]);
+      await tx('DELETE FROM password_resets WHERE user_id = $1', [user.id]);
+      const sessions = await tx<{ token: string }>(
+        'DELETE FROM sessions WHERE user_id = $1 AND token <> $2 RETURNING token',
+        [user.id, currentToken],
+      );
+      revoked = sessions.rows.map((session) => session.token);
+      await enqueueSecurityEmail(tx, user.email, 'password', user.id);
+      return true;
+    });
+    if (!changed) {
+      return NextResponse.json(
+        { ok: false, error: 'رمز عبور فعلی یا نشست معتبر نیست.' },
+        { status: 401 },
+      );
     }
 
-    const isValid = await verifyPassword(currentPassword, result.rows[0].password_hash);
-    if (!isValid) {
-      return NextResponse.json({ ok: false, error: 'رمز عبور فعلی اشتباه است.' }, { status: 401 });
-    }
-
-    const newHash = await hashPassword(newPassword);
-    await query('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, user.id]);
-
+    await purgeLegacySessionCache(revoked);
     logger.info('Password changed successfully', { userId: user.id });
 
     return NextResponse.json({
       ok: true,
-      message: 'رمز عبور با موفقیت تغییر کرد.',
+      message: 'رمز عبور تغییر کرد و نشست‌های دیگر بسته شدند.',
     });
   } catch (error) {
     logger.error('Change password error', {

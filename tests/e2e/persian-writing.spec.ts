@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { WATERMARK_TEXT } from '@/lib/persian-writing/types';
 
 const SAMPLE_TEXT =
   'سلام يك متن تستي است  كه  داراي  مشكلات  نگارشي  است. آيا  مي‌توانيد  آن  را  اصلاح  كنيد؟';
@@ -81,16 +83,26 @@ test.describe('Persian Writing Studio - Full User Flow', () => {
     expect(cleanedText).toContain('test@example.com');
   });
 
-  test('copy output button works', async ({ page }) => {
+  test('copy output button works', async ({ page, browserName }) => {
     await page.goto('/writing-tools/persian-writing-studio');
     await page.locator('#persian-input').fill(SAMPLE_TEXT);
     await page.getByRole('button', { name: /تحلیل و پاک‌سازی/ }).click();
     await expect(page.getByText('متن پاک‌سازی‌شده')).toBeVisible({ timeout: 10000 });
 
-    const copyBtn = page.getByRole('button', { name: 'کپی' });
+    if (browserName === 'chromium') {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+        origin: new URL(page.url()).origin,
+      });
+    }
+    const cleaned = await page.locator('.whitespace-pre-wrap').innerText();
+    const copyBtn = page.getByRole('button', { name: 'کپی با واترمارک (رایگان)', exact: true });
     await expect(copyBtn).toBeVisible();
     await copyBtn.click();
-    await expect(page.getByRole('button', { name: /کپی شد/ })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('کپی شد', { exact: true })).toBeVisible({ timeout: 5000 });
+    if (browserName === 'chromium') {
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      expect(copied.replaceAll('\r\n', '\n')).toBe(`${cleaned}\n\n---\n${WATERMARK_TEXT}`);
+    }
   });
 
   test('TXT download button exists', async ({ page }) => {
@@ -99,7 +111,19 @@ test.describe('Persian Writing Studio - Full User Flow', () => {
     await page.getByRole('button', { name: /تحلیل و پاک‌سازی/ }).click();
     await expect(page.getByText('متن پاک‌سازی‌شده')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.getByRole('button', { name: /دانلود TXT/ })).toBeVisible();
+    const cleaned = await page.locator('.whitespace-pre-wrap').innerText();
+    const button = page.getByRole('button', {
+      name: 'دانلود TXT با واترمارک (رایگان)',
+      exact: true,
+    });
+    await expect(button).toBeVisible();
+    const pending = page.waitForEvent('download');
+    await button.click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe('persian-text-cleaned.txt');
+    expect(readFileSync(await download.path(), 'utf8')).toBe(
+      `${cleaned}\n\n---\n${WATERMARK_TEXT}`,
+    );
   });
 
   test('draft is restored after refresh', async ({ page }) => {

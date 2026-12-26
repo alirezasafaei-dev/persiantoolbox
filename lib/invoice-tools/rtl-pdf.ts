@@ -29,6 +29,16 @@ export const invoiceText = (text: string) =>
   text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
 const hexId = (id: number) => id.toString(16).padStart(4, '0');
 
+// In RTL paragraphs the bidi class of a hyphen can split an ISO date into
+// three separate runs. Use a numeric separator only for direction resolution.
+// The original glyphs and Unicode mapping remain unchanged.
+function bidiInput(text: string) {
+  return text.replace(
+    /(?<![0-9۰-۹٠-٩])[0-9۰-۹٠-٩]{4}-[0-9۰-۹٠-٩]{2}-[0-9۰-۹٠-٩]{2}(?![0-9۰-۹٠-٩])/gu,
+    (date) => date.replaceAll('-', '/'),
+  );
+}
+
 function strongDirections(text: string) {
   let rtl = false;
   let ltr = false;
@@ -45,7 +55,7 @@ function directionalParagraphs(text: string): string[] {
   if (!direction.rtl || !direction.ltr) {
     return [text];
   }
-  const { levels } = bidi.getEmbeddingLevels(text, 'rtl');
+  const { levels } = bidi.getEmbeddingLevels(bidiInput(text), 'rtl');
   const runs: { text: string; rtl: boolean; latin: boolean }[] = [];
   for (const { segment, index } of graphemes.segment(text)) {
     const rtl = Boolean((levels[index] ?? 1) % 2);
@@ -143,8 +153,12 @@ function shape(font: Font, input: string, onMissingGlyph?: (text: string) => voi
     return { glyphs: [], width: 0 };
   }
   const direction = strongDirections(text);
-  const embedding = bidi.getEmbeddingLevels(text, !direction.rtl && direction.ltr ? 'ltr' : 'rtl');
-  const visualOrder = bidi.getReorderedIndices(text, embedding);
+  const directional = bidiInput(text);
+  const embedding = bidi.getEmbeddingLevels(
+    directional,
+    !direction.rtl && direction.ltr ? 'ltr' : 'rtl',
+  );
+  const visualOrder = bidi.getReorderedIndices(directional, embedding);
   const visualPositions = new Map(visualOrder.map((logical, visual) => [logical, visual]));
   const runs: { text: string; start: number; level: number; visual: number }[] = [];
   let index = 0;

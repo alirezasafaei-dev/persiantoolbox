@@ -49,6 +49,69 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it('formats section titles but does not promote the first field after each separator', () => {
+  const text = renderContract(
+    'rental-lease',
+    rentalLeaseTemplate,
+    {
+      signingDate: '2026-03-19',
+      startDate: '2026-03-21',
+    },
+    [],
+    true,
+  );
+  const html = contractTextToHtml(text, true);
+  expect(html).toContain('<h1>قرارداد اجاره مسکونی</h1>');
+  expect(html).toContain('<h2>مدت و شرایط مالی</h2>');
+  expect(html).toContain('<p>تاریخ تنظیم: ۲۰۲۶-۰۳-۱۹ (میلادی)</p>');
+  expect(html).toContain('<p>تاریخ شروع اجاره: ۲۰۲۶-۰۳-۲۱ (میلادی)</p>');
+});
+
+it('preserves ISO year-month-day visually and in independent PDF text extraction', async () => {
+  const date = '۲۰۲۶-۱۲-۲۵';
+  const output = await createDocumentPdf(
+    contractTextToHtml(`قرارداد\nتاریخ تنظیم: ${date} (میلادی)`, false),
+    { contract: true },
+  );
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const reader = await getDocument({ data: output, useSystemFonts: false }).promise;
+  try {
+    const text = await (await reader.getPage(1)).getTextContent();
+    const numeric = text.items.flatMap((item) =>
+      'str' in item && /[۰-۹-]/.test(item.str) ? [item] : [],
+    );
+    expect(
+      numeric
+        .sort((a, b) => a.transform[4] - b.transform[4])
+        .map((item) => item.str)
+        .join(''),
+    ).toContain(date);
+  } finally {
+    await reader.destroy();
+  }
+});
+
+it('gives dates, amounts and identifiers LTR runs within a Persian Word paragraph', async () => {
+  const text = 'تاریخ ۲۰۲۶-۱۲-۲۵ و ۱۴۰۳/۱۰/۱۱ شماره AB-120 مبلغ ۱۲۳٬۴۵۶٬۷۸۹';
+  for (const blob of [
+    await createContractDocx(contractTextToHtml(text, false)),
+    await createWritingDocx(text),
+  ]) {
+    const xml = await (await JSZip.loadAsync(await blob.arrayBuffer()))
+      .file('word/document.xml')
+      ?.async('string');
+    const doc = new DOMParser().parseFromString(xml ?? '', 'application/xml');
+    expect(doc.querySelector('pPr bidi')).not.toBeNull();
+    expect(doc.documentElement.textContent).toContain(text);
+    for (const token of ['۲۰۲۶-۱۲-۲۵', '۱۴۰۳/۱۰/۱۱', 'AB-120', '۱۲۳٬۴۵۶٬۷۸۹']) {
+      const run = Array.from(doc.querySelectorAll('r')).find(
+        (entry) => entry.querySelector('t')?.textContent === token,
+      );
+      expect(run?.querySelector('rtl')?.getAttribute('w:val'), token).toBe('false');
+    }
+  }
+});
+
 it.each(cases)(
   'renders actual RTL PDF and DOCX including legal disclaimer, without skipped text: %s',
   async (id, template, input) => {

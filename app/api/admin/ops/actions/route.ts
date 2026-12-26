@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { requireAdminFromRequest } from '@/lib/server/adminAuth';
 import { logApiEvent } from '@/lib/server/request-observability';
+import { rateLimit } from '@/lib/server/rateLimit';
+import { enqueueSecurityEmail } from '@/lib/server/security-email';
+import { transactionalEmailEnabled } from '@/lib/server/transactional-email';
 import { query } from '@/lib/server/db';
 import { isSameOrigin } from '@/lib/server/csrf';
 import { execSync, execFileSync } from 'node:child_process';
@@ -119,7 +122,6 @@ function getSafeEnvVars() {
     'NEXTAUTH_SECRET',
     'OPS_DASHBOARD_TOKEN',
     'POSTGRES_PASSWORD',
-    'ADMIN_EMAIL_ALLOWLIST',
     'ZARINPAL_MERCHANT_ID',
     'ANALYTICS_INGEST_SECRET',
     'SESSION_TTL_DAYS',
@@ -181,6 +183,26 @@ export async function GET(request: Request) {
 
     const data: Record<string, unknown> = {};
 
+    if (section === 'email') {
+      const result = await query<{
+        sent_at: string | null;
+        attempts: number;
+        available_at: string;
+      }>(
+        "SELECT sent_at, attempts, available_at FROM security_email_events WHERE kind = 'test' AND requested_by = $1 ORDER BY created_at DESC LIMIT 1",
+        [admin.user.id],
+      );
+      const latest = result.rows[0];
+      data['email'] = {
+        state: !latest
+          ? 'none'
+          : latest.sent_at
+            ? 'sent'
+            : latest.attempts >= 3 && Number(latest.available_at) <= Date.now()
+              ? 'failed'
+              : 'queued',
+      };
+    }
     if (section === 'all' || section === 'db') {
       try {
         data['db'] = await getDBStats();
@@ -242,13 +264,27 @@ export async function POST(request: Request) {
     }
 
     if (body.action === 'test-email') {
+      const recipient = process.env['PT_AUTH_TEST_EMAIL'];
+      if (!transactionalEmailEnabled() || !recipient) {
+        return NextResponse.json(
+          { ok: false, reason: 'مقصد آزمایشی تأییدشده یا سرویس ایمیل فعال نیست.' },
+          { status: 503 },
+        );
+      }
+      const limit = await rateLimit(`admin:email-test:${admin.user.id}`, {
+        limit: 1,
+        windowMs: 300000,
+      });
+      if (!limit.allowed) {
+        return NextResponse.json(
+          { ok: false, reason: 'برای آزمون دوباره صبر کنید.' },
+          { status: 429 },
+        );
+      }
+      await enqueueSecurityEmail(query, recipient, 'test', admin.user.id);
       return NextResponse.json(
-        {
-          ok: false,
-          reason:
-            'ارسال ایمیل آزمایشی نیاز به پیکربندی SMTP دارد. لطفاً SMTP را در تنظیمات سایت پیکربندی کنید.',
-        },
-        { status: 501 },
+        { ok: true, data: { state: 'queued', message: 'درخواست ایمیل آزمایشی ثبت شد.' } },
+        { status: 202 },
       );
     }
 

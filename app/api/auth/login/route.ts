@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { isFeatureEnabled } from '@/lib/features/availability';
 import { disabledApiResponse } from '@/lib/server/feature-flags';
 import { logApiEvent } from '@/lib/server/request-observability';
-import { getUserByEmail, validateUser } from '@/lib/server/users';
+import { validateUser } from '@/lib/server/users';
 import { createSessionResponse } from '@/lib/server/auth';
 import { validateObject, commonSchemas, type ValidationError } from '@/lib/server/validation';
 import { logger } from '@/lib/server/logger';
@@ -45,19 +46,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, errors }, { status: 400 });
   }
 
-  const { email, password } = validation.data;
+  const email = validation.data.email.trim().toLowerCase();
+  const { password } = validation.data;
+  if (email.length > 254 || password.length > 256) {
+    return NextResponse.json(
+      { ok: false, errors: ['ایمیل یا پسورد اشتباه است.'] },
+      { status: 401 },
+    );
+  }
 
   // Apply rate limiting for login attempts
-  const rateLimitKey = makeRateLimitKey('auth:login', request, email);
+  const rateLimitKey = `auth:login:account:${createHash('sha256').update(email).digest('hex')}`;
   const rateLimitResult = await rateLimit(rateLimitKey, {
     limit: 5, // 5 attempts per window
     windowMs: 15 * 60 * 1000, // 15 minutes
   });
 
-  if (!rateLimitResult.allowed) {
+  const ipLimit = await rateLimit(makeRateLimitKey('auth:login', request), {
+    limit: 25,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!rateLimitResult.allowed || !ipLimit.allowed) {
     logger.warn('Login rate limit exceeded', {
-      email,
-      rateLimitKey,
       resetAt: rateLimitResult.resetAt,
     });
     return NextResponse.json(
@@ -79,16 +89,6 @@ export async function POST(request: Request) {
   }
 
   try {
-    const existingUser = await getUserByEmail(email);
-    if (!existingUser) {
-      // Compute hash even for non-existent users to prevent timing-based enumeration
-      await validateUser(email, password);
-      return NextResponse.json(
-        { ok: false, errors: ['ایمیل یا پسورد اشتباه است.'] },
-        { status: 401 },
-      );
-    }
-
     const user = await validateUser(email, password);
     if (!user) {
       return NextResponse.json(
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const response = await createSessionResponse(user.id);
+    const response = await createSessionResponse(user.id, user.passwordHash);
     logApiEvent(request, {
       route: '/api/auth/login',
       event: 'response',
@@ -106,6 +106,12 @@ export async function POST(request: Request) {
     });
     return response;
   } catch (error) {
+    if (error instanceof Error && error.message === 'AUTH_CREDENTIAL_CHANGED') {
+      return NextResponse.json(
+        { ok: false, errors: ['ایمیل یا پسورد اشتباه است.'] },
+        { status: 401 },
+      );
+    }
     logger.error('Login failed', {
       error: error instanceof Error ? error.message : String(error),
       email,

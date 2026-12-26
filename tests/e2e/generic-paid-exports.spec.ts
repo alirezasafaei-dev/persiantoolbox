@@ -9,8 +9,12 @@ import {
 import { DISCLAIMER, DRAFT_WATERMARK } from '@/lib/contract-tools/types';
 import { WATERMARK_TEXT, DEFAULT_CONFIG } from '@/lib/persian-writing/types';
 import type { ContractField } from '@/lib/contract-tools/types';
+import { creditDatabase, withLocalCreditAccount } from './support/local-credit-account';
 
 test.use({ serviceWorkers: 'block' });
+if (creditDatabase) {
+  test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+}
 const variants = [
   ['rental-lease', 'lease-agreement', rentalLeaseTemplate],
   ['construction-contractor', 'construction-contractor', constructionContractorTemplate],
@@ -52,7 +56,8 @@ async function fixtureRoutes(page: Page, premium: boolean, deny = false, failFon
 }
 
 function valueFor(field: ContractField) {
-  if (field.id.endsWith('nationalId')) return '0012345678';
+  if (field.id.endsWith('nationalId'))
+    return /^(landlord|client)\./.test(field.id) ? '۰۰۱۲۳۴۵۶۷۹' : '0098765434';
   if (field.id.endsWith('phone')) return '09000000000';
   if (field.id.toLowerCase().includes('postalcode')) return '1234567890';
   if (field.type === 'date') return field.id === 'endDate' ? '2027-12-25' : '2026-12-25';
@@ -79,28 +84,52 @@ async function prepareContract(
   failFont = false,
 ) {
   const evidence = await fixtureRoutes(page, premium, deny, failFont);
+  await enterContract(page, variant);
+  expect(evidence.requests).toEqual([]);
+  return evidence;
+}
+
+async function enterContract(page: Page, variant: Variant) {
   const response = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/subscription/status',
   );
   await page.goto(`/contract-tools/${variant[0]}`);
   await response;
   const partyGroups = ['landlord', 'tenant', 'client', 'contractor'];
+  await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  const firstField = page.locator('[aria-invalid="true"]').first();
+  await expect(firstField).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'اطلاعات طرفین قرارداد' })).toBeVisible();
   await fillFields(
     page,
     variant[2].fields.filter((f) => partyGroups.includes(f.group)),
   );
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  await expect(page.getByRole('heading', { name: 'جزئیات قرارداد', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  await expect(page.locator('[aria-invalid="true"]').first()).toBeFocused();
   await fillFields(
     page,
     variant[2].fields.filter((f) => !partyGroups.includes(f.group)),
   );
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  const rental = variant[0] === 'rental-lease';
+  const clause = rental ? 'optional-storage' : 'construction-warranty';
+  const title = variant[2].optionalClauses.find((item) => item.id === clause)?.title;
+  if (!title) throw new Error('Expected optional clause');
+  await page.getByRole('checkbox', { name: title, exact: true }).check();
+  await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  const detail = page.locator(rental ? '#storageArea' : '#warrantyMonths');
+  await expect(detail).toBeFocused();
+  await detail.fill(rental ? '۱۲٫۵' : '۱۸');
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
   await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText(MARKER);
+  await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText(
+    rental ? '۱۲٫۵ متر مربع' : '۱۸ ماه',
+  );
   await page.getByRole('button', { name: 'تأیید و دانلود' }).click();
   await expect(page.getByRole('button', { name: /PDF تمیز/ })).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'تأیید سلب مسئولیت' }).check();
-  return evidence;
 }
 async function saveDownload(page: Page, button: RegExp, info: TestInfo, filename: string) {
   const event = page.waitForEvent('download');
@@ -128,6 +157,129 @@ async function pdfText(bytes: Buffer) {
 }
 async function docxXml(bytes: Buffer) {
   return (await JSZip.loadAsync(bytes)).file('word/document.xml')?.async('string');
+}
+
+test.describe('contracts on a disposable account', () => {
+  test.skip(!creditDatabase, 'Only runs with the isolated local PostgreSQL credit fixture.');
+  for (const variant of variants) {
+    test(`${variant[0]} local PostgreSQL settles PDF, Word and writing for 2 + 1`, async ({
+      page,
+      baseURL,
+    }, info) => {
+      test.setTimeout(150_000);
+      await withLocalCreditAccount(page, baseURL, async (ledger) => {
+        const leaked: string[] = [];
+        const permits: string[] = [];
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(error.name));
+        page.on('request', (request) => {
+          const path = new URL(request.url()).pathname;
+          if ((request.postData() ?? '').includes(MARKER) || request.url().includes(MARKER))
+            leaked.push(path);
+          if (request.method() === 'POST' && path === '/api/export/token') {
+            permits.push(Object.keys(request.postDataJSON()).sort().join(','));
+          }
+        });
+        await page.goto('/account');
+        await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+        await enterContract(page, variant);
+        const expected = [{ product: variant[1], credit_cost: 2, status: 'confirmed' }];
+        await expect.poll(ledger).toEqual([]);
+        for (const width of [320, 360, 390, 1440]) {
+          for (const theme of ['light', 'dark'] as const) {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: theme });
+            await page.evaluate((mode) => {
+              document.documentElement.setAttribute('data-theme', mode);
+              document.documentElement.classList.toggle('dark', mode === 'dark');
+            }, theme);
+            await expect(page.getByRole('button', { name: /PDF تمیز/ })).toBeVisible();
+            expect(
+              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+            ).toBe(true);
+            await page.getByRole('heading', { name: 'دانلود خروجی' }).scrollIntoViewIfNeeded();
+            await page.screenshot({ path: info.outputPath(`output-${width}-${theme}.png`) });
+          }
+          if (width === 320 || width === 1440) {
+            const pdf = await saveDownload(page, /PDF تمیز/, info, `contract-${width}.pdf`);
+            await expect.poll(ledger).toEqual(expected);
+            const text = await pdfText(pdf);
+            expect(text).toContain(MARKER);
+            expect(text).not.toContain('text rendering skipped');
+            const xml = await docxXml(
+              await saveDownload(page, /Word/, info, `contract-${width}.docx`),
+            );
+            expect(xml).toContain(MARKER);
+            const inlineText = xml?.replace(/<[^<>]+>/g, '');
+            expect(inlineText).toContain(
+              variant[0] === 'rental-lease' ? '۱۲٫۵ متر مربع' : '۱۸ ماه',
+            );
+            expect(inlineText).toContain('۲۰۲۶-۱۲-۲۵ (میلادی)');
+            expect(xml).not.toContain(DRAFT_WATERMARK);
+            await expect.poll(ledger).toEqual(expected);
+          }
+        }
+        await page.getByRole('button', { name: 'ذخیره پیش‌نویس روی این دستگاه' }).click();
+        await page.goto('/writing-tools/persian-writing-studio');
+        await page.locator('#persian-input').fill(`متن نمونه ${MARKER}`);
+        await page.getByRole('button', { name: /تحلیل و پاک‌سازی/ }).click();
+        const writing = await saveDownload(page, /دانلود TXT بدون واترمارک/, info, 'writing.txt');
+        expect(writing.toString('utf8')).toContain(MARKER);
+        await expect
+          .poll(ledger)
+          .toEqual([...expected, { product: 'writing', credit_cost: 1, status: 'confirmed' }]);
+        await page.goto('/account');
+        const panel = page.getByRole('region', { name: 'اعتبار خروجی' });
+        await expect(panel.getByText('۰ از ۳ اعتبار')).toBeVisible();
+        await expect(panel.getByText('۲ از ۳ خروجی')).toBeVisible();
+        expect(permits).toEqual(Array(5).fill('product'));
+        expect(leaked).toEqual([]);
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+});
+
+for (const variant of variants) {
+  test(`${variant[0]} saves only by choice and updates and deletes the same local draft`, async ({
+    page,
+  }) => {
+    const evidence = await fixtureRoutes(page, false);
+    await page.goto(`/contract-tools/${variant[0]}`);
+    const field = page.locator(`[id="${variant[2].fields[0]?.id}"]`);
+    const key = `persian-tools.contract-drafts.v1.${variant[0]}`;
+    const storage = () => page.evaluate((name) => localStorage.getItem(name), key);
+    const save = page.getByRole('button', { name: 'ذخیره پیش‌نویس روی این دستگاه' });
+    await field.fill(MARKER);
+    await expect(save).toBeEnabled();
+    expect(await storage()).toBeNull();
+    await save.click();
+    await expect(save).toBeDisabled();
+    const original = JSON.parse((await storage()) ?? '[]');
+    expect(original).toHaveLength(1);
+    await page.reload();
+    await page.getByText(/بازیابی یا حذف پیش‌نویس‌های/).click();
+    await page.getByRole('button', { name: 'بارگذاری', exact: true }).click();
+    await expect(field).toHaveValue(MARKER);
+    await field.fill(`${MARKER}-changed`);
+    await save.click();
+    await expect(save).toBeDisabled();
+    const updated = JSON.parse((await storage()) ?? '[]');
+    expect(updated).toHaveLength(1);
+    expect(updated[0].id).toBe(original[0].id);
+    expect(Object.values(updated[0].inputs)).toContain(`${MARKER}-changed`);
+    await page.getByText(/بازیابی یا حذف پیش‌نویس‌های/).click();
+    const remove = page.getByRole('button', { name: 'حذف', exact: true });
+    await remove.click();
+    await page.getByRole('button', { name: 'انصراف', exact: true }).waitFor();
+    await remove.click();
+    await expect.poll(storage).toBeNull();
+    await page.reload();
+    await expect(field).toHaveValue('');
+    await expect(page.getByText(/بازیابی یا حذف پیش‌نویس‌های/)).toHaveCount(0);
+    expect(evidence.requests).toEqual([]);
+    expect(evidence.transferred).toEqual([]);
+  });
 }
 
 for (const viewport of [

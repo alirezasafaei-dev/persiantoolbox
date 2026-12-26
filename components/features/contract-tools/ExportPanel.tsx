@@ -48,7 +48,7 @@ export default function ExportPanel({
       return;
     }
     const paid = format === 'pdf-clean' || format === 'docx';
-    if (paid && !paidReady) {
+    if (!paidReady) {
       setError('ابتدا اطلاعات الزامی قرارداد را تکمیل کنید.');
       return;
     }
@@ -105,7 +105,7 @@ export default function ExportPanel({
       setLoading(null);
     }
   };
-  const disabled = loading !== null;
+  const disabled = loading !== null || !paidReady;
   const buttonClass =
     'rounded-md border border-(--border-light) bg-(--surface-1) p-4 text-right hover:border-primary transition-colors disabled:opacity-50';
   const cost = product
@@ -130,7 +130,7 @@ export default function ExportPanel({
       ) : null}
       {!paidReady ? (
         <p className="text-xs text-(--text-muted)">
-          پیش‌نویس رایگان قابل دریافت است. برای فایل نهایی، اطلاعات الزامی را کامل کنید.
+          برای دریافت هر خروجی، ابتدا اطلاعات الزامی قرارداد را کامل کنید.
         </p>
       ) : null}
       <div className="grid gap-3 md:grid-cols-2">

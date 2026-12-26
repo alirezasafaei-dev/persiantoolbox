@@ -6,9 +6,15 @@ interface ShareResultProps {
   title: string;
   text: string;
   url?: string;
+  largeTouchTargets?: boolean;
 }
 
-export default function ShareResult({ title, text, url }: ShareResultProps) {
+export default function ShareResult({
+  title,
+  text,
+  url,
+  largeTouchTargets = false,
+}: ShareResultProps) {
   const [copied, setCopied] = useState(false);
   const [browserUrl, setBrowserUrl] = useState('');
   const [hasNativeShare, setHasNativeShare] = useState(false);
@@ -18,6 +24,7 @@ export default function ShareResult({ title, text, url }: ShareResultProps) {
   }, [url, title, text]);
   const shareUrl = url ?? browserUrl;
   const shareText = `${title} | ${text}`;
+  const touchSize = largeTouchTargets ? 'h-11 w-11' : 'h-8 w-8';
 
   const handleNativeShare = async () => {
     if (navigator.share) {
@@ -41,7 +48,7 @@ export default function ShareResult({ title, text, url }: ShareResultProps) {
         <button
           type="button"
           onClick={handleNativeShare}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-(--border-light) bg-(--surface-2) text-(--text-muted) hover:border-primary hover:text-primary transition-colors"
+          className={`flex ${touchSize} shrink-0 items-center justify-center rounded-full border border-(--border-light) bg-(--surface-2) text-(--text-muted) hover:border-primary hover:text-primary transition-colors`}
           aria-label="اشتراک‌گذاری"
         >
           <svg
@@ -63,7 +70,7 @@ export default function ShareResult({ title, text, url }: ShareResultProps) {
         href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-(--border-light) bg-(--surface-2) text-(--text-muted) hover:border-primary hover:text-primary transition-colors"
+        className={`flex ${touchSize} shrink-0 items-center justify-center rounded-full border border-(--border-light) bg-(--surface-2) text-(--text-muted) hover:border-primary hover:text-primary transition-colors`}
         aria-label="اشتراک‌گذاری در تلگرام"
       >
         <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
@@ -73,7 +80,7 @@ export default function ShareResult({ title, text, url }: ShareResultProps) {
       <button
         type="button"
         onClick={handleCopy}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-(--border-light) bg-(--surface-2) text-(--text-muted) hover:border-primary hover:text-primary transition-colors"
+        className={`flex ${touchSize} shrink-0 items-center justify-center rounded-full border border-(--border-light) bg-(--surface-2) text-(--text-muted) hover:border-primary hover:text-primary transition-colors`}
         aria-label={copied ? 'کپی شد' : 'کپی لینک'}
       >
         {copied ? (
