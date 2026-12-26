@@ -5,6 +5,7 @@ import { Client } from 'pg';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import type { ResumeDraft } from '@/lib/career-documents/types';
+import { awaitExportWindow } from './support/local-credit-account';
 
 const database = process.env['PT_CREDIT_TEST_DATABASE_URL'];
 test.skip(!database, 'Requires the isolated credit fixture and a local application server.');
@@ -32,6 +33,7 @@ test('real account, paid PDF, Word retry and balance share one database ledger',
   const email = `${id}@example.invalid`;
   await client.connect();
   try {
+    await awaitExportWindow(client, 4);
     await client.query(
       'INSERT INTO users (id,email,password_hash,created_at) VALUES ($1,$2,$3,$4)',
       [id, email, 'fixture', now],

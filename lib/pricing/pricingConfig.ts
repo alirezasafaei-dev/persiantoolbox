@@ -321,5 +321,5 @@ export function getYearlyMonthlyEquivalent(yearlyPrice: number): number {
 }
 
 export function formatPack3Snippet(pack3PriceFormatted: string): string {
-  return `بسته ۳ خروجی از ${pack3PriceFormatted} تومان`;
+  return `بسته ۳ اعتباری با قیمت ${pack3PriceFormatted} تومان`;
 }

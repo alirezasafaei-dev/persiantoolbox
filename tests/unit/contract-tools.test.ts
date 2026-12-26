@@ -68,21 +68,22 @@ describe('Contract Tools', () => {
     it('returns empty for valid inputs', () => {
       const errors = validateRentalLease({
         'landlord.name': 'علی رضایی',
-        'landlord.nationalId': '0012345678',
+        'landlord.nationalId': '۰۰۱۲۳۴۵۶۷۹',
         'landlord.phone': '09121234567',
         'landlord.address': 'تهران',
         'tenant.name': 'محمد محمدی',
-        'tenant.nationalId': '0098765432',
+        'tenant.nationalId': '0098765434',
         'tenant.phone': '09351234567',
         'tenant.address': 'تهران',
         'property.address': 'خیابان ولیعصر',
         'property.postalCode': '1234567890',
         'property.area': '85',
         'property.deedType': 'ششدانگ',
+        signingDate: '1405/03/31',
         startDate: '1405/04/01',
         endDate: '1406/04/01',
         deliveryDate: '1405/04/05',
-        depositAmount: '500000000',
+        depositAmount: '۵۰۰٬۰۰۰٬۰۰۰',
         monthlyRent: '15000000',
         paymentDay: 'اول هر ماه',
         paymentMethod: 'انتقال بانکی',
@@ -97,6 +98,39 @@ describe('Contract Tools', () => {
       });
       expect(errors['landlord.nationalId']).toContain('۱۰ رقمی');
     });
+
+    it('rejects invalid identifiers, phone, postal code, amounts, area and dates', () => {
+      const inputs = {
+        'landlord.nationalId': '۰۰۰۰۰۰۰۰۰۰',
+        'tenant.nationalId': '0012345678',
+        'landlord.phone': 'تلفن',
+        'property.postalCode': '0000000000',
+        'property.area': '-۲۰',
+        depositAmount: '-۱',
+        monthlyRent: '۱,۰۰',
+        paymentDay: '۳۲',
+        startDate: '2026-03-21',
+        endDate: '2026-03-20',
+        deliveryDate: '۱۴۰۵/۱۳/۰۱',
+      };
+      const errors = validateRentalLease(inputs);
+      for (const key of Object.keys(inputs).filter((key) => key !== 'startDate')) {
+        expect(errors[key], key).toBeTruthy();
+      }
+    });
+
+    it('keeps Persian decimal areas, landlines, formatted mobile numbers and zero-deposit rent', () => {
+      const inputs = {
+        'landlord.phone': '۰۲۱-۲۲۲۲۲۲۲۲',
+        'tenant.phone': '+۹۸۹۱۲۱۲۳۴۵۶۷',
+        'property.area': '۸۵٫۵',
+        depositAmount: '۰',
+        monthlyRent: '١٥٠٠٠٠٠٠',
+        paymentDay: '۵',
+      };
+      const errors = validateRentalLease(inputs);
+      for (const key of Object.keys(inputs)) expect(errors[key], key).toBeUndefined();
+    });
   });
 
   describe('Construction Contractor Validation', () => {
@@ -108,23 +142,41 @@ describe('Contract Tools', () => {
     it('returns empty for valid inputs', () => {
       const errors = validateConstructionContractor({
         'client.name': 'کارفرما',
-        'client.nationalId': '0012345678',
+        'client.nationalId': '0012345679',
         'client.phone': '09121234567',
         'client.address': 'تهران',
         'contractor.name': 'پیمانکار',
-        'contractor.nationalId': '0098765432',
+        'contractor.nationalId': '0098765434',
         'contractor.phone': '09351234567',
         'contractor.address': 'تهران',
         projectTitle: 'ساخت ویلا',
         projectAddress: 'شمیرانات',
         scopeOfWork: 'طراحی و اجرا',
         deliverables: 'نقشه و نظارت',
+        signingDate: '1405/03/31',
         startDate: '1405/04/01',
         endDate: '1406/01/01',
         contractAmount: '500000000',
         paymentStructure: '30/40/30',
       });
       expect(Object.keys(errors)).toHaveLength(0);
+    });
+
+    it('rejects malformed parties, impossible dates and excessive advances', () => {
+      const errors = validateConstructionContractor({
+        'client.nationalId': '0000000000',
+        'contractor.phone': 'wrong',
+        startDate: '2026-02-29',
+        endDate: '2026-03-01',
+        contractAmount: '۱۰۰٬۰۰۰',
+        advancePayment: '100001',
+      });
+      for (const key of ['client.nationalId', 'contractor.phone', 'startDate', 'advancePayment']) {
+        expect(errors[key], key).toBeTruthy();
+      }
+      for (const contractAmount of ['0', '-5', '2e3', '1.2', '999999999999999999']) {
+        expect(validateConstructionContractor({ contractAmount })['contractAmount']).toBeTruthy();
+      }
     });
   });
 
@@ -196,6 +248,34 @@ describe('Contract Tools', () => {
       expect(text).toContain('تعهدات مستأجر');
     });
 
+    it('renders the signing day independently and resolves selected optional clauses', () => {
+      const text = renderContract(
+        'rental-lease',
+        rentalLeaseTemplate,
+        {
+          ...inputs,
+          signingDate: '2026-03-19',
+          startDate: '2026-03-21',
+          parkingNumber: 'A-7',
+          storageArea: '۱۲٫۵',
+          utilityCosts: '',
+          subleasePermission: 'بدون اجازه',
+          witness1: '',
+          witness2: 'شاهد دوم',
+        },
+        ['optional-parking', 'optional-storage', 'default-obligations'],
+        false,
+      );
+      expect(text).toContain('تاریخ تنظیم: ۲۰۲۶-۰۳-۱۹ (میلادی)');
+      expect(text).toContain('تاریخ شروع اجاره: ۲۰۲۶-۰۳-۲۱ (میلادی)');
+      expect(text).toContain('A-۷');
+      expect(text).toContain('۱۲٫۵ متر مربع');
+      expect(text).toContain('اجاره مجدد: بدون اجازه');
+      expect(text).not.toContain('بدون اجازه کتبی موجر خودداری');
+      expect(text).toContain('شاهد دوم');
+      expect(text).not.toContain('...');
+    });
+
     it('excludes unselected clauses', () => {
       const text = renderContract('rental-lease', rentalLeaseTemplate, inputs, [], true);
       expect(text).not.toContain('تعهدات مستأجر');
@@ -209,6 +289,25 @@ describe('Contract Tools', () => {
   });
 
   describe('Construction Contractor Rendering', () => {
+    it('keeps entered registration numbers and a selected, specified warranty term', () => {
+      const text = renderContract(
+        'construction-contractor',
+        constructionContractorTemplate,
+        {
+          signingDate: '۱۴۰۵/۰۱/۰۲',
+          'client.registrationNo': '4312',
+          'contractor.registrationNo': '9123',
+          warrantyMonths: '18',
+        },
+        ['construction-warranty'],
+        false,
+      );
+      expect(text).toContain('تاریخ تنظیم: ۱۴۰۵/۰۱/۰۲ (شمسی)');
+      expect(text).toContain('شماره ثبت: ۴۳۱۲');
+      expect(text).toContain('شماره ثبت: ۹۱۲۳');
+      expect(text).toContain('۱۸ ماه');
+      expect(text).not.toContain('...');
+    });
     const inputs: Record<string, string> = {
       'client.name': 'کارفرما',
       'client.nationalId': '0012345678',

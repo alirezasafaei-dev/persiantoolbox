@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import { useToast } from '@/shared/ui/toast-context';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import { useExportToken } from '@/shared/hooks/useExportToken';
+import { downloadBlob } from '@/lib/contract-tools/export/docx';
+import { createWritingDocx } from '@/lib/persian-writing/export-docx';
+import Link from 'next/link';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type { PersianWritingConfig, CleanupResult } from '@/lib/persian-writing/types';
 import {
@@ -23,6 +27,10 @@ import {
 
 export default function PersianWritingStudio() {
   const { isPremium } = useSubscriptionStatus();
+  const exportToken = useExportToken();
+  const exporting = useRef(false);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [inputText, setInputText] = useState('');
   const [config, setConfig] = useState<PersianWritingConfig>(DEFAULT_CONFIG);
   const [result, setResult] = useState<CleanupResult | null>(null);
@@ -68,14 +76,16 @@ export default function PersianWritingStudio() {
 
   const isOverLimit = !isPremium && inputText.length > FREE_MAX_LENGTH;
   const charCount = inputText.length;
+  const strictBlocked = config.mode === 'strict' && !isPremium;
+  useEffect(() => setResult(null), [inputText, config]);
 
   const handleAnalyze = useCallback(() => {
-    if (!inputText.trim() || isOverLimit) {
+    if (!inputText.trim() || isOverLimit || strictBlocked) {
       return;
     }
     const r = applyFixes(inputText, config);
     setResult(r);
-  }, [inputText, config, isOverLimit]);
+  }, [inputText, config, isOverLimit, strictBlocked]);
 
   const handleReset = useCallback(() => {
     setInputText('');
@@ -86,44 +96,76 @@ export default function PersianWritingStudio() {
     }
   }, []);
 
-  const handleCopy = useCallback(async () => {
-    if (!result) {
-      return;
-    }
-    const output = !isPremium
-      ? `${result.cleanedText}\n\n---\n${WATERMARK_TEXT}`
-      : result.cleanedText;
+  const copyText = useCallback(async (output: string) => {
     try {
       await navigator.clipboard.writeText(output);
-      showToast('متن پاک‌سازی‌شده کپی شد', 'success');
     } catch {
       const textarea = document.createElement('textarea');
       textarea.value = output;
       document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      showToast('متن پاک‌سازی‌شده کپی شد', 'success');
+      try {
+        textarea.select();
+        if (!document.execCommand('copy')) {
+          throw new Error('Clipboard unavailable');
+        }
+      } finally {
+        textarea.remove();
+      }
     }
-  }, [result, isPremium, showToast]);
+  }, []);
 
-  const handleDownload = useCallback(() => {
-    if (!result) {
-      return;
-    }
-    const output = !isPremium
-      ? `${result.cleanedText}\n\n---\n${WATERMARK_TEXT}`
-      : result.cleanedText;
-    const blob = new Blob([output], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'persian-text-cleaned.txt';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, [result, isPremium]);
+  const exportResult = useCallback(
+    async (format: 'copy' | 'txt' | 'docx', clean: boolean) => {
+      if (!result || exporting.current || isOverLimit || strictBlocked) {
+        return;
+      }
+      if (clean && !isPremium) {
+        setShowUpgradeModal(true);
+        return;
+      }
+      exporting.current = true;
+      setExportLoading(true);
+      setExportError(null);
+      exportToken.reset();
+      let reservationId: string | null = null;
+      try {
+        if (clean) {
+          const authorization = await exportToken.requestToken('writing');
+          if (!authorization?.token) {
+            setExportError('دسترسی یا اعتبار کافی برای خروجی بدون واترمارک ندارید.');
+            return;
+          }
+          reservationId = authorization.reservationId;
+        }
+        const text = clean ? result.cleanedText : `${result.cleanedText}\n\n---\n${WATERMARK_TEXT}`;
+        if (format === 'copy') {
+          await copyText(text);
+          showToast('کپی شد', 'success');
+        } else if (format === 'docx') {
+          const blob = await createWritingDocx(text);
+          downloadBlob(blob, 'persian-text-cleaned.docx');
+        } else {
+          downloadBlob(
+            new Blob([text], { type: 'text/plain;charset=utf-8' }),
+            'persian-text-cleaned.txt',
+          );
+        }
+        if (reservationId) {
+          await exportToken.confirmExport(reservationId);
+        }
+      } catch {
+        if (reservationId) {
+          await exportToken.cancelReservation(reservationId);
+        }
+        setExportError('خروجی ساخته نشد. لطفاً دوباره تلاش کنید.');
+        showToast('خروجی انجام نشد', 'error');
+      } finally {
+        exporting.current = false;
+        setExportLoading(false);
+      }
+    },
+    [result, isOverLimit, strictBlocked, isPremium, copyText, exportToken, showToast],
+  );
 
   const toggleConfig = useCallback((key: keyof PersianWritingConfig) => {
     setConfig((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -260,7 +302,10 @@ export default function PersianWritingStudio() {
         </div>
 
         <div className="flex gap-3">
-          <Button onClick={handleAnalyze} disabled={!inputText.trim() || isOverLimit}>
+          <Button
+            onClick={handleAnalyze}
+            disabled={!inputText.trim() || isOverLimit || strictBlocked}
+          >
             تحلیل و پاک‌سازی
           </Button>
           <Button onClick={handleReset} variant="tertiary">
@@ -273,20 +318,57 @@ export default function PersianWritingStudio() {
         <Card className="p-6 space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-(--text-primary)">متن پاک‌سازی‌شده</h2>
-            <div className="flex gap-2 items-center">
-              {!isPremium && (
-                <span className="text-[10px] text-(--text-muted) bg-(--surface-1) border border-(--border-light) rounded-full px-2 py-0.5">
-                  واترمارک روی خروجی
-                </span>
-              )}
-              <Button onClick={handleCopy} variant="secondary" className="text-xs">
-                کپی
-              </Button>
-              <Button onClick={handleDownload} variant="secondary" className="text-xs">
-                دانلود TXT
-              </Button>
-            </div>
           </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <Button
+              onClick={() => void exportResult('copy', false)}
+              disabled={exportLoading}
+              variant="secondary"
+              className="text-xs"
+            >
+              کپی با واترمارک (رایگان)
+            </Button>
+            <Button
+              onClick={() => void exportResult('txt', false)}
+              disabled={exportLoading}
+              variant="secondary"
+              className="text-xs"
+            >
+              دانلود TXT با واترمارک (رایگان)
+            </Button>
+            <Button
+              onClick={() => void exportResult('copy', true)}
+              disabled={exportLoading}
+              variant="secondary"
+              className="text-xs"
+            >
+              کپی بدون واترمارک (۱ اعتبار)
+            </Button>
+            <Button
+              onClick={() => void exportResult('txt', true)}
+              disabled={exportLoading}
+              variant="secondary"
+              className="text-xs"
+            >
+              دانلود TXT بدون واترمارک (۱ اعتبار)
+            </Button>
+            <Button
+              onClick={() => void exportResult('docx', true)}
+              disabled={exportLoading}
+              variant="secondary"
+              className="text-xs"
+            >
+              دانلود Word بدون واترمارک (۱ اعتبار)
+            </Button>
+          </div>
+          {(exportToken.error ?? exportError) ? (
+            <div role="alert" className="text-sm text-danger">
+              {exportToken.error ?? exportError}{' '}
+              <Link href="/account" className="underline">
+                حساب و اعتبار
+              </Link>
+            </div>
+          ) : null}
 
           <div
             dir="rtl"

@@ -1,3 +1,7 @@
+import { toEnglishDigits } from '@/shared/utils/numbers';
+import { isValidIranianPostalCode } from '@/shared/utils/validation/iran';
+import { contractDate, contractNationalId, contractNumber, contractPhone } from './field-values';
+
 export const DISCLAIMER =
   'این ابزار صرفاً بر اساس اطلاعات واردشده توسط کاربر، پیش‌نویس قرارداد تولید می‌کند و جایگزین مشاوره حقوقی، وکالت، خدمات مشاور املاک، داوری یا ثبت رسمی نیست. مسئولیت صحت اطلاعات، بررسی نهایی، امضا، چاپ، ثبت، توافق طرفین و آثار حقوقی استفاده از قرارداد بر عهده کاربران است.';
 
@@ -31,6 +35,7 @@ export interface ContractClause {
   text: string;
   required: boolean;
   defaultEnabled: boolean;
+  detail?: ContractField;
 }
 
 export interface ContractTemplate {
@@ -63,6 +68,41 @@ export type RentalLeaseInputs = Record<string, string>;
 
 export type ConstructionContractorInputs = Record<string, string>;
 
+function validatePartiesAndDates(
+  inputs: Record<string, string>,
+  parties: string[],
+  errors: Record<string, string>,
+) {
+  for (const party of parties) {
+    const id = inputs[`${party}.nationalId`]?.trim();
+    const phone = inputs[`${party}.phone`]?.trim();
+    const registration = inputs[`${party}.registrationNo`]?.trim();
+    if (registration && !/^\d+$/.test(toEnglishDigits(registration))) {
+      errors[`${party}.registrationNo`] = 'شماره ثبت را با رقم وارد کنید.';
+    }
+    if (id && !contractNationalId(id)) {
+      errors[`${party}.nationalId`] = 'کد ملی باید ۱۰ رقمی و دارای رقم کنترل معتبر باشد.';
+    }
+    if (phone && !contractPhone(phone)) {
+      errors[`${party}.phone`] = 'شماره موبایل یا تلفن ثابت با پیش‌شماره را درست وارد کنید.';
+    }
+  }
+  for (const key of ['startDate', 'endDate', 'deliveryDate', 'signingDate']) {
+    if (inputs[key]?.trim() && contractDate(inputs[key]) === null) {
+      errors[key] = 'تاریخ معتبر وارد کنید.';
+    }
+  }
+  const start = contractDate(inputs['startDate'] ?? '');
+  const end = contractDate(inputs['endDate'] ?? '');
+  const delivery = contractDate(inputs['deliveryDate'] ?? '');
+  if (start !== null && end !== null && start >= end) {
+    errors['endDate'] = 'تاریخ پایان باید بعد از تاریخ شروع باشد.';
+  }
+  if (end !== null && delivery !== null && delivery > end) {
+    errors['deliveryDate'] = 'تاریخ تحویل نمی‌تواند بعد از پایان قرارداد باشد.';
+  }
+}
+
 export function validateRentalLease(inputs: Record<string, string>): Record<string, string> {
   const errors: Record<string, string> = {};
   const required: Array<[string, string]> = [
@@ -78,6 +118,7 @@ export function validateRentalLease(inputs: Record<string, string>): Record<stri
     ['property.postalCode', 'کد پستی الزامی است'],
     ['property.area', 'متراژ الزامی است'],
     ['property.deedType', 'نوع سند الزامی است'],
+    ['signingDate', 'تاریخ تنظیم الزامی است'],
     ['startDate', 'تاریخ شروع الزامی است'],
     ['endDate', 'تاریخ پایان الزامی است'],
     ['deliveryDate', 'تاریخ تحویل الزامی است'],
@@ -91,11 +132,32 @@ export function validateRentalLease(inputs: Record<string, string>): Record<stri
       errors[field] = msg;
     }
   }
-  if (inputs['landlord.nationalId'] && !/^\d{10}$/.test(inputs['landlord.nationalId'])) {
-    errors['landlord.nationalId'] = 'کد ملی باید ۱۰ رقمی باشد';
+  validatePartiesAndDates(inputs, ['landlord', 'tenant'], errors);
+  const postalCode = inputs['property.postalCode']?.trim();
+  if (
+    postalCode &&
+    (!/^\d{5}-?\d{5}$/.test(toEnglishDigits(postalCode)) || !isValidIranianPostalCode(postalCode))
+  ) {
+    errors['property.postalCode'] = 'کد پستی ۱۰ رقمی معتبر وارد کنید.';
   }
-  if (inputs['tenant.nationalId'] && !/^\d{10}$/.test(inputs['tenant.nationalId'])) {
-    errors['tenant.nationalId'] = 'کد ملی باید ۱۰ رقمی باشد';
+  const area = inputs['property.area']?.trim();
+  if (area && (contractNumber(area, true) ?? 0) <= 0) {
+    errors['property.area'] = 'متراژ باید عددی بزرگ‌تر از صفر باشد.';
+  }
+  for (const key of ['depositAmount', 'monthlyRent']) {
+    if (inputs[key]?.trim() && contractNumber(inputs[key]) === null) {
+      errors[key] = 'مبلغ را به تومان و به صورت عدد صحیح غیرمنفی وارد کنید.';
+    }
+  }
+  if (
+    contractNumber(inputs['depositAmount'] ?? '') === 0 &&
+    contractNumber(inputs['monthlyRent'] ?? '') === 0
+  ) {
+    errors['monthlyRent'] = 'ودیعه و اجاره نمی‌توانند هر دو صفر باشند.';
+  }
+  const day = toEnglishDigits(inputs['paymentDay']?.trim() ?? '');
+  if (day && !/^(?:اول|0?[1-9]|[12]\d|3[01])(?: هر ماه)?$/.test(day)) {
+    errors['paymentDay'] = 'روز پرداخت را با عددی بین ۱ تا ۳۱ وارد کنید.';
   }
   return errors;
 }
@@ -117,6 +179,7 @@ export function validateConstructionContractor(
     ['projectAddress', 'آدرس پروژه الزامی است'],
     ['scopeOfWork', 'شرح خدمات الزامی است'],
     ['deliverables', 'تحویل‌ها الزامی است'],
+    ['signingDate', 'تاریخ تنظیم الزامی است'],
     ['startDate', 'تاریخ شروع الزامی است'],
     ['endDate', 'تاریخ پایان الزامی است'],
     ['contractAmount', 'مبلغ قرارداد الزامی است'],
@@ -125,6 +188,33 @@ export function validateConstructionContractor(
   for (const [field, msg] of required) {
     if (!inputs[field]?.trim()) {
       errors[field] = msg;
+    }
+  }
+  validatePartiesAndDates(inputs, ['client', 'contractor'], errors);
+  const amount = contractNumber(inputs['contractAmount'] ?? '');
+  if (inputs['contractAmount']?.trim() && (amount === null || amount === 0)) {
+    errors['contractAmount'] = 'مبلغ قرارداد باید عدد صحیح مثبت به تومان باشد.';
+  }
+  const advance = contractNumber(inputs['advancePayment'] ?? '');
+  if (
+    inputs['advancePayment']?.trim() &&
+    (advance === null || (amount !== null && advance > amount))
+  ) {
+    errors['advancePayment'] = 'پیش‌پرداخت را با عدد صحیح بین صفر و مبلغ قرارداد وارد کنید.';
+  }
+  return errors;
+}
+
+export function validateClauseDetails(fields: ContractField[], values: Record<string, string>) {
+  const errors: Record<string, string> = {};
+  for (const { id, label } of fields) {
+    const value = values[id]?.trim() ?? '';
+    if (!value || /^[.\s…_-]+$/.test(value)) {
+      errors[id] = `${label} الزامی است.`;
+    } else if (id === 'storageArea' && (contractNumber(value, true) ?? 0) <= 0) {
+      errors[id] = 'مساحت انباری باید عددی بزرگ‌تر از صفر باشد.';
+    } else if (id === 'warrantyMonths' && (contractNumber(value) ?? 0) <= 0) {
+      errors[id] = 'مدت گارانتی باید تعداد ماه صحیح و مثبت باشد.';
     }
   }
   return errors;

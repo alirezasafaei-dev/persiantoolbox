@@ -11,12 +11,12 @@ export async function generateMetadata() {
   const pricing = await getResolvedPricing();
   return buildMetadata({
     title: 'قیمت‌گذاری و خرید خروجی حرفه‌ای — جعبه ابزار فارسی',
-    description: `خرید ${formatPack3Snippet(pricing.pack3PriceFormatted)} یا اشتراک ماهانه. پرداخت امن زرین‌پال. خروجی بدون واترمارک برای فاکتور، رزومه و قرارداد.`,
+    description: `خرید ${formatPack3Snippet(pricing.pack3PriceFormatted)} یا اشتراک ماهانه و سالانه. پرداخت امن زرین‌پال. خروجی بدون واترمارک برای فاکتور، رزومه و قرارداد.`,
     path: '/pricing',
     keywords: [
       'قیمت اشتراک',
       'خرید خروجی حرفه‌ای',
-      'بسته ۳ خروجی',
+      'بسته ۳ اعتباری',
       'پلن رایگان',
       'پرداخت زرین‌پال',
       'ابزار آنلاین فارسی',
@@ -44,7 +44,7 @@ export default async function PricingRoute() {
         name: 'آیا بدون اشتراک هم می‌توانم خروجی حرفه‌ای بگیرم؟',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: `بله! بسته ۳ خروجی فقط ${pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه ندارد.`,
+          text: `بله، بسته ۳ اعتباری ${pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه ندارد. خروجی بدون واترمارک فاکتور، رزومه یا گواهی ۱ اعتبار و هر قرارداد ۲ اعتبار مصرف می‌کند.`,
         },
       },
       {

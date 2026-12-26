@@ -20,6 +20,7 @@ describe('Export products', () => {
       'sale-agreement',
       'salon-contract',
       'vehicle-sale',
+      'construction-contractor',
     ]);
   });
 
@@ -31,6 +32,7 @@ describe('Export products', () => {
     expect(isExportProduct('sale-agreement')).toBe(true);
     expect(isExportProduct('salon-contract')).toBe(true);
     expect(isExportProduct('vehicle-sale')).toBe(true);
+    expect(isExportProduct('construction-contractor')).toBe(true);
     expect(isExportProduct('invoice-content')).toBe(false);
   });
 
@@ -41,6 +43,7 @@ describe('Export products', () => {
       'sale-agreement',
       'salon-contract',
       'vehicle-sale',
+      'construction-contractor',
     ];
 
     for (const product of legalProducts) {
@@ -57,6 +60,7 @@ describe('Export products', () => {
 
   it('charges two credits for legal clean exports', () => {
     expect(getCleanExportCreditCost('lease-agreement')).toBe(2);
+    expect(getCleanExportCreditCost('construction-contractor')).toBe(2);
     expect(getCleanExportCreditCost('formal-letter')).toBe(1);
     expect(getCleanExportCreditCost('unknown-product')).toBe(1);
   });

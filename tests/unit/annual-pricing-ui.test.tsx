@@ -56,6 +56,13 @@ it('sends exactly the visible annual amount/duration and leaves one-off credit p
   if (!packTitle) throw new Error('Missing fixture pack');
   const pack = screen.getByRole('heading', { name: packTitle }).parentElement?.parentElement;
   expect(pack).not.toBeNull();
+  expect(pack).toHaveTextContent('۳ اعتبار');
+  expect(pack).toHaveTextContent('۲ اعتبار');
+  expect(pack).toHaveTextContent('۱ اعتبار');
+  expect(
+    screen.queryByText(/۳ خروجی تمیز|امکان خرید اعتبار اضافه|تمام پردازش‌ها در مرورگر/),
+  ).toBeNull();
+  expect(screen.getAllByText(/اعتبار در ماه/).length).toBeGreaterThan(0);
   await user.click(within(pack as HTMLElement).getByRole('button'));
   await waitFor(() =>
     expect(requests).toContainEqual({

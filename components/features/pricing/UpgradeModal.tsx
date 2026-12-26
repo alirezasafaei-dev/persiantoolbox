@@ -108,7 +108,7 @@ export default function UpgradeModal({ product, onClose, onUpgradeSuccess }: Upg
             disabled={loading || needsPaymentFollowup}
             className="w-full rounded-md border-2 border-primary bg-primary px-4 py-3 text-sm font-bold text-(--text-inverted) transition-all hover:opacity-90 disabled:opacity-50"
           >
-            {loading ? 'در حال اتصال...' : 'بسته ۳ خروجی'}
+            {loading ? 'در حال اتصال...' : 'بسته ۳ اعتباری'}
             <span className="block text-xs font-normal opacity-90 mt-0.5">
               {formatPrice(pack3?.price ?? pricing.pack3Price)} تومان
             </span>

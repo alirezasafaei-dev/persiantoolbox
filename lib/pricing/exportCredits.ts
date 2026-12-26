@@ -34,7 +34,7 @@ export const CREDIT_PLANS: CreditPlan[] = [
   },
   {
     id: 'pack-3',
-    title: 'بسته ۳ خروجی',
+    title: 'بسته ۳ اعتباری',
     price: 49000,
     periodDays: 30,
     monthlyCredits: 3,

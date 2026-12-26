@@ -395,6 +395,39 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
     }
   });
 
+  it('meters generic contractor/rental legal products at two and writing at one, with exact cancellation refund', async () => {
+    const now = Date.now();
+    await query('INSERT INTO users (id,email,password_hash,created_at) VALUES ($1,$2,$3,$4)', [
+      userId,
+      `${userId}@example.invalid`,
+      'fixture',
+      now,
+    ]);
+    try {
+      await query(
+        "INSERT INTO subscriptions (id,user_id,plan_id,status,started_at,expires_at) VALUES ($1,$2,'basic','active',$3,$4)",
+        [randomUUID(), userId, now - 1000, now + 86400_000],
+      );
+      await query('UPDATE export_credits SET monthly_used=0,daily_used=0 WHERE user_id=$1', [
+        userId,
+      ]);
+      const contractor = await reserveCredit(userId, 'construction-contractor');
+      const rental = await reserveCredit(userId, 'lease-agreement');
+      const writing = await reserveCredit(userId, 'writing');
+      expect(await getCreditBalance(userId)).toMatchObject({ monthlyUsed: 5, dailyUsed: 3 });
+      expect(contractor.creditsRemaining).toBe(8);
+      expect(rental.creditsRemaining).toBe(6);
+      expect(writing.creditsRemaining).toBe(5);
+      await cancelReservation(contractor.reservationId, userId);
+      await confirmExport(rental.reservationId, userId);
+      await confirmExport(writing.reservationId, userId);
+      expect(await getCreditBalance(userId)).toMatchObject({ monthlyUsed: 3, dailyUsed: 2 });
+    } finally {
+      await query('DELETE FROM subscriptions WHERE user_id=$1', [userId]);
+      await query('DELETE FROM users WHERE id=$1', [userId]);
+    }
+  });
+
   it('refunds a two-credit reservation only once when cancellations overlap', async () => {
     await client.query('BEGIN');
     await client.query('SELECT id FROM export_transactions WHERE id = $1 FOR UPDATE', [

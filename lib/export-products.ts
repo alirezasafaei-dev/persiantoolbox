@@ -9,6 +9,7 @@ export const EXPORT_PRODUCTS = [
   'sale-agreement',
   'salon-contract',
   'vehicle-sale',
+  'construction-contractor',
 ] as const;
 
 export type ExportProduct = (typeof EXPORT_PRODUCTS)[number];
@@ -83,6 +84,13 @@ export const EXPORT_PRODUCT_CONFIG: Record<ExportProduct, ExportProductConfig> =
   'salon-contract': {
     id: 'salon-contract',
     label: 'قرارداد سالن زیبایی',
+    group: 'legal',
+    cleanExportCredits: 2,
+    legalDisclaimerRequired: true,
+  },
+  'construction-contractor': {
+    id: 'construction-contractor',
+    label: 'قرارداد پیمانکاری',
     group: 'legal',
     cleanExportCredits: 2,
     legalDisclaimerRequired: true,

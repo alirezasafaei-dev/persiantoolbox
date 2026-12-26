@@ -1,13 +1,6 @@
 import { careerExportText, isCareerTextBlock } from '@/lib/career-documents/export-html';
-import {
-  AlignmentType,
-  Document,
-  ImageRun,
-  Packer,
-  Paragraph,
-  TextRun,
-  convertInchesToTwip,
-} from 'docx';
+import { wordTextRuns } from './text-runs';
+import { AlignmentType, Document, ImageRun, Packer, Paragraph, convertInchesToTwip } from 'docx';
 
 // Export the same inert, local HTML that the user reviewed, not a second incomplete
 // projection of the form fields. No external images or document data are fetched.
@@ -30,19 +23,13 @@ export async function createContractDocx(
     if (!trimmed) {
       return;
     }
+    const bodySize = heading ? 24 : 22;
     children.push(
       new Paragraph({
         bidirectional: rtl,
         alignment: title ? AlignmentType.CENTER : AlignmentType.START,
         spacing: { before: heading ? 180 : 0, after: 90 },
-        children: [
-          new TextRun({
-            text: trimmed,
-            rightToLeft: rtl,
-            bold: heading,
-            size: title ? 30 : heading ? 24 : 22,
-          }),
-        ],
+        children: wordTextRuns(trimmed, { bold: heading, size: title ? 30 : bodySize }, rtl),
       }),
     );
   };

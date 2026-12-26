@@ -79,6 +79,9 @@ describe('signup gift credit contract', () => {
     expect(pricing).not.toContain('دسترسی کامل رایگان');
     expect(pricing).not.toContain('نامحدود');
     expect(pricing).not.toContain('تأیید ایمیل');
+    expect(pricing).toContain('تکمیل ثبت‌نام از طریق لینک ایمیل');
+    expect(pricing).toContain('۱ اعتبار هدیه برای ۷ روز');
+    expect(pricing).toContain('برای قرارداد ۲ اعتباری کافی نیست');
     expect(authForm).toContain('یک خروجی حرفه‌ای هدیه');
     expect(authForm).toContain('۷ روز');
   });

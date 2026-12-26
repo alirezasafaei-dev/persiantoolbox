@@ -202,7 +202,7 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
             <span className="text-success" aria-hidden="true">
               ✓
             </span>
-            بسته ۳ خروجی از {pricing.pack3PriceFormatted} تومان
+            بسته ۳ اعتباری با قیمت {pricing.pack3PriceFormatted} تومان
           </span>
         </div>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -247,9 +247,7 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
       <section className="space-y-4">
         <div className="text-center space-y-2">
           <h2 className="text-2xl font-black text-(--text-primary)">خرید تکی</h2>
-          <p className="text-sm text-(--text-secondary)">
-            بدون اشتراک ماهانه — فقط ۳ خروجی حرفه‌ای بخرید
-          </p>
+          <p className="text-sm text-(--text-secondary)">بسته اعتباری بدون اشتراک ماهانه</p>
         </div>
         <div className="rounded-lg border-2 border-primary bg-(--surface-1) p-6 space-y-5 relative shadow-strong">
           <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-sm font-bold text-(--text-inverted)">
@@ -266,7 +264,7 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
           <ul className="space-y-2 text-sm">
             <li className="flex items-start gap-2">
               <span className="text-success">✓</span>
-              <span>۳ خروجی تمیز (PDF یا Word)</span>
+              <span>۳ اعتبار برای خروجی حرفه‌ای PDF یا Word</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-success">✓</span>
@@ -274,11 +272,11 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
             </li>
             <li className="flex items-start gap-2">
               <span className="text-success">✓</span>
-              <span>قابل استفاده در فاکتور، رزومه، نامه و قرارداد</span>
+              <span>فاکتور، رزومه و گواهی هرکدام ۱ اعتبار و هر قرارداد ۲ اعتبار</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-success">✓</span>
-              <span>پردازش محلی — اطلاعات ارسال نمی‌شود</span>
+              <span>محتوای سند در مرورگر می‌ماند. مصرف اعتبار در حساب ثبت می‌شود.</span>
             </li>
           </ul>
           <button
@@ -287,7 +285,7 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
             disabled={!billingActive || loading !== null}
             className="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-bold text-(--text-inverted) transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {getCheckoutLabel(pack3.id, 'خرید بسته ۳ خروجی')}
+            {getCheckoutLabel(pack3.id, 'خرید بسته ۳ اعتباری')}
           </button>
         </div>
       </section>
@@ -358,24 +356,18 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
                   <p className="text-xs text-success font-semibold">{plan.monthlyLabel}</p>
                 ) : null}
                 <p className="text-xs text-(--text-muted)">
-                  {plan.monthlyCredits} خروجی تمیز در ماه • حداکثر {plan.dailyLimit} در روز
+                  هر قرارداد ۲ اعتبار و هر خروجی عادی ۱ اعتبار مصرف می‌کند.
                 </p>
               </div>
               <ul className="space-y-2 text-sm">
                 <li className="flex items-start gap-2">
                   <span className="text-success">✓</span>
-                  <span>{plan.monthlyCredits} خروجی تمیز در ماه</span>
+                  <span>{plan.monthlyCredits} اعتبار در ماه</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-success">✓</span>
                   <span>حداکثر {plan.dailyLimit} خروجی در روز</span>
                 </li>
-                {plan.topUpsAllowed ? (
-                  <li className="flex items-start gap-2">
-                    <span className="text-success">✓</span>
-                    <span>امکان خرید اعتبار اضافه</span>
-                  </li>
-                ) : null}
                 <li className="flex items-start gap-2">
                   <span className="text-success">✓</span>
                   <span>پردازش محلی در مرورگر</span>
@@ -404,32 +396,16 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
         </div>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl font-bold text-(--text-primary) text-center">
-          بسته‌های اضافه (تکمیلی)
-        </h2>
-        <p className="text-sm text-(--text-secondary) text-center">
-          اعتبار کم آمد؟ بسته اضافه بخرید بدون تغییر اشتراک.
-        </p>
-        <div className="grid gap-4 md:grid-cols-3">
-          {pricing.topUps.map((pack) => (
-            <div
-              key={pack.id}
-              className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4 text-center space-y-2"
-            >
-              <p className="text-lg font-bold text-(--text-primary)">{pack.credits} خروجی</p>
-              <p className="text-sm text-(--text-secondary)">{formatPrice(pack.price)} تومان</p>
-              <p className="text-xs text-(--text-muted)">{pack.label}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <p className="text-center text-sm text-(--text-muted)">
+        خرید اعتبار تکمیلی برای اشتراک فعال فعلاً در دسترس نیست.
+      </p>
 
       {trial?.status === 'logged-out' ? (
         <section className="rounded-lg border-2 border-success bg-success/5 p-6 text-center space-y-3">
           <h2 className="text-lg font-bold text-(--text-primary)">هدیه ثبت‌نام</h2>
           <p className="text-sm text-(--text-secondary)">
-            با ساخت حساب، یک خروجی حرفه‌ای هدیه می‌گیرید که ۷ روز اعتبار دارد.
+            با تکمیل ثبت‌نام از طریق لینک ایمیل، حساب‌های جدید واجد شرایط ۱ اعتبار هدیه برای ۷ روز
+            دریافت می‌کنند. این هدیه به‌تنهایی برای قرارداد ۲ اعتباری کافی نیست.
           </p>
           <a
             href="/account"
@@ -443,7 +419,8 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
       {trial?.status === 'available' ? (
         <section className="rounded-lg border border-success bg-success/5 p-4 text-center">
           <p className="text-sm text-success font-semibold">
-            یک خروجی حرفه‌ای هدیه آماده استفاده است — {trial.remainingDays} روز باقی‌مانده
+            ۱ اعتبار هدیه برای یک خروجی عادی آماده استفاده است — {trial.remainingDays} روز
+            باقی‌مانده
           </p>
         </section>
       ) : null}
@@ -477,20 +454,25 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
               آیا بدون اشتراک هم می‌توانم خروجی حرفه‌ای بگیرم؟
             </p>
             <p>
-              بله! بسته ۳ خروجی فقط {pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه
-              ندارد. هر خروجی تمیز ۱ اعتبار مصرف می‌کند.
+              بله، بسته ۳ اعتباری {pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه
+              ندارد. خروجی بدون واترمارک فاکتور، رزومه یا گواهی ۱ اعتبار و هر قرارداد ۲ اعتبار مصرف
+              می‌کند.
             </p>
           </div>
           <div>
             <p className="font-bold text-(--text-primary)">چه زمانی به اشتراک نیاز دارم؟</p>
             <p>
-              اگر ماهانه بیش از ۳ خروجی حرفه‌ای نیاز دارید، اشتراک مقرون‌به‌صرفه‌تر است. برای
-              استفاده کمتر، بسته تکی بهترین گزینه است.
+              برای استفاده مداوم، تعداد اعتبار ماهانه و سقف روزانه هر طرح را با نیاز خود مقایسه
+              کنید. با ۳ اعتبار می‌توانید یک قرارداد و یک رزومه، یا سه خروجی یک‌اعتباری بگیرید.
             </p>
           </div>
           <div>
             <p className="font-bold text-(--text-primary)">آیا اطلاعات من ذخیره می‌شود؟</p>
-            <p>خیر، تمام پردازش‌ها در مرورگر شما انجام می‌شود. اطلاعات شخصی هرگز ارسال نمی‌شود.</p>
+            <p>
+              متن قرارداد و رزومه در مرورگر پردازش می‌شود. اطلاعات حساب، تراکنش و مصرف اعتبار روی
+              سرور ثبت می‌شود. در ابزارهای هوش مصنوعی ممکن است داده برای پردازش به سرویس مربوط ارسال
+              شود.
+            </p>
           </div>
           <div>
             <p className="font-bold text-(--text-primary)">پرداخت چگونه انجام می‌شود؟</p>

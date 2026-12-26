@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { renderContract } from '@/lib/contract-tools/render';
 import {
   rentalLeaseTemplate,
@@ -29,6 +30,18 @@ const rentalInputs: Record<string, string> = {
 };
 
 describe('Contract Export', () => {
+  beforeEach(() =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const font = url.match(/^\/fonts\/Vazirmatn-(Regular|Bold)\.ttf$/);
+        if (!font) throw new Error('Unexpected request');
+        return new Response(Uint8Array.from(readFileSync(`public/fonts/Vazirmatn-${font[1]}.ttf`)));
+      }),
+    ),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+
   const rentalText = renderContract(
     'rental-lease',
     rentalLeaseTemplate,
