@@ -2,7 +2,7 @@ import { query } from '@/lib/server/db';
 
 // Older deliveries can have a direct subscription-to-payment link only. An
 // unrelated subscription for the same account and plan is not delivery evidence.
-const matchingSubscriptionDelivery = `
+export const matchingSubscriptionDelivery = `
   s.user_id = p.user_id AND s.plan_id = p.metadata->>'planId'
   AND (
     s.payment_id = p.id OR EXISTS (

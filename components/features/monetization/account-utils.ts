@@ -34,6 +34,10 @@ export type ActivityItem = {
 export type PaymentEntry = {
   id: string;
   amount: number;
+  currency?: string;
+  planId?: string;
+  completedAt?: number;
+  delivered?: boolean;
   billingPeriod?: 'yearly';
   periodDays?: number;
   method: string;

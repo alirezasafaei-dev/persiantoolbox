@@ -114,6 +114,13 @@ describe('AccountPage retry/state contract', () => {
       if (url.includes('/api/auth/sessions')) {
         return { ok: true, status: 200, json: async () => ({ ok: true, sessions: [] }) };
       }
+      if (url.includes('/api/payments/history')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, payments: [], page: 1, hasMore: false }),
+        };
+      }
       if (url.includes('/api/history')) {
         return {
           ok: false,
