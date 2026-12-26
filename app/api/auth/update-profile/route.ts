@@ -7,6 +7,7 @@ import { enqueueEmailIdentity } from '@/lib/server/email-identity';
 import { verifyPassword } from '@/lib/server/passwords';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 import {
+  isAccountEmail,
   transactionalEmailAllowedFor,
   transactionalEmailEnabled,
 } from '@/lib/server/transactional-email';
@@ -39,8 +40,7 @@ export async function PUT(request: Request) {
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = body?.currentPassword;
   if (
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !isAccountEmail(email) ||
     typeof password !== 'string' ||
     password.length > 256 ||
     !password

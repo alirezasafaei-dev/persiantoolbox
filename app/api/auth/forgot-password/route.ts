@@ -6,6 +6,7 @@ import { isSameOrigin } from '@/lib/server/csrf';
 import { enqueuePasswordRecovery } from '@/lib/server/password-recovery-queue';
 import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 import {
+  isAccountEmail,
   transactionalEmailAllowedFor,
   transactionalEmailEnabled,
 } from '@/lib/server/transactional-email';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   const body: unknown = await request.json().catch(() => null);
   const rawEmail = body && typeof body === 'object' && 'email' in body ? body.email : null;
   const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!isAccountEmail(email)) {
     return NextResponse.json({ ok: false, error: 'ایمیل معتبر وارد کنید.' }, { status: 400 });
   }
 
