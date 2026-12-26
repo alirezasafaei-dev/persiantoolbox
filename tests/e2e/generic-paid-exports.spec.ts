@@ -210,7 +210,15 @@ test.describe('contracts on a disposable account', () => {
               await saveDownload(page, /Word/, info, `contract-${width}.docx`),
             );
             expect(xml).toContain(MARKER);
-            const inlineText = xml?.replace(/<[^<>]+>/g, '');
+            const inlineText = await page.evaluate((source) => {
+              const document = new DOMParser().parseFromString(source, 'application/xml');
+              if (document.querySelector('parsererror')) throw new Error('Invalid Word XML');
+              const runs = document.getElementsByTagNameNS(
+                'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+                't',
+              );
+              return Array.from(runs, (run) => run.textContent).join('');
+            }, xml ?? '');
             expect(inlineText).toContain(
               variant[0] === 'rental-lease' ? '۱۲٫۵ متر مربع' : '۱۸ ماه',
             );
