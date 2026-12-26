@@ -28,11 +28,11 @@ import type { SaleAgreementData } from '@/lib/contract-sale/types';
 function makeValidData(overrides?: Partial<SaleAgreementData>): SaleAgreementData {
   return {
     sellerName: 'رضا محمدی',
-    sellerNationalId: '۱۲۳۴۵۶۷۸۹۰',
+    sellerNationalId: '۰۰۱۲۳۴۵۶۷۹',
     sellerPhone: '۰۹۱۲۱۲۳۴۵۶۷',
     sellerAddress: 'تهران، خیابان ولیعصر',
     buyerName: 'سارا احمدی',
-    buyerNationalId: '۰۹۸۷۶۵۴۳۲۱',
+    buyerNationalId: '۰۰۹۸۷۶۵۴۳۴',
     buyerPhone: '۰۹۱۹۸۷۶۵۴۳۲',
     buyerAddress: 'تهران، خیابان انقلاب',
     propertyAddress: 'تهران، خیابان آزادی، پلاک ۱۲۳',

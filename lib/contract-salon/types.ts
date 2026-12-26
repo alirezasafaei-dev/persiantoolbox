@@ -1,3 +1,11 @@
+import {
+  checkAmount,
+  checkParty,
+  checkPaymentDay,
+  checkTerm,
+} from '@/lib/contract-tools/standalone-validation';
+import { toEnglishDigits } from '@/shared/utils/numbers';
+
 export type SalonTemplateId = 'standard' | 'comprehensive';
 
 export interface SalonData {
@@ -106,6 +114,33 @@ export function validateSalon(data: SalonData): string[] {
   }
   if (!data.baseSalary.trim()) {
     errors.push('حقوق پایه الزامی است');
+  }
+  checkParty(errors, 'مالک', data.salonOwnerNationalId, data.salonOwnerPhone);
+  checkParty(errors, 'کارمند', data.workerNationalId, data.workerPhone);
+  checkTerm(errors, data.startDate, data.endDate);
+  checkPaymentDay(errors, data.paymentDay);
+  const hours = toEnglishDigits(data.workingHours.trim());
+  if (/^[+−-]?[\d.]+(?:\s*ساعت)?$/.test(hours)) {
+    const daily = checkAmount(errors, 'ساعت کاری', hours.replace(/\s*ساعت$/, ''), {
+      positive: true,
+      decimal: true,
+    });
+    if (daily !== null && daily > 24) {
+      errors.push('ساعت کاری روزانه نمی‌تواند بیشتر از ۲۴ ساعت باشد');
+    }
+  }
+  const commissionOnly = data.salaryType === 'کمیسیون';
+  const commissionRequired = data.salaryType.includes('کمیسیون');
+  checkAmount(errors, 'حقوق پایه', data.baseSalary, { positive: !commissionOnly });
+  const rate = checkAmount(errors, 'درصد کمیسیون', data.commissionPercent, {
+    decimal: true,
+    positive: commissionRequired,
+  });
+  if (commissionRequired && !data.commissionPercent.trim()) {
+    errors.push('درصد کمیسیون الزامی است');
+  }
+  if (rate !== null && rate > 100) {
+    errors.push('درصد کمیسیون نمی‌تواند بیشتر از ۱۰۰ باشد');
   }
   return errors;
 }

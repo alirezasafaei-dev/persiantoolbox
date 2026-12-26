@@ -1,6 +1,6 @@
 import type { LeaseData } from './types';
 import { DISCLAIMER, WATERMARK_TEXT } from './types';
-import { formatDate, toPersianDigits } from './calculations';
+import { formatDate, getCurrentDate, toPersianDigits } from './calculations';
 import { STANDARD_CLAUSES, PREMIUM_CLAUSES } from './clauses';
 
 function escapeHtml(text: string): string {
@@ -159,11 +159,20 @@ export function renderLease(
 ): string {
   const contractNo = `RL-${Date.now().toString(36).toUpperCase()}`;
 
+  const sublease = data.subleasePermission?.trim();
   const allClauses = [...STANDARD_CLAUSES];
+  if (!sublease && !options.premiumClauses?.includes('sublease')) {
+    allClauses.push({
+      id: 'sublease-default',
+      title: 'اجاره مجدد',
+      text: 'مستأجر حق ندارد ملک را به غیر واگذار نماید.',
+      defaultEnabled: true,
+    });
+  }
   if (options.premiumClauses) {
     for (const clauseId of options.premiumClauses) {
       const premiumClause = PREMIUM_CLAUSES.find((c) => c.id === clauseId);
-      if (premiumClause) {
+      if (premiumClause && !(clauseId === 'sublease' && sublease)) {
         allClauses.push({ ...premiumClause, defaultEnabled: true });
       }
     }
@@ -251,25 +260,27 @@ ${watermarkOverlay}
     <div class="field-row"><span class="field-label">تاریخ شروع اجاره:</span><span class="field-value">${formatDate(data.startDate)}</span></div>
     <div class="field-row"><span class="field-label">تاریخ پایان اجاره:</span><span class="field-value">${formatDate(data.endDate)}</span></div>
     <div class="field-row"><span class="field-label">تاریخ تحویل ملک:</span><span class="field-value">${formatDate(data.deliveryDate)}</span></div>
-    <div class="field-row"><span class="field-label">مبلغ ودیعه:</span><span class="field-value">${toPersianDigits(data.depositAmount)} تومان</span></div>
-    <div class="field-row"><span class="field-label">اجاره ماهانه:</span><span class="field-value">${toPersianDigits(data.monthlyRent)} تومان</span></div>
+    <div class="field-row"><span class="field-label">مبلغ ودیعه:</span><span class="field-value">${escapeHtml(toPersianDigits(data.depositAmount))} ریال</span></div>
+    <div class="field-row"><span class="field-label">اجاره ماهانه:</span><span class="field-value">${escapeHtml(toPersianDigits(data.monthlyRent))} ریال</span></div>
     <div class="field-row"><span class="field-label">روز پرداخت:</span><span class="field-value">${escapeHtml(data.paymentDay)}</span></div>
     <div class="field-row"><span class="field-label">روش پرداخت:</span><span class="field-value">${escapeHtml(data.paymentMethod)}</span></div>
   </div>
 
   ${
-    (data.utilityCosts ??
-    data.municipalCharges ??
-    data.taxFees ??
-    data.subleasePermission ??
-    data.latePaymentPenalty ??
-    data.lateVacatePenalty)
+    [
+      data.utilityCosts,
+      data.municipalCharges,
+      data.taxFees,
+      sublease,
+      data.latePaymentPenalty,
+      data.lateVacatePenalty,
+    ].some(Boolean)
       ? `<div class="section">
     <h2>سایر شرایط</h2>
     ${data.utilityCosts ? `<div class="field-row"><span class="field-label">هزینه انشعابات:</span><span class="field-value">${escapeHtml(data.utilityCosts)}</span></div>` : ''}
     ${data.municipalCharges ? `<div class="field-row"><span class="field-label">عوارض شهرداری:</span><span class="field-value">${escapeHtml(data.municipalCharges)}</span></div>` : ''}
     ${data.taxFees ? `<div class="field-row"><span class="field-label">مالیات:</span><span class="field-value">${escapeHtml(data.taxFees)}</span></div>` : ''}
-    ${data.subleasePermission ? `<div class="field-row"><span class="field-label">اجاره مجدد:</span><span class="field-value">${escapeHtml(data.subleasePermission)}</span></div>` : ''}
+    ${sublease ? `<div class="field-row"><span class="field-label">اجاره مجدد:</span><span class="field-value">${escapeHtml(sublease)}</span></div>` : ''}
     ${data.latePaymentPenalty ? `<div class="field-row"><span class="field-label">جریمه تأخیر پرداخت:</span><span class="field-value">${escapeHtml(data.latePaymentPenalty)}</span></div>` : ''}
     ${data.lateVacatePenalty ? `<div class="field-row"><span class="field-label">جریمه تأخیر تخلیه:</span><span class="field-value">${escapeHtml(data.lateVacatePenalty)}</span></div>` : ''}
   </div>`
@@ -284,7 +295,7 @@ ${watermarkOverlay}
   </div>
 
   ${
-    (data.witness1 ?? data.witness2)
+    [data.witness1, data.witness2].some(Boolean)
       ? `<div class="section">
     <h2>شاهدان</h2>
     ${data.witness1 ? `<div class="field-row"><span class="field-label">شاهد اول:</span><span class="field-value">${escapeHtml(data.witness1)}</span></div>` : ''}
@@ -310,8 +321,4 @@ ${watermarkOverlay}
 </div>
 </body>
 </html>`;
-}
-
-function getCurrentDate(): string {
-  return new Date().toISOString().split('T')[0] ?? '';
 }

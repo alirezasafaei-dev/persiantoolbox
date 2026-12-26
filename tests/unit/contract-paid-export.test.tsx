@@ -38,11 +38,13 @@ const cases = [
     LeaseAgreementForm,
     {
       landlordName: 'موجر نمونه',
-      landlordNationalId: '0000000000',
+      landlordNationalId: '0012345679',
       landlordPhone: '09000000000',
+      landlordAddress: 'نشانی ساختگی',
       tenantName: 'مستأجر نمونه',
-      tenantNationalId: '0000000001',
+      tenantNationalId: '0098765434',
       tenantPhone: '09000000001',
+      tenantAddress: 'نشانی ساختگی',
       propertyAddress: 'ملک نمونه',
       propertyArea: '80',
       startDate: '2026-12-01',
@@ -60,11 +62,13 @@ const cases = [
     SaleAgreementForm,
     {
       sellerName: 'فروشنده نمونه',
-      sellerNationalId: '0000000000',
+      sellerNationalId: '0012345679',
       sellerPhone: '09000000000',
+      sellerAddress: 'نشانی ساختگی',
       buyerName: 'خریدار نمونه',
-      buyerNationalId: '0000000001',
+      buyerNationalId: '0098765434',
       buyerPhone: '09000000001',
+      buyerAddress: 'نشانی ساختگی',
       propertyAddress: 'ملک نمونه',
       propertyArea: '80',
       salePrice: '100000000',
@@ -82,11 +86,11 @@ const cases = [
     {
       salonName: 'سالن نمونه',
       salonOwnerName: 'مالک نمونه',
-      salonOwnerNationalId: '0000000000',
+      salonOwnerNationalId: '0012345679',
       salonOwnerPhone: '09000000000',
       salonAddress: 'سالن نمونه',
       workerName: 'متخصص نمونه',
-      workerNationalId: '0000000001',
+      workerNationalId: '0098765434',
       workerPhone: '09000000001',
       serviceType: 'خدمات نمونه',
       startDate: '2026-12-01',
@@ -102,15 +106,17 @@ const cases = [
     VehicleSaleForm,
     {
       sellerName: 'فروشنده نمونه',
-      sellerNationalId: '0000000000',
+      sellerNationalId: '0012345679',
       sellerPhone: '09000000000',
+      sellerAddress: 'نشانی ساختگی',
       buyerName: 'خریدار نمونه',
-      buyerNationalId: '0000000001',
+      buyerNationalId: '0098765434',
       buyerPhone: '09000000001',
+      buyerAddress: 'نشانی ساختگی',
       vehicleMake: 'نمونه',
       vehicleModel: 'نمونه',
       vehicleYear: '1405',
-      plateNumber: 'پلاک نمونه',
+      plateNumber: '۱۲ ب ۳۴۵ ایران ۶۷',
       salePrice: '100000000',
       paymentMethod: 'واریز',
     },
@@ -316,3 +322,77 @@ it.each(cases.map((entry, index) => [entry[0], index] as const))(
     expect(requests).toEqual([{ product }]);
   },
 );
+
+it.each(cases.slice(1).map((entry, index) => [entry[0], index + 1] as const))(
+  '%s only saves by choice and keeps the recovered ID at the free limit',
+  async (_product, index) => {
+    seedDraft(index);
+    mockApi(false);
+    const entry = cases[index];
+    if (!entry) throw new Error('Missing contract fixture');
+    const [, dir, Form] = entry;
+    const key = `persian-tools.${dir}.v1`;
+    const [existing] = JSON.parse(localStorage.getItem(key) ?? '[]');
+    localStorage.setItem(key, JSON.stringify([{ ...existing, id: 'earlier' }, existing]));
+    const saved = localStorage.getItem(key);
+    const { unmount } = render(<Form />);
+    const name = screen.getAllByRole('textbox')[0];
+    if (!name) throw new Error('Missing party field');
+    fireEvent.change(name, { target: { value: 'آزمایش ویرایش پیش‌نویس' } });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(localStorage.getItem(key)).toBe(saved);
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره پیش‌نویس روی این دستگاه' }));
+    const collection = JSON.parse(localStorage.getItem(key) ?? '[]');
+    expect(collection.map((d: { id: string }) => d.id)).toEqual(['earlier', 'synthetic']);
+    expect(collection[1].createdAt).toBe(existing.createdAt);
+    expect(Object.values(collection[1].data)).toContain('آزمایش ویرایش پیش‌نویس');
+    fireEvent.click(screen.getByRole('button', { name: 'حذف پیش‌نویس' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید حذف از این دستگاه' }));
+    unmount();
+    expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toEqual([{ ...existing, id: 'earlier' }]);
+  },
+);
+it('preserves unreadable contract storage and tells the user instead of claiming a save', () => {
+  mockApi(false);
+  const key = 'persian-tools.contract-lease.v1';
+  localStorage.setItem(key, '[broken');
+  render(<LeaseAgreementForm />);
+  expect(screen.getByText(/خواندن پیش‌نویس/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'ذخیره پیش‌نویس روی این دستگاه' })).toBeDisabled();
+  expect(localStorage.getItem(key)).toBe('[broken');
+});
+it('does not present a lost confirmation as a successful charge or cancel a delivered file', async () => {
+  seedDraft(1);
+  const requests = mockApi(true);
+  const realMock = globalThis.fetch;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        requests.push(JSON.parse(String(init.body)));
+        return Response.json({ ok: false }, { status: 503 });
+      }
+      return realMock(url, init);
+    }),
+  );
+  vi.stubGlobal(
+    'URL',
+    Object.assign(class extends URL {}, {
+      createObjectURL: vi.fn(() => 'blob:synthetic'),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(<LeaseAgreementForm />);
+  fireEvent.click(screen.getByRole('button', { name: /^دانلود$/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'تأیید سلب مسئولیت' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'دانلود Word' }));
+  await waitFor(() =>
+    expect(requests).toEqual([
+      { product: 'lease-agreement' },
+      ...Array(2).fill({ reservationId: 'synthetic-reservation', action: 'confirm' }),
+    ]),
+  );
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText(/ثبت مصرف اعتبار تأیید نشد/)).toBeInTheDocument();
+});

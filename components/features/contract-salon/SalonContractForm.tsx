@@ -3,20 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
-import { useExportToken } from '@/shared/hooks/useExportToken';
+import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
+import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
+import { getCleanExportCreditCost } from '@/lib/export-products';
+import { RETRY_WINDOW_MINUTES } from '@/lib/pricing/exportCredits';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
-import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
 import type { SalonData } from '@/lib/contract-salon/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateSalon } from '@/lib/contract-salon/types';
 import { FEATURE_GATES } from '@/lib/contract-salon/schemas';
 import { renderSalonContract } from '@/lib/contract-salon/render';
-import {
-  saveDraft,
-  loadDrafts,
-  canSaveDraft,
-  createDraftId,
-} from '@/lib/contract-salon/draft-storage';
-import type { SalonDraft } from '@/lib/contract-salon/draft-storage';
+import * as draftStorage from '@/lib/contract-salon/draft-storage';
 import {
   exportAsHtml,
   exportAsPrintableHtml,
@@ -71,54 +67,27 @@ type Props = {
 export default function SalonContractForm({ isPremium: premiumOverride = false }: Props) {
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
-  const exportPending = useRef(false);
-  const [isExporting, setIsExporting] = useState(false);
   const [data, setData] = useState<SalonData>(INITIAL_DATA);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'form' | 'preview' | 'export'>('form');
   const [selectedPremiumClauses, setSelectedPremiumClauses] = useState<string[]>([]);
-  const { requestToken, confirmExport, cancelReservation } = useExportToken();
-  const {
-    trackExportClick,
-    trackUpgradeView,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  } = useExportFunnel('salon-contract', 'salon-contract', isPremium);
-
   const featureGate = isPremium ? FEATURE_GATES.premium : FEATURE_GATES.free;
-  const draftId = useMemo(() => createDraftId(), []);
-
+  const errorSummary = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const drafts = loadDrafts();
-    const latest = drafts[drafts.length - 1];
-    if (latest) {
-      setData(latest.data);
-      setSelectedPremiumClauses(latest.selectedPremiumClauses);
+    if (errors.length) {
+      errorSummary.current?.focus();
     }
+  }, [errors]);
+  const restore = useCallback((saved: SalonData, selected: string[]) => {
+    setData(saved);
+    setSelectedPremiumClauses(selected);
+
+    setErrors([]);
+    setActiveTab('form');
+    setDisclaimerAccepted(false);
   }, []);
-
-  const draft: SalonDraft = useMemo(
-    () => ({
-      id: draftId,
-      data,
-      selectedPremiumClauses,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }),
-    [data, selectedPremiumClauses, draftId],
-  );
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (isPremium || canSaveDraft()) {
-        saveDraft(draft);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [draft, isPremium]);
 
   const updateField = useCallback(<K extends keyof SalonData>(field: K, value: SalonData[K]) => {
     setData((prev) => ({ ...prev, [field]: value }));
@@ -141,6 +110,27 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
     [data, featureGate.hasWatermark, featureGate.canAddCustomClauses, selectedPremiumClauses],
   );
 
+  const {
+    isExporting,
+    notice,
+    exportError,
+    resetDownload,
+    handleExportPdf,
+    handleExportDocx,
+    trackExportClick,
+    trackUpgradeView,
+  } = useContractDownload({
+    product: 'salon-contract',
+    filename: 'قرارداد-سالن-زیبایی',
+    html,
+    premium: isPremium,
+    accepted: disclaimerAccepted,
+    validate: () => validateSalon(data),
+    setErrors,
+    pdf: downloadPdf,
+    docx: downloadDocx,
+  });
+
   const handleExportHtml = useCallback(() => {
     if (!html) {
       return;
@@ -156,111 +146,6 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
     trackExportClick('print');
     exportAsPrintableHtml(html);
   }, [html, trackExportClick]);
-
-  const handleExportPdf = useCallback(async () => {
-    if (exportPending.current) {
-      return;
-    }
-    exportPending.current = true;
-    setIsExporting(true);
-    setErrors([]);
-    try {
-      if (!html) {
-        return;
-      }
-      trackExportClick('pdf');
-      if (featureGate.hasWatermark) {
-        await downloadPdf(html, 'قرارداد-سالن-زیبایی.pdf');
-        return;
-      }
-      const result = await requestToken('salon-contract');
-      if (!result) {
-        trackTokenIssued('pdf', 'error');
-        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-        return;
-      }
-      trackTokenIssued('pdf', 'success');
-      try {
-        await downloadPdf(html, 'قرارداد-سالن-زیبایی.pdf');
-        if (result.reservationId) {
-          await confirmExport(result.reservationId);
-          trackExportConfirm('pdf');
-        }
-      } catch {
-        if (result.reservationId) {
-          await cancelReservation(result.reservationId);
-          trackExportCancel('pdf');
-        }
-        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
-      }
-    } catch {
-      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
-    } finally {
-      exportPending.current = false;
-      setIsExporting(false);
-    }
-  }, [
-    html,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
-
-  const handleExportDocx = useCallback(async () => {
-    if (exportPending.current) {
-      return;
-    }
-    exportPending.current = true;
-    setIsExporting(true);
-    setErrors([]);
-    try {
-      trackExportClick('docx');
-      if (featureGate.hasWatermark) {
-        await downloadDocx(html, 'قرارداد-سالن-زیبایی.docx');
-        return;
-      }
-      const result = await requestToken('salon-contract');
-      if (!result) {
-        trackTokenIssued('docx', 'error');
-        setErrors(['خطا در دریافت توکن خروجی. لطفاً دوباره تلاش کنید.']);
-        return;
-      }
-      trackTokenIssued('docx', 'success');
-      try {
-        await downloadDocx(html, 'قرارداد-سالن-زیبایی.docx');
-        if (result.reservationId) {
-          await confirmExport(result.reservationId);
-          trackExportConfirm('docx');
-        }
-      } catch {
-        if (result.reservationId) {
-          await cancelReservation(result.reservationId);
-          trackExportCancel('docx');
-        }
-        setErrors(['خطا در دانلود فایل. اگر اعتباری کسر شده، وضعیت آن را بررسی کنید.']);
-      }
-    } catch {
-      setErrors(['خطا در دریافت فایل. لطفاً دوباره تلاش کنید.']);
-    } finally {
-      exportPending.current = false;
-      setIsExporting(false);
-    }
-  }, [
-    html,
-    featureGate.hasWatermark,
-    requestToken,
-    confirmExport,
-    cancelReservation,
-    trackExportClick,
-    trackTokenIssued,
-    trackExportConfirm,
-    trackExportCancel,
-  ]);
 
   const inputClass =
     'w-full rounded-md border border-(--border-medium) bg-(--surface-1) px-4 py-3 text-sm text-(--text-primary) focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-primary';
@@ -296,12 +181,18 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
         </p>
       </div>
 
-      <div className="flex gap-2 border-b border-(--border-light) pb-2">
+      <div className="flex flex-wrap gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
+            disabled={isExporting}
             onClick={() => {
+              if (tab === 'form') {
+                setDisclaimerAccepted(false);
+                setErrors([]);
+                resetDownload();
+              }
               if (tab === 'preview' || tab === 'export') {
                 const errs = validateSalon(data);
                 setErrors(errs);
@@ -339,8 +230,38 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
         </div>
       ) : null}
 
+      <ContractDraftActions
+        storage={draftStorage}
+        initial={INITIAL_DATA}
+        data={data}
+        selected={selectedPremiumClauses}
+        restore={restore}
+        premium={isPremium}
+        disabled={isExporting}
+      />
+      {activeTab === 'export' && (
+        <div className="space-y-2 text-sm text-(--text-secondary)">
+          <p>
+            هزینه خروجی تمیز PDF یا Word برای این قرارداد{' '}
+            {getCleanExportCreditCost('salon-contract').toLocaleString('fa-IR')} اعتبار است. دریافت
+            مجدد همین نوع قرارداد تا {RETRY_WINDOW_MINUTES.toLocaleString('fa-IR')} دقیقه هزینه
+            دیگری ندارد.
+          </p>
+          {isExporting ? <p role="status">در حال آماده‌سازی فایل و بررسی اعتبار…</p> : null}
+          {!isExporting && exportError ? (
+            <p role="alert" className="text-danger">
+              {exportError}
+            </p>
+          ) : null}
+          {!isExporting && notice ? <p role="status">{notice}</p> : null}
+        </div>
+      )}
       {errors.length > 0 && (
-        <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
+        <div
+          ref={errorSummary}
+          tabIndex={-1}
+          className="rounded-md border border-danger/20 bg-danger/5 p-3"
+        >
           {errors.map((e, i) => (
             <p key={i} className="text-xs text-danger" role="alert">
               {e}
@@ -350,7 +271,7 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
       )}
 
       {activeTab === 'form' && (
-        <Card className="p-6 space-y-8">
+        <Card className="p-3 sm:p-6 space-y-8">
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
               اطلاعات سالن زیبایی
@@ -548,7 +469,7 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
       )}
 
       {activeTab === 'preview' && (
-        <Card className="p-6 space-y-6">
+        <Card className="p-3 sm:p-6 space-y-6">
           <h2 className="text-lg font-bold text-(--text-primary)">پیش‌نمایش قرارداد</h2>
           <div className="rounded-md border border-(--border-light) overflow-hidden">
             <iframe
@@ -567,12 +488,13 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
       )}
 
       {activeTab === 'export' && (
-        <Card className="p-6 space-y-6">
+        <Card className="p-3 sm:p-6 space-y-6">
           <h2 className="text-lg font-bold text-(--text-primary)">دانلود قرارداد</h2>
 
           <label className="flex items-start gap-3 cursor-pointer">
             <input
               type="checkbox"
+              disabled={isExporting}
               checked={disclaimerAccepted}
               onChange={(e) => setDisclaimerAccepted(e.target.checked)}
               className="mt-1 h-4 w-4 shrink-0 rounded border-(--border-light) text-primary focus:ring-primary"

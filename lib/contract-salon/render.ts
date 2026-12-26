@@ -169,9 +169,11 @@ export function renderSalonContract(
   ${field('روز پرداخت', data.paymentDay)}
   ${field('روش پرداخت', data.paymentMethod)}
 
-  ${data.toolsProvided ? `<div class="section-title">تجهیزات</div>${field('تجهیزات ارائه‌شده', data.toolsProvided)}${data.toolsProvidedBy ? field('تهیه‌کننده تجهیزات', data.toolsProvidedBy) : ''}` : ''}
+  ${[data.toolsProvided, data.toolsProvidedBy].some(Boolean) ? `<div class="section-title">تجهیزات</div>${data.toolsProvided ? field('تجهیزات ارائه‌شده', data.toolsProvided) : ''}${data.toolsProvidedBy ? field('تهیه‌کننده تجهیزات', data.toolsProvidedBy) : ''}` : ''}
 
-  ${data.hygieneRules ? `<div class="section-title">قوانین بهداشتی</div>${field('_rules', data.hygieneRules)}` : ''}
+  ${data.hygieneRules ? `<div class="section-title">قوانین بهداشتی</div>${field('دستورالعمل بهداشت', data.hygieneRules)}` : ''}
+
+  ${data.clientPrivacy ? field('حریم خصوصی مشتریان', data.clientPrivacy) : ''}
 
   <div class="section-title">بندهای قرارداد</div>
   ${standardClausesHtml}
@@ -197,7 +199,7 @@ export function renderSalonContract(
     </div>
   </div>
 
-  ${data.witness1 ? `<div style="margin-top:20px;display:flex;justify-content:space-between;font-size:12px;color:#64748b"><span>گواه اول: ${escapeHtml(data.witness1)}</span><span>گواه دوم: ${escapeHtml(data.witness2 ?? '')}</span></div>` : ''}
+  ${[data.witness1, data.witness2].some(Boolean) ? `<div style="margin-top:20px;display:flex;justify-content:space-between;font-size:12px;color:#64748b">${data.witness1 ? `<span>گواه اول: ${escapeHtml(data.witness1)}</span>` : ''}${data.witness2 ? `<span>گواه دوم: ${escapeHtml(data.witness2)}</span>` : ''}</div>` : ''}
 
   <div class="disclaimer">${escapeHtml(DISCLAIMER)}</div>
   ${watermark ? `<div class="watermark">${escapeHtml(WATERMARK_TEXT)}</div>` : ''}

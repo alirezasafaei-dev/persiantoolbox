@@ -228,10 +228,19 @@ function shape(font: Font, input: string, onMissingGlyph?: (text: string) => voi
     if (run.level % 2) {
       logicalGlyphs.reverse();
     }
+    // Fontkit may return a cached localized numeral glyph without codePoints.
+    // For a numeric run with one glyph per original character, the mapping is
+    // unambiguous. Preserve the submitted code point without guessing clusters.
+    const oneToOneNumber =
+      logicalGlyphs.length === characters.length &&
+      characters.every((character) =>
+        /^[0-9\u0660-\u0669\u06f0-\u06f9\u066b\u066c.,/+:-]$/u.test(character),
+      ) &&
+      logicalGlyphs.every(({ glyph }) => glyph.codePoints.length <= 1);
     let cursor = 0;
     const unicode = new Map<number, string>();
     for (const entry of logicalGlyphs) {
-      const length = entry.glyph.codePoints.length;
+      const length = oneToOneNumber ? 1 : entry.glyph.codePoints.length;
       const cluster = characters.slice(cursor, cursor + length);
       unicode.set(entry.index, (run.level % 2 ? cluster.reverse() : cluster).join(''));
       cursor += length;

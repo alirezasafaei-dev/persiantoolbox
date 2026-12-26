@@ -1,3 +1,12 @@
+import { isValidIranianPostalCode } from '@/shared/utils/validation/iran';
+import {
+  checkAmount,
+  checkParty,
+  checkTerm,
+  checkDate,
+  checkPaymentDay,
+} from '@/lib/contract-tools/standalone-validation';
+
 export type LeaseTemplateId = 'standard' | 'comprehensive';
 
 export interface LeaseData {
@@ -110,6 +119,23 @@ export function validateLease(data: LeaseData): string[] {
   }
   if (!data.paymentMethod.trim()) {
     errors.push('روش پرداخت الزامی است');
+  }
+  checkParty(errors, 'موجر', data.landlordNationalId, data.landlordPhone, data.landlordAddress);
+  checkParty(errors, 'مستأجر', data.tenantNationalId, data.tenantPhone, data.tenantAddress);
+  if (data.propertyPostalCode?.trim() && !isValidIranianPostalCode(data.propertyPostalCode)) {
+    errors.push('کد پستی ملک باید ۱۰ رقم معتبر باشد');
+  }
+  checkAmount(errors, 'متراژ ملک', data.propertyArea, { positive: true, decimal: true });
+  const deposit = checkAmount(errors, 'مبلغ ودیعه', data.depositAmount);
+  const rent = checkAmount(errors, 'اجاره ماهانه', data.monthlyRent);
+  if (deposit === 0 && rent === 0) {
+    errors.push('حداقل یکی از مبالغ ودیعه یا اجاره باید بیشتر از صفر باشد');
+  }
+  checkPaymentDay(errors, data.paymentDay);
+  const end = checkTerm(errors, data.startDate, data.endDate);
+  const delivery = checkDate(errors, 'تاریخ تحویل', data.deliveryDate);
+  if (delivery !== null && end !== null && delivery > end) {
+    errors.push('تاریخ تحویل ملک نمی‌تواند بعد از پایان اجاره باشد');
   }
   return errors;
 }
