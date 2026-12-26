@@ -233,10 +233,17 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     });
     expect((await historyRows())[0]).toMatchObject({
       amount: 890000,
+      currency: 'TOMAN',
+      planId: 'basic',
+      completedAt: start,
+      delivered: true,
       periodDays: 365,
       billingPeriod: 'yearly',
       status: 'completed',
     });
+    const confirmedRow = (await historyRows())[0];
+    expect(confirmedRow).not.toHaveProperty('resumeUrl');
+    expect(JSON.stringify(confirmedRow)).not.toContain(payment.gateway_authority);
     expect(await getPaymentReceipt(payment.id, fixture.userId, start)).toMatchObject({
       amount_toman: 890000,
       period_days: 365,
@@ -481,6 +488,19 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
         ],
       );
     expect((await historyRows()).some((row: { id: string }) => row.id === payment.id)).toBe(false);
+    const page = (value: string) =>
+      history(new Request(`${origin}/api/payments/history?page=${value}`) as NextRequest);
+    const first = await page('1');
+    expect(first.headers.get('cache-control')).toContain('no-store');
+    expect(await first.json()).toMatchObject({ page: 1, hasMore: true });
+    const second = await page('2');
+    expect(await second.json()).toMatchObject({
+      page: 2,
+      hasMore: false,
+      payments: [{ id: payment.id, status: 'pending' }],
+    });
+    for (const bad of ['0', '-1', '1.2', 'abc', '9007199254740991'])
+      expect((await page(bad)).status).toBe(400);
     vi.setSystemTime(start + lifetime);
     gatewayStatus = 'FAILED';
     expect(await paymentSession.recoverSubscriptionPaymentHolds(fixture.userId)).toMatchObject({
@@ -590,6 +610,13 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     expect(inquiryCount).toBe(0);
     expect(verifyCount).toBe(0);
     expect((await payments())[0]?.status).toBe('completed');
+    expect((await historyRows())[0]).toMatchObject({
+      id: old.id,
+      status: 'completed',
+      delivered: false,
+      planId: 'pack-3',
+      completedAt: start,
+    });
     expect((await buy()).status).toBe(409);
   });
   it('limits recovery to two inquiries per attempt and leaves further holds blocked', async () => {

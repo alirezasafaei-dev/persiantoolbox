@@ -96,7 +96,13 @@ export default function AccountPage({
     paths: {},
   });
   const [paymentHistory, setPaymentHistory] = useState<PaymentEntry[]>([]);
-  const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(false);
+  const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(true);
+  const [paymentHistoryError, setPaymentHistoryError] = useState(false);
+  const [paymentPage, setPaymentPage] = useState(1);
+  const [paymentHasMore, setPaymentHasMore] = useState(false);
+  const [paymentHistoryOwner, setPaymentHistoryOwner] = useState<string | null>(null);
+  const paymentOwner = useRef<string | null>(null);
+  const paymentRequest = useRef(0);
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>({
     emailNotifications: true,
     historyReminders: true,
@@ -240,18 +246,66 @@ export default function AccountPage({
     }
   }, [subscription]);
 
-  const loadPaymentHistory = useCallback(async () => {
+  const loadPaymentHistory = useCallback(async (page = 1) => {
+    const owner = paymentOwner.current;
+    if (!owner) {
+      return;
+    }
+    const requestId = ++paymentRequest.current;
+    const isCurrent = () => paymentOwner.current === owner && paymentRequest.current === requestId;
+    setPaymentHistoryOwner(owner);
+    setPaymentPage(page);
     setPaymentHistoryLoading(true);
+    setPaymentHistoryError(false);
+    setPaymentHistory([]);
+    setPaymentHasMore(false);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const response = await fetch('/api/payments/history', { cache: 'no-store' });
-      if (response.ok) {
-        const data = (await response.json()) as { payments: PaymentEntry[] };
-        setPaymentHistory(data.payments ?? []);
+      const response = await fetch(`/api/payments/history?page=${page}`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error('Payment history unavailable');
       }
+      const data = (await response.json()) as {
+        ok?: boolean;
+        payments?: PaymentEntry[];
+        page?: number;
+        hasMore?: boolean;
+      };
+      if (
+        data.ok !== true ||
+        !Array.isArray(data.payments) ||
+        data.page !== page ||
+        typeof data.hasMore !== 'boolean' ||
+        !data.payments.every(
+          (payment) =>
+            payment &&
+            typeof payment.id === 'string' &&
+            typeof payment.status === 'string' &&
+            typeof payment.method === 'string' &&
+            Number.isFinite(payment.amount) &&
+            Number.isFinite(payment.createdAt),
+        )
+      ) {
+        throw new Error('Invalid payment history');
+      }
+      if (!isCurrent()) {
+        return;
+      }
+      setPaymentHistory(data.payments);
+      setPaymentHasMore(data.hasMore);
     } catch {
-      // silent
+      if (isCurrent()) {
+        setPaymentHistoryError(true);
+      }
     } finally {
-      setPaymentHistoryLoading(false);
+      window.clearTimeout(timeout);
+      if (isCurrent()) {
+        setPaymentHistoryLoading(false);
+      }
     }
   }, []);
 
@@ -264,10 +318,14 @@ export default function AccountPage({
   }, [loadHistory]);
 
   useEffect(() => {
-    if (user) {
+    paymentOwner.current = user?.id ?? null;
+    if (user?.id) {
       void loadPaymentHistory();
     }
-  }, [user, loadPaymentHistory]);
+    return () => {
+      paymentOwner.current = null;
+    };
+  }, [user?.id, loadPaymentHistory]);
 
   const markTouched = (field: string) => {
     setTouchedFields((prev) => ({ ...prev, [field]: true }));
@@ -380,7 +438,10 @@ export default function AccountPage({
     setUser(null);
     setSubscription(null);
     setSubscriptionVerified(false);
+    paymentOwner.current = null;
+    paymentRequest.current++;
     setPaymentHistory([]);
+    setPaymentHistoryOwner(null);
     setHistory([]);
   };
 
@@ -722,8 +783,13 @@ export default function AccountPage({
       />
 
       <PaymentHistoryTable
-        paymentHistory={paymentHistory}
-        paymentHistoryLoading={paymentHistoryLoading}
+        key={user.id}
+        paymentHistory={paymentHistoryOwner === user.id ? paymentHistory : []}
+        paymentHistoryLoading={paymentHistoryOwner !== user.id || paymentHistoryLoading}
+        paymentHistoryError={paymentHistoryOwner === user.id && paymentHistoryError}
+        paymentPage={paymentPage}
+        paymentHasMore={paymentHasMore}
+        onPageChange={loadPaymentHistory}
         onPaymentRefresh={async () => {
           await Promise.all([loadPaymentHistory(), loadAccount()]);
         }}
