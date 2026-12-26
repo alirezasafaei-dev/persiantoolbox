@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { PDFDocument, rgb } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
+import { createInvoiceFont, finishInvoiceFonts } from '@/lib/invoice-tools/rtl-pdf';
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
 import Button from '@/shared/ui/Button';
@@ -102,24 +102,43 @@ const DOCUMENT_CLAUSES: Record<DocumentType, string[]> = {
 
 async function generatePdf(type: DocumentType, fields: Record<string, string>) {
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.registerFontkit(fontkit);
-
-  const resp = await fetch('/fonts/Vazirmatn-Regular.ttf');
-  const fontBytes = await resp.arrayBuffer();
-  const font = await pdfDoc.embedFont(fontBytes);
-
-  let boldFont = font;
-  try {
-    const boldResp = await fetch('/fonts/Vazirmatn-Bold.ttf');
-    boldFont = await pdfDoc.embedFont(await boldResp.arrayBuffer());
-  } catch {
-    boldFont = font;
+  const response = await fetch('/fonts/Vazirmatn-Regular.ttf');
+  if (!response.ok) {
+    throw new Error('Document font unavailable');
   }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let missingGlyph = false;
+  const onMissing = () => {
+    missingGlyph = true;
+  };
+  const font = await createInvoiceFont(pdfDoc, bytes, onMissing);
+  const boldFont = await (async () => {
+    try {
+      const boldResponse = await fetch('/fonts/Vazirmatn-Bold.ttf');
+      if (boldResponse.ok) {
+        return await createInvoiceFont(
+          pdfDoc,
+          new Uint8Array(await boldResponse.arrayBuffer()),
+          onMissing,
+        );
+      }
+    } catch {
+      // The regular font can also render headings.
+    }
+    return font;
+  })();
 
-  const page = pdfDoc.addPage([595, 842]);
+  let page = pdfDoc.addPage([595, 842]);
   const { width } = page.getSize();
-
   let y = 800;
+
+  const ensureSpace = (height: number) => {
+    if (y - height >= 48) {
+      return;
+    }
+    page = pdfDoc.addPage([595, 842]);
+    y = 800;
+  };
 
   const drawText = (
     text: string,
@@ -130,7 +149,7 @@ async function generatePdf(type: DocumentType, fields: Record<string, string>) {
     const size = options?.size ?? 12;
     const color = options?.color ?? rgb(0, 0, 0);
     const usedFont = options?.useBold ? boldFont : font;
-    page.drawText(text, { x, y: yPos, size, font: usedFont, color });
+    usedFont.draw(page, text, { right: x + usedFont.measure(text, size), y: yPos, size, color });
   };
 
   const drawRight = (
@@ -140,7 +159,7 @@ async function generatePdf(type: DocumentType, fields: Record<string, string>) {
   ) => {
     const size = options?.size ?? 12;
     const usedFont = options?.useBold ? boldFont : font;
-    const textWidth = usedFont.widthOfTextAtSize(text, size);
+    const textWidth = usedFont.measure(text, size);
     drawText(text, width - 50 - textWidth, yPos, options);
   };
 
@@ -151,7 +170,7 @@ async function generatePdf(type: DocumentType, fields: Record<string, string>) {
   ) => {
     const size = options?.size ?? 12;
     const usedFont = options?.useBold ? boldFont : font;
-    const textWidth = usedFont.widthOfTextAtSize(text, size);
+    const textWidth = usedFont.measure(text, size);
     drawText(text, (width - textWidth) / 2, yPos, options);
   };
 
@@ -183,11 +202,15 @@ async function generatePdf(type: DocumentType, fields: Record<string, string>) {
   const fieldDefs = FIELDS[type];
   for (const field of fieldDefs) {
     const value = fields[field.key] ?? '-';
-    drawRight(`${field.label}: ${value}`, y, { size: 11 });
-    y -= 18;
+    for (const line of font.wrap(`${field.label}: ${value}`, width - 100, 11)) {
+      ensureSpace(18);
+      drawRight(line, y, { size: 11 });
+      y -= 18;
+    }
   }
   y -= 10;
 
+  ensureSpace(60);
   drawRight('شروط و مقررات', y, { size: 14, color: rgb(0.15, 0.35, 0.65), useBold: true });
   y -= 5;
   drawLine(y);
@@ -195,10 +218,14 @@ async function generatePdf(type: DocumentType, fields: Record<string, string>) {
 
   const clauses = DOCUMENT_CLAUSES[type];
   for (let i = 0; i < clauses.length; i++) {
-    drawRight(`${i + 1}. ${clauses[i]}`, y, { size: 10 });
-    y -= 16;
+    for (const line of font.wrap(`${i + 1}. ${clauses[i]}`, width - 100, 10)) {
+      ensureSpace(16);
+      drawRight(line, y, { size: 10 });
+      y -= 16;
+    }
   }
   y -= 15;
+  ensureSpace(168);
 
   drawLine(y);
   y -= 25;
@@ -222,7 +249,7 @@ async function generatePdf(type: DocumentType, fields: Record<string, string>) {
     'برای استفاده رسمی حتماً با وکیل یا مشاور حقوقی مشورت کنید.',
   ];
   disclaimers.forEach((d) => {
-    const dWidth = font.widthOfTextAtSize(d, 9);
+    const dWidth = font.measure(d, 9);
     drawText(d, (width - dWidth) / 2, y, { size: 9, color: rgb(0.6, 0.6, 0.6) });
     y -= 13;
   });
@@ -232,32 +259,43 @@ async function generatePdf(type: DocumentType, fields: Record<string, string>) {
   y -= 15;
 
   const footer = 'PersianToolbox.ir | جعبه ابزار فارسی';
-  const footerWidth = font.widthOfTextAtSize(footer, 10);
+  const footerWidth = font.measure(footer, 10);
   drawText(footer, (width - footerWidth) / 2, y, { size: 10, color: rgb(0.4, 0.4, 0.6) });
 
+  if (missingGlyph) {
+    throw new Error('Unsupported document characters');
+  }
+  await finishInvoiceFonts(pdfDoc, boldFont === font ? [font] : [font, boldFont]);
   const pdfBytes = await pdfDoc.save();
-  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+  const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = `${type}-document.pdf`;
-  a.click();
-  URL.revokeObjectURL(url);
+  try {
+    document.body.appendChild(a);
+    a.click();
+  } finally {
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 
 export default function LegalDocumentGenerator() {
   const [docType, setDocType] = useState<DocumentType>('freelance');
   const [fields, setFields] = useState<Record<string, string>>({});
   const [generating, setGenerating] = useState(false);
+  const [downloadError, setDownloadError] = useState(false);
 
   const currentFields = FIELDS[docType];
 
   const handleGenerate = useCallback(async () => {
     setGenerating(true);
+    setDownloadError(false);
     try {
       await generatePdf(docType, fields);
-    } catch (e) {
-      console.error('PDF generation failed:', e);
+    } catch {
+      setDownloadError(true);
     } finally {
       setGenerating(false);
     }
@@ -345,6 +383,11 @@ export default function LegalDocumentGenerator() {
           <Button onClick={handleGenerate} isLoading={generating} fullWidth>
             {generating ? 'در حال ساخت...' : 'ساخت و دانلود PDF'}
           </Button>
+          {downloadError ? (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              ساخت PDF انجام نشد. متن و اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.
+            </p>
+          ) : null}
         </div>
       </Card>
 
