@@ -2,11 +2,28 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { buildCsp, buildReportOnlyCsp, buildStrictCsp, proxy } from '@/proxy';
 
-it.each(['/payments/success', '/payments/failure'])('prevents shared caching on %s', (path) => {
+it.each([
+  '/payments/success',
+  '/payments/failure',
+  '/date-tools/persian-calendar',
+  '/date-tools/persian-calendar/',
+  '/date-tools/persian-calendar?_rsc=navigation',
+])('prevents shared caching on %s', (path) => {
   const response = proxy(new NextRequest(`https://persiantoolbox.ir${path}`));
   expect(response.headers.get('Cache-Control')).toContain('private, no-store');
   expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
   expect(response.headers.get('Surrogate-Control')).toBe('no-store');
+});
+
+it('keeps caching for unrelated date tools and leaves static assets to the asset server', () => {
+  const page = proxy(new NextRequest('https://persiantoolbox.ir/date-tools/shamsi-gregorian'));
+  expect(page.headers.get('Cache-Control')).toContain('public, s-maxage=3600');
+  expect(page.headers.get('CDN-Cache-Control')).toContain('s-maxage=3600');
+  expect(page.headers.get('Surrogate-Control')).toContain('s-maxage=3600');
+  const asset = proxy(new NextRequest('https://persiantoolbox.ir/_next/static/chunks/calendar.js'));
+  expect(asset.headers.has('Cache-Control')).toBe(false);
+  expect(asset.headers.has('CDN-Cache-Control')).toBe(false);
+  expect(asset.headers.has('Surrogate-Control')).toBe(false);
 });
 
 describe('proxy CSP script-src policy', () => {
