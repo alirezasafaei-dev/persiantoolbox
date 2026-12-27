@@ -16,6 +16,8 @@ const cases = [
     EmploymentContractForm,
     {
       employerName: 'کارفرمای نمونه',
+      employerAddress: 'نشانی نمونه یک',
+      employeeAddress: 'نشانی نمونه دو',
       employerNationalId: '0012345679',
       employerPhone: '09000000000',
       employeeName: 'کارمند نمونه',
@@ -140,6 +142,12 @@ function seedDraft(index: number) {
   const data = Object.fromEntries(
     [...defaults.matchAll(/^\s+(\w+):/gm)].map(([, key]) => [key, '']),
   );
+  if (dir === 'business-employment') {
+    sessionStorage.setItem(
+      `persian-tools.document-tab.v1.${dir}`,
+      JSON.stringify({ mode: 'device', id: 'synthetic' }),
+    );
+  }
   localStorage.setItem(
     `persian-tools.${dir}.v1`,
     JSON.stringify([
@@ -190,7 +198,10 @@ function mockApi(premium: boolean, failFont = false, denyToken = false) {
   return requests;
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

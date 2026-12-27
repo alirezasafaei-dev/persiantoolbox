@@ -44,6 +44,10 @@ export const STANDARD_CLAUSES: SaleClause[] = [
   },
 ];
 
+export function saleClauses(paid: number) {
+  return STANDARD_CLAUSES.filter((clause) => clause.id !== 'deposit' || paid > 0);
+}
+
 export const PREMIUM_CLAUSES: SaleClause[] = [
   {
     id: 'arbitration',

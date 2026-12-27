@@ -1,7 +1,7 @@
 'use client';
 
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import ExportTerms from '@/components/features/pricing/ExportTerms';
@@ -11,13 +11,10 @@ import type { WorkCertificateData, CertificateTemplateId } from '@/lib/work-cert
 import { DISCLAIMER, PRIVACY_TEXT, validateCertificate } from '@/lib/work-certificate/types';
 import { CERTIFICATE_TEMPLATES, FEATURE_GATES } from '@/lib/work-certificate/schemas';
 import { renderCertificate } from '@/lib/work-certificate/render';
-import {
-  saveDraft,
-  loadDrafts,
-  canSaveDraft,
-  createDraftId,
-} from '@/lib/work-certificate/draft-storage';
-import type { WorkCertificateDraft } from '@/lib/work-certificate/draft-storage';
+import { documentStore, type WorkCertificateDraft } from '@/lib/work-certificate/draft-storage';
+import type { DocumentIdentity } from '@/lib/document-draft-session';
+import DocumentDraftControls from '@/components/features/DocumentDraftControls';
+import { getCurrentDate } from '@/lib/contract-tools/civil-date';
 import {
   exportAsHtml,
   exportAsPrintableHtml,
@@ -41,7 +38,7 @@ const INITIAL_DATA: WorkCertificateData = {
   description: '',
   issuerName: '',
   issuerPosition: '',
-  certificateDate: new Date().toISOString().split('T')[0] ?? '',
+  certificateDate: '',
   templateId: 'formal',
   logoDataUrl: '',
   signatureDataUrl: '',
@@ -55,49 +52,44 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<WorkCertificateData>(INITIAL_DATA);
-  const [draftReady, setDraftReady] = useState(false);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
-  const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'form' | 'preview' | 'export'>('form');
-
-  const draftId = useMemo(() => createDraftId(), []);
 
   const featureGate = isPremium ? FEATURE_GATES.premium : FEATURE_GATES.free;
 
   const availableTemplates = featureGate.availableTemplates;
 
+  const [identity, setIdentity] = useState<DocumentIdentity | null>(null);
+  const draftReady = identity !== null;
+  const errorSummary = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const drafts = loadDrafts();
-    const latest = drafts[drafts.length - 1];
-    if (latest) {
-      setData(latest.data);
+    if (errors.length) {
+      errorSummary.current?.focus();
     }
-    setDraftReady(true);
+  }, [errors]);
+
+  const openDraft = useCallback((next: DocumentIdentity, saved?: WorkCertificateDraft) => {
+    setIdentity(next);
+    setData({ ...INITIAL_DATA, certificateDate: getCurrentDate(), ...saved?.data });
+
+    setDisclaimerAccepted(false);
+    setErrors([]);
+    setActiveTab('form');
   }, []);
 
-  const draft: WorkCertificateDraft = useMemo(
-    () => ({
-      id: draftId,
-      data,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }),
-    [data, draftId],
+  const draft = useMemo(
+    () =>
+      identity
+        ? {
+            ...identity,
+            documentType: 'work-certificate',
+            data,
+          }
+        : null,
+    [identity, data],
   );
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (isPremium || canSaveDraft()) {
-        setDraftLimitReached(false);
-        saveDraft(draft);
-      } else {
-        setDraftLimitReached(true);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [draft, isPremium]);
 
   const updateField = useCallback(
     <K extends keyof WorkCertificateData>(field: K, value: WorkCertificateData[K]) => {
@@ -227,7 +219,11 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
         </div>
       )}
       {errors.length > 0 && (
-        <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
+        <div
+          ref={errorSummary}
+          tabIndex={-1}
+          className="rounded-md border border-danger/20 bg-danger/5 p-3"
+        >
           {errors.map((e, i) => (
             <p key={i} className="text-xs text-danger" role="alert">
               {e}
@@ -236,13 +232,21 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
         </div>
       )}
 
-      {draftLimitReached ? (
-        <div className="rounded-md border border-warning/20 bg-warning/5 p-3">
-          <p className="text-xs text-warning">
-            حداکثر ۲ پیش‌نویس رایگان ذخیره شده است. برای ذخیره بیشتر، اشتراک حرفه‌ای تهیه کنید.
-          </p>
-        </div>
-      ) : null}
+      <DocumentDraftControls
+        type="work-certificate"
+        draft={draft}
+        store={documentStore}
+        limit={featureGate.maxDrafts}
+        onOpen={openDraft}
+        disabled={isExporting}
+        showList={activeTab === 'form'}
+        describe={() => 'گواهی کار'}
+      />
+      {activeTab === 'form' && (
+        <p className="text-sm text-(--text-secondary)">
+          تاریخ‌های اشتغال و صدور گواهی را میلادی وارد کنید.
+        </p>
+      )}
 
       <Card className="p-6">
         {activeTab === 'form' && (
@@ -252,8 +256,8 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
             aria-label="فرم گواهی سابقه کار"
             className="min-w-0 space-y-6"
           >
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">اطلاعات کارمند</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">اطلاعات کارمند</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام و نام خانوادگی *"
@@ -280,12 +284,12 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                   placeholder="مثال: واحد فناوری اطلاعات"
                 />
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">اطلاعات کارفرما</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">اطلاعات کارفرما</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام شرکت / کارفرما *"
@@ -300,7 +304,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                   placeholder="مثال: ۱۲۳۴۵۶"
                 />
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
@@ -364,8 +368,8 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
 
             <hr className="border-(--border-light)" />
 
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">صادرکننده</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">صادرکننده</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام صادرکننده *"
@@ -386,7 +390,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                   onChange={(v) => updateField('certificateDate', v)}
                 />
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
@@ -633,10 +637,14 @@ function FormField({
   placeholder?: string;
   disabled?: boolean;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm text-(--text-secondary) mb-1">{label}</label>
+      <label htmlFor={id} className="block text-sm text-(--text-secondary) mb-1">
+        {label}
+      </label>
       <input
+        id={id}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}

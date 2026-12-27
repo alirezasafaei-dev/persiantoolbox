@@ -1,7 +1,8 @@
 import type { SaleAgreementData } from './types';
-import { DISCLAIMER, WATERMARK_TEXT } from './types';
-import { formatDate, numberToWords } from './calculations';
-import { STANDARD_CLAUSES, PREMIUM_CLAUSES } from './clauses';
+import { paymentBalance } from '@/lib/contract-tools/field-values';
+import { DISCLAIMER, WATERMARK_TEXT, saleWarnings } from './types';
+import { formatDate, numberToWords, toPersianDigits } from './calculations';
+import { saleClauses, PREMIUM_CLAUSES } from './clauses';
 
 function escapeHtml(text: string): string {
   return text
@@ -161,7 +162,8 @@ export function renderSaleAgreement(
   const priceInWords = numberToWords(data.salePrice);
   const depositInWords = numberToWords(data.depositAmount);
 
-  const allClauses = [...STANDARD_CLAUSES];
+  const balance = paymentBalance(data.salePrice, data.depositAmount);
+  const allClauses = saleClauses(balance?.paid ?? 0);
   if (options.premiumClauses) {
     for (const clauseId of options.premiumClauses) {
       const premiumClause = PREMIUM_CLAUSES.find((c) => c.id === clauseId);
@@ -222,6 +224,12 @@ ${watermarkOverlay}
     <div class="subtitle">این مبایعه‌نامه در تاریخ ${formatDate(data.contractDate)} بین طرفین زیر منعقد گردید</div>
   </div>
   <div class="contract-number">شماره قرارداد: ${contractNo}</div>
+  ${saleWarnings(data)
+    .map(
+      (text) =>
+        `<div class="clause"><div class="clause-title">نیاز به بررسی</div><div class="clause-text">${escapeHtml(text)}</div></div>`,
+    )
+    .join('')}
 
   <div class="section">
     <h2>طرفین قرارداد</h2>
@@ -249,6 +257,7 @@ ${watermarkOverlay}
     <h2>مبلغ و نحوه پرداخت</h2>
     <div class="field-row"><span class="field-label">قیمت کل:</span><span class="field-value">${escapeHtml(data.salePrice)} ریال (${escapeHtml(priceInWords)} ریال)</span></div>
     <div class="field-row"><span class="field-label">بیعانه:</span><span class="field-value">${escapeHtml(data.depositAmount)} ریال (${escapeHtml(depositInWords)} ریال)</span></div>
+    ${balance ? `<div class="field-row"><span class="field-label">مانده:</span><span class="field-value">${toPersianDigits(balance.remaining)} ریال</span></div>` : ''}
     <div class="field-row"><span class="field-label">روش پرداخت:</span><span class="field-value">${escapeHtml(data.paymentMethod)}</span></div>
   </div>
 

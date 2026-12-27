@@ -1,5 +1,7 @@
 'use client';
 
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '@/shared/ui/Modal';
 import { Card, Button } from '@/components/ui';
@@ -8,6 +10,7 @@ import {
   validateRentalLease,
   validateConstructionContractor,
   validateClauseDetails,
+  clauseDetails,
   type ContractTemplate,
   type ContractField,
 } from '@/lib/contract-tools/types';
@@ -90,7 +93,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
   const detailFields = useMemo(
     () =>
       template?.optionalClauses.flatMap((clause) =>
-        selectedClauses.includes(clause.id) && clause.detail ? [clause.detail] : [],
+        selectedClauses.includes(clause.id) ? clauseDetails(clause) : [],
       ) ?? [],
     [template, selectedClauses],
   );
@@ -130,16 +133,36 @@ export default function ContractWizard({ initialTemplateId }: Props) {
     setErrors((prev) => {
       const next = { ...prev };
       delete next[fieldId];
+      if (fieldId === 'contractAmount' || fieldId === 'advancePayment') {
+        delete next['paymentStructure'];
+      }
       return next;
     });
   }, []);
 
-  const handleClauseToggle = useCallback((clauseId: string) => {
-    setSaveStatus('edited');
-    setSelectedClauses((prev) =>
-      prev.includes(clauseId) ? prev.filter((id) => id !== clauseId) : [...prev, clauseId],
-    );
-  }, []);
+  const handleClauseToggle = useCallback(
+    (clauseId: string) => {
+      setSaveStatus('edited');
+      const removed = template?.optionalClauses.find(
+        (clause) => clause.id === clauseId && selectedClauses.includes(clauseId),
+      );
+      if (removed) {
+        const omitDetails = (prev: Record<string, string>) => {
+          const next = { ...prev };
+          for (const { id } of clauseDetails(removed)) {
+            delete next[id];
+          }
+          return next;
+        };
+        setValues(omitDetails);
+        setErrors(omitDetails);
+      }
+      setSelectedClauses((prev) =>
+        prev.includes(clauseId) ? prev.filter((id) => id !== clauseId) : [...prev, clauseId],
+      );
+    },
+    [template, selectedClauses],
+  );
 
   const handleSave = () => {
     if (!template) {
@@ -168,10 +191,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
       return;
     }
     setPending(null);
-    const allowed = [
-      ...next.fields,
-      ...next.optionalClauses.flatMap((clause) => (clause.detail ? [clause.detail] : [])),
-    ];
+    const allowed = [...next.fields, ...next.optionalClauses.flatMap(clauseDetails)];
     const restored = Object.fromEntries(
       allowed.flatMap(({ id }) => {
         const value = draft?.inputs[id];
@@ -245,7 +265,12 @@ export default function ContractWizard({ initialTemplateId }: Props) {
   const progress = ((stepIndex + 1) / STEP_ORDER.length) * 100;
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8">
+      {Object.keys(errors).length > 0 && (
+        <p role="alert" className="text-sm text-danger">
+          لطفاً موارد مشخص‌شده را بررسی کنید.
+        </p>
+      )}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">
@@ -380,7 +405,9 @@ export default function ContractWizard({ initialTemplateId }: Props) {
               }))}
               optionalClauses={template.optionalClauses.map((clause) => ({
                 ...clause,
-                text: resolvedClauseText(clause, values),
+                text: selectedClauses.includes(clause.id)
+                  ? resolvedClauseText(clause, values)
+                  : clause.text,
               }))}
               selectedClauses={selectedClauses}
               onToggle={handleClauseToggle}
@@ -510,6 +537,6 @@ export default function ContractWizard({ initialTemplateId }: Props) {
           بازگشت به صفحه ابزارهای قرارداد
         </Link>
       </div>
-    </div>
+    </ClientReadyForm>
   );
 }

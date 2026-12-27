@@ -7,6 +7,7 @@ export interface DocumentIdentity {
 type Row = DocumentIdentity & { documentType: string };
 
 export interface DocumentStore<T extends Row> {
+  requireExplicitOpen?: boolean;
   readDrafts: () => T[] | null;
   saveDraft: (value: T) => boolean;
   deleteDraft: (id: string) => boolean;
@@ -59,6 +60,9 @@ export class DocumentDraftSession<T extends Row> {
     try {
       const raw = sessionStorage.getItem(this.key);
       if (raw === null) {
+        if (this.store.requireExplicitOpen) {
+          return;
+        }
         this.current = saved?.[0];
         if (this.current) {
           this.mode = 'device';

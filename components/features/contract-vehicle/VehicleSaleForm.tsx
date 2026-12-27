@@ -1,5 +1,7 @@
 'use client';
 
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
@@ -9,7 +11,14 @@ import { useContractDownload } from '@/components/features/contract-tools/useCon
 import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type { VehicleData } from '@/lib/contract-vehicle/types';
-import { DISCLAIMER, PRIVACY_TEXT, validateVehicle } from '@/lib/contract-vehicle/types';
+import { paymentBalance } from '@/lib/contract-tools/field-values';
+import { toPersianDigits } from '@/lib/contract-tools/civil-date';
+import {
+  DISCLAIMER,
+  PRIVACY_TEXT,
+  validateVehicle,
+  vehicleDraftNotice,
+} from '@/lib/contract-vehicle/types';
 import { FEATURE_GATES } from '@/lib/contract-vehicle/schemas';
 import { renderVehicleContract } from '@/lib/contract-vehicle/render';
 import * as draftStorage from '@/lib/contract-vehicle/draft-storage';
@@ -41,6 +50,7 @@ const INITIAL_DATA: VehicleData = {
   vehicleType: '',
   mileage: '',
   salePrice: '',
+  advancePayment: '',
   paymentMethod: '',
   paymentDate: '',
   deliveryDate: '',
@@ -62,6 +72,8 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<VehicleData>(INITIAL_DATA);
+  const draftWarning = vehicleDraftNotice(data);
+  const balance = paymentBalance(data.salePrice, data.advancePayment ?? '');
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -166,7 +178,7 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
   );
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">مبایعه‌نامه خودرو</h1>
         <p className="text-sm text-(--text-muted)">
@@ -254,29 +266,29 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
 
       {activeTab === 'form' && (
         <Card className="p-3 sm:p-6 space-y-8">
-          <div className="space-y-4">
-            <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
+          <fieldset className="min-w-0 space-y-4">
+            <legend className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
               فروشنده
-            </h2>
+            </legend>
             <div className="grid gap-4 md:grid-cols-2">
               {renderField('نام کامل', 'sellerName')}
               {renderField('کد ملی', 'sellerNationalId', '۱۲۳۴۵۶۷۸۹۰')}
               {renderField('تلفن', 'sellerPhone', '۰۹۱۲۱۲۳۴۵۶۷')}
             </div>
             {renderField('آدرس', 'sellerAddress')}
-          </div>
+          </fieldset>
 
-          <div className="space-y-4">
-            <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
+          <fieldset className="min-w-0 space-y-4">
+            <legend className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
               خریدار
-            </h2>
+            </legend>
             <div className="grid gap-4 md:grid-cols-2">
               {renderField('نام کامل', 'buyerName')}
               {renderField('کد ملی', 'buyerNationalId', '۱۲۳۴۵۶۷۸۹۰')}
               {renderField('تلفن', 'buyerPhone', '۰۹۱۲۱۲۳۴۵۶۷')}
             </div>
             {renderField('آدرس', 'buyerAddress')}
-          </div>
+          </fieldset>
 
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
@@ -322,6 +334,10 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
             </h2>
             <div className="grid gap-4 md:grid-cols-2">
               {renderField('مبلغ فروش (تومان)', 'salePrice', '۵۰۰,۰۰۰,۰۰۰')}
+              {renderField('پیش‌پرداخت (تومان)', 'advancePayment', 'اختیاری')}
+              {balance && data.advancePayment?.trim() ? (
+                <p role="status">مانده {toPersianDigits(balance.remaining)} تومان</p>
+              ) : null}
               <div className="space-y-1">
                 <label className={labelClass}>روش پرداخت</label>
                 <select
@@ -338,6 +354,9 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
                   <option value="ترکیبی">ترکیبی</option>
                 </select>
               </div>
+              <p className="text-sm text-(--text-secondary) md:col-span-2">
+                تاریخ‌های پرداخت و تحویل را میلادی وارد کنید. خروجی به تاریخ شمسی است.
+              </p>
               {renderField('تاریخ پرداخت', 'paymentDate', '', 'date')}
               {renderField('تاریخ تحویل', 'deliveryDate', '', 'date')}
             </div>
@@ -357,6 +376,14 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
             <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
               بندهای اضافی
             </h2>
+            {draftWarning ? (
+              <p
+                role="status"
+                className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm leading-7"
+              >
+                {draftWarning}
+              </p>
+            ) : null}
             {PREMIUM_CLAUSES.map((clause) => (
               <label key={clause.id} className="flex items-start gap-3 cursor-pointer">
                 <input
@@ -369,7 +396,10 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
                       setSelectedPremiumClauses((p) => p.filter((id) => id !== clause.id));
                     }
                   }}
-                  disabled={!featureGate.canAddCustomClauses}
+                  disabled={
+                    !featureGate.canAddCustomClauses ||
+                    (clause.id === 'late-delivery' && !data.deliveryDate.trim())
+                  }
                   className="mt-1 h-4 w-4 rounded border-(--border-light) text-primary focus:ring-primary"
                   aria-label={clause.title}
                 />
@@ -379,6 +409,9 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
                     <span className="text-xs text-(--text-muted) mr-2">🔒 پریمیوم</span>
                   )}
                   <p className="text-xs text-(--text-muted)">{clause.text}</p>
+                  {clause.id === 'late-delivery' && !data.deliveryDate.trim() && (
+                    <p className="text-xs">این بند فقط با تعیین تاریخ تحویل در خروجی درج می‌شود.</p>
+                  )}
                 </div>
               </label>
             ))}
@@ -486,6 +519,6 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
       {showUpgradeModal ? (
         <UpgradeModal product="vehicle-sale" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
-    </div>
+    </ClientReadyForm>
   );
 }

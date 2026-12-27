@@ -24,6 +24,9 @@ import {
   PRIVACY_TEXT,
   validateProfile,
   validateExperiences,
+  validateEducation,
+  validateProjects,
+  validateCertifications,
   validateCoverLetter,
 } from '@/lib/career-documents/types';
 import { DOCUMENT_TYPES, FEATURE_GATES } from '@/lib/career-documents/schemas';
@@ -143,6 +146,8 @@ export default function CareerWizard({
   const [coverLetterCompany, setCoverLetterCompany] = useState('');
   const [coverLetterPosition, setCoverLetterPosition] = useState('');
   const [coverLetterBody, setCoverLetterBody] = useState('');
+  const [includeContact, setIncludeContact] = useState(false);
+  const errorSummary = useRef<HTMLDivElement>(null);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [identity, setIdentity] = useState<DocumentIdentity | null>(null);
   const [stepErrors, setStepErrors] = useState<string[]>([]);
@@ -176,6 +181,7 @@ export default function CareerWizard({
   const openDraft = useCallback((next: DocumentIdentity, saved?: ResumeDraft) => {
     setIdentity(next);
     setValidateNow(false);
+    setIncludeContact(saved?.includeContact === true);
     setProfile(saved?.profile ?? createEmptyProfile());
     setSummary(saved?.profile.summary ?? '');
     setExperiences(saved?.experiences ?? []);
@@ -208,6 +214,7 @@ export default function CareerWizard({
       projects,
       certifications,
       templateId: documentType,
+      ...(documentType === 'cover-letter' ? { includeContact } : {}),
       ...(coverLetterRecipient ? { coverLetterRecipient } : {}),
       ...(coverLetterCompany ? { coverLetterCompany } : {}),
       ...(coverLetterPosition ? { coverLetterPosition } : {}),
@@ -227,6 +234,7 @@ export default function CareerWizard({
     coverLetterCompany,
     coverLetterPosition,
     coverLetterBody,
+    includeContact,
     identity,
   ]);
 
@@ -242,12 +250,18 @@ export default function CareerWizard({
       case 'type-select':
         return documentType ? [] : ['نوع سند را انتخاب کنید.'];
       case 'profile':
-        return validateProfile(profile);
+        return validateProfile(profile, isCoverLetter, includeContact);
+      case 'education':
+        return validateEducation(education);
+      case 'projects':
+        return validateProjects(projects);
+      case 'certifications':
+        return validateCertifications(certifications);
       case 'experience':
         return validateExperiences(experiences);
       case 'summary':
         if (isCoverLetter) {
-          return validateCoverLetter(profile, coverLetterBody);
+          return validateCoverLetter(profile, coverLetterBody, includeContact);
         }
         if (!summary.trim()) {
           return ['خلاصه حرفه‌ای الزامی است'];
@@ -256,7 +270,19 @@ export default function CareerWizard({
       default:
         return [];
     }
-  }, [step, profile, experiences, summary, isCoverLetter, coverLetterBody, documentType]);
+  }, [
+    step,
+    profile,
+    experiences,
+    education,
+    projects,
+    certifications,
+    summary,
+    isCoverLetter,
+    coverLetterBody,
+    documentType,
+    includeContact,
+  ]);
 
   const displayedErrors = validateNow ? validateCurrentStep() : stepErrors;
   const goNext = useCallback(() => {
@@ -264,6 +290,7 @@ export default function CareerWizard({
     setStepErrors([]);
     setValidateNow(errors.length > 0);
     if (errors.length) {
+      requestAnimationFrame(() => errorSummary.current?.focus());
       return;
     }
     const idx = stepOrder.indexOf(step);
@@ -315,17 +342,31 @@ export default function CareerWizard({
 
   const validateOutput = useCallback(() => {
     const errors = isCoverLetter
-      ? validateCoverLetter(profile, coverLetterBody)
+      ? validateCoverLetter(profile, coverLetterBody, includeContact)
       : [
           ...validateProfile(profile),
           ...validateExperiences(experiences),
+          ...validateEducation(education),
+          ...validateProjects(projects),
+          ...validateCertifications(certifications),
           ...(!summary.trim() ? ['خلاصه حرفه‌ای الزامی است'] : []),
         ];
     if (errors.length) {
       setStepErrors(errors);
+      requestAnimationFrame(() => errorSummary.current?.focus());
     }
     return !errors.length;
-  }, [isCoverLetter, profile, coverLetterBody, experiences, summary]);
+  }, [
+    isCoverLetter,
+    profile,
+    coverLetterBody,
+    experiences,
+    education,
+    projects,
+    certifications,
+    summary,
+    includeContact,
+  ]);
 
   const handleExportHtml = useCallback(() => {
     if (!html || !validateOutput()) {
@@ -438,7 +479,12 @@ export default function CareerWizard({
       </div>
 
       <ExportTerms product="career" />
-      <DocumentSteps labels={stepOrder.map((s) => STEP_LABELS[s])} current={stepIndex} />
+      <DocumentSteps
+        labels={stepOrder.map((s) =>
+          isCoverLetter && s === 'summary' ? 'متن نامه' : STEP_LABELS[s],
+        )}
+        current={stepIndex}
+      />
 
       {featureGate?.hasWatermark && step !== 'type-select' ? (
         <div className="rounded-md border border-warning/20 bg-warning/5 p-3 flex items-center gap-2">
@@ -451,7 +497,11 @@ export default function CareerWizard({
 
       <Card className="p-4 sm:p-6">
         {displayedErrors.length > 0 && (
-          <div className="mb-4 rounded-md border border-danger/20 bg-danger/5 p-3">
+          <div
+            tabIndex={-1}
+            ref={errorSummary}
+            className="mb-4 rounded-md border border-danger/20 bg-danger/5 p-3"
+          >
             {displayedErrors.map((e, i) => (
               <p key={i} className="text-xs text-danger" role="alert">
                 {e}
@@ -483,10 +533,28 @@ export default function CareerWizard({
             <h2 className="text-lg font-bold text-(--text-primary)">اطلاعات فردی</h2>
             <ProfileForm
               profile={profile}
+              coverLetter={isCoverLetter}
               errors={[]}
               onChange={handleProfileChange}
               isPremium={isPremium}
             />
+            {isCoverLetter ? (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 min-h-11">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={includeContact}
+                    onChange={(event) => setIncludeContact(event.target.checked)}
+                  />
+                  درج ایمیل و تلفن در نامه
+                </label>
+                <p className="text-sm leading-6 text-(--text-secondary)">
+                  فقط با انتخاب این گزینه، ایمیل و تلفن واردشده زیر امضا می‌آیند. نشانی، عکس و
+                  پیوندهای رزومه در نامه درج نمی‌شوند.
+                </p>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

@@ -161,6 +161,10 @@ for (const width of [390, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.addInitScript(() => {
+      sessionStorage.setItem(
+        'persian-tools.document-tab.v1.formal-letter',
+        JSON.stringify({ mode: 'device', id: 'fl_fixture' }),
+      );
       localStorage.setItem(
         'persian-tools.formal-letter.v1',
         JSON.stringify([
@@ -220,6 +224,10 @@ for (const width of [390, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.addInitScript(() => {
+      sessionStorage.setItem(
+        'persian-tools.document-tab.v1.work-certificate',
+        JSON.stringify({ mode: 'device', id: 'wc_fixture' }),
+      );
       localStorage.setItem(
         'persian-tools.work-certificate.v1',
         JSON.stringify([

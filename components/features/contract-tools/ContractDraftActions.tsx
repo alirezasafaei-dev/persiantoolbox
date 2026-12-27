@@ -20,6 +20,7 @@ type Props<T> = {
     canSaveDraft: () => boolean;
   };
   initial: T;
+  createNew?: () => T;
   data: T;
   selected: string[];
   restore: (data: T, selected: string[]) => void;
@@ -48,6 +49,7 @@ function validDraft<T extends { additionalClauses: string[] }>(draft: ContractDr
 export default function ContractDraftActions<T extends { additionalClauses: string[] }>({
   storage,
   initial,
+  createNew,
   data,
   selected,
   restore,
@@ -64,6 +66,9 @@ export default function ContractDraftActions<T extends { additionalClauses: stri
   useEffect(() => {
     const collection = storage.readDrafts();
     if (!collection?.every(validDraft)) {
+      if (createNew) {
+        restore(createNew(), []);
+      }
       setUnreadable(true);
       return;
     }
@@ -77,12 +82,17 @@ export default function ContractDraftActions<T extends { additionalClauses: stri
     if (latest) {
       setCurrent(latest);
       restore({ ...initial, ...latest.data }, latest.selectedPremiumClauses);
+    } else if (createNew) {
+      restore(createNew(), []);
     }
-  }, [initial, storage, restore]);
+  }, [initial, storage, restore, createNew]);
 
   function selectDraft(draft: ContractDraft<T> | null) {
     setCurrent(draft);
-    restore({ ...initial, ...draft?.data }, draft?.selectedPremiumClauses ?? []);
+    restore(
+      draft ? { ...initial, ...draft.data } : (createNew?.() ?? { ...initial }),
+      draft?.selectedPremiumClauses ?? [],
+    );
     setDeleting(false);
     setError('');
     setMessage('');

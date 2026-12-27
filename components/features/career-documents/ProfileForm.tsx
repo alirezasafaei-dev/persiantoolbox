@@ -10,9 +10,10 @@ type Props = {
   errors: string[];
   onChange: (profile: ResumeProfile) => void;
   isPremium: boolean;
+  coverLetter?: boolean;
 };
 
-export default function ProfileForm({ profile, errors, onChange, isPremium }: Props) {
+export default function ProfileForm({ profile, errors, onChange, isPremium, coverLetter }: Props) {
   const update = useCallback(
     (field: keyof ResumeProfile, value: string) => {
       onChange({ ...profile, [field]: value });
@@ -102,70 +103,76 @@ export default function ProfileForm({ profile, errors, onChange, isPremium }: Pr
           placeholder="۰۹۱۲۱۲۳۴۵۶۷"
           dir="ltr"
         />
-        <Input
-          id="profile-address"
-          label="آدرس"
-          value={profile.address ?? ''}
-          onChange={(e) => update('address', e.target.value)}
-          placeholder="شهر، کشور"
-        />
-        <Input
-          id="profile-linkedin"
-          label="لینکدین"
-          value={profile.linkedin ?? ''}
-          onChange={(e) => update('linkedin', e.target.value)}
-          placeholder="https://linkedin.com/in/username"
-          dir="ltr"
-        />
-        <Input
-          id="profile-github"
-          label="گیت‌هاب"
-          value={profile.github ?? ''}
-          onChange={(e) => update('github', e.target.value)}
-          placeholder="https://github.com/username"
-          dir="ltr"
-        />
-        <Input
-          id="profile-portfolio"
-          label="پورتفولیو"
-          value={profile.portfolio ?? ''}
-          onChange={(e) => update('portfolio', e.target.value)}
-          placeholder="https://yoursite.com"
-          dir="ltr"
-        />
-      </div>
-
-      <div className="space-y-2">
-        <label className="block text-sm font-medium text-(--text-primary)">
-          عکس پروفایل {isPremium ? '' : '(پریمیوم)'}
-        </label>
-        {profile.photoDataUrl ? (
-          <div className="flex items-center gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={profile.photoDataUrl}
-              alt="عکس پروفایل"
-              className="w-16 h-16 rounded-full object-cover border border-(--border-light)"
+        {!coverLetter && (
+          <>
+            <Input
+              id="profile-address"
+              label="آدرس"
+              value={profile.address ?? ''}
+              onChange={(e) => update('address', e.target.value)}
+              placeholder="شهر، کشور"
             />
-            <button
-              type="button"
-              onClick={removePhoto}
-              className="text-xs text-danger hover:underline"
-            >
-              حذف عکس
-            </button>
-          </div>
-        ) : (
-          <input
-            type="file"
-            accept="image/*"
-            aria-label="انتخاب تصویر پروفایل"
-            onChange={handlePhotoUpload}
-            disabled={!isPremium}
-            className="text-sm text-(--text-muted) file:ms-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-(--surface-2) file:text-(--text-primary) hover:file:bg-(--surface-3) disabled:opacity-50 disabled:cursor-not-allowed"
-          />
+            <Input
+              id="profile-linkedin"
+              label="لینکدین"
+              value={profile.linkedin ?? ''}
+              onChange={(e) => update('linkedin', e.target.value)}
+              placeholder="https://linkedin.com/in/username"
+              dir="ltr"
+            />
+            <Input
+              id="profile-github"
+              label="گیت‌هاب"
+              value={profile.github ?? ''}
+              onChange={(e) => update('github', e.target.value)}
+              placeholder="https://github.com/username"
+              dir="ltr"
+            />
+            <Input
+              id="profile-portfolio"
+              label="پورتفولیو"
+              value={profile.portfolio ?? ''}
+              onChange={(e) => update('portfolio', e.target.value)}
+              placeholder="https://yoursite.com"
+              dir="ltr"
+            />
+          </>
         )}
       </div>
+
+      {!coverLetter && (
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-(--text-primary)">
+            عکس پروفایل {isPremium ? '' : '(پریمیوم)'}
+          </label>
+          {profile.photoDataUrl ? (
+            <div className="flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={profile.photoDataUrl}
+                alt="عکس پروفایل"
+                className="w-16 h-16 rounded-full object-cover border border-(--border-light)"
+              />
+              <button
+                type="button"
+                onClick={removePhoto}
+                className="text-xs text-danger hover:underline"
+              >
+                حذف عکس
+              </button>
+            </div>
+          ) : (
+            <input
+              type="file"
+              accept="image/*"
+              aria-label="انتخاب تصویر پروفایل"
+              onChange={handlePhotoUpload}
+              disabled={!isPremium}
+              className="text-sm text-(--text-muted) file:ms-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-(--surface-2) file:text-(--text-primary) hover:file:bg-(--surface-3) disabled:opacity-50 disabled:cursor-not-allowed"
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

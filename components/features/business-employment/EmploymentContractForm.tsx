@@ -1,7 +1,9 @@
 'use client';
 
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import ExportTerms from '@/components/features/pricing/ExportTerms';
@@ -15,13 +17,10 @@ import type {
 import { DISCLAIMER, PRIVACY_TEXT, validateEmployment } from '@/lib/business-employment/types';
 import { EMPLOYMENT_TEMPLATES, FEATURE_GATES } from '@/lib/business-employment/schemas';
 import { renderEmployment } from '@/lib/business-employment/render';
-import {
-  saveDraft,
-  loadDrafts,
-  canSaveDraft,
-  createDraftId,
-} from '@/lib/business-employment/draft-storage';
-import type { EmploymentDraft } from '@/lib/business-employment/draft-storage';
+import { documentStore, type EmploymentDraft } from '@/lib/business-employment/draft-storage';
+import type { DocumentIdentity } from '@/lib/document-draft-session';
+import DocumentDraftControls from '@/components/features/DocumentDraftControls';
+
 import {
   exportAsHtml,
   exportAsPrintableHtml,
@@ -76,7 +75,6 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<EmploymentData>(INITIAL_DATA);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
-  const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'form' | 'preview' | 'export'>('form');
@@ -84,39 +82,37 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
 
   const featureGate = isPremium ? FEATURE_GATES.premium : FEATURE_GATES.free;
 
-  const draftId = useMemo(() => createDraftId(), []);
-
+  const contractTypeId = useId();
+  const [identity, setIdentity] = useState<DocumentIdentity | null>(null);
+  const draftReady = identity !== null;
+  const errorSummary = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const drafts = loadDrafts();
-    const latest = drafts[drafts.length - 1];
-    if (latest) {
-      setData(latest.data);
-      setSelectedPremiumClauses(latest.selectedPremiumClauses);
+    if (errors.length) {
+      errorSummary.current?.focus();
     }
+  }, [errors]);
+
+  const openDraft = useCallback((next: DocumentIdentity, saved?: EmploymentDraft) => {
+    setIdentity(next);
+    setData({ ...INITIAL_DATA, ...saved?.data });
+    setSelectedPremiumClauses(saved?.selectedPremiumClauses ?? []);
+    setDisclaimerAccepted(false);
+    setErrors([]);
+    setActiveTab('form');
   }, []);
 
-  const draft: EmploymentDraft = useMemo(
-    () => ({
-      id: draftId,
-      data,
-      selectedPremiumClauses,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }),
-    [data, selectedPremiumClauses, draftId],
+  const draft = useMemo(
+    () =>
+      identity
+        ? {
+            ...identity,
+            documentType: 'business-employment',
+            data,
+            selectedPremiumClauses,
+          }
+        : null,
+    [identity, data, selectedPremiumClauses],
   );
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (isPremium || canSaveDraft()) {
-        setDraftLimitReached(false);
-        saveDraft(draft);
-      } else {
-        setDraftLimitReached(true);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [draft, isPremium]);
 
   const updateField = useCallback(
     <K extends keyof EmploymentData>(field: K, value: EmploymentData[K]) => {
@@ -190,7 +186,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
   ];
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8" restoring={!draftReady}>
       <div className="space-y-3">
         <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">قرارداد کار</h1>
         <p className="text-sm text-(--text-muted)">
@@ -261,7 +257,11 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
         </div>
       )}
       {errors.length > 0 && (
-        <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
+        <div
+          ref={errorSummary}
+          tabIndex={-1}
+          className="rounded-md border border-danger/20 bg-danger/5 p-3"
+        >
           {errors.map((e, i) => (
             <p key={i} className="text-xs text-danger" role="alert">
               {e}
@@ -270,19 +270,27 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
         </div>
       )}
 
-      {draftLimitReached ? (
-        <div className="rounded-md border border-warning/20 bg-warning/5 p-3">
-          <p className="text-xs text-warning">
-            حداکثر ۲ پیش‌نویس رایگان ذخیره شده است. برای ذخیره بیشتر، اشتراک حرفه‌ای تهیه کنید.
-          </p>
-        </div>
-      ) : null}
+      <DocumentDraftControls
+        type="business-employment"
+        draft={draft}
+        store={documentStore}
+        limit={featureGate.maxDrafts}
+        onOpen={openDraft}
+        disabled={isExporting}
+        showList={activeTab === 'form'}
+        describe={() => 'قرارداد کار'}
+      />
+      {activeTab === 'form' && (
+        <p className="text-sm text-(--text-secondary)">
+          تاریخ‌ها را میلادی وارد کنید. در پیش‌نمایش و قرارداد تاریخ شمسی نمایش داده می‌شود.
+        </p>
+      )}
 
       <Card className="p-6">
         {activeTab === 'form' && (
           <div className="space-y-6">
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">کارفرما</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">کارفرما</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام کارفرما *"
@@ -312,12 +320,12 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">کارمند</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">کارمند</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام و نام خانوادگی *"
@@ -353,7 +361,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
@@ -398,10 +406,15 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
               <h2 className="text-lg font-bold text-(--text-primary)">نوع قرارداد</h2>
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <label className="block text-sm text-(--text-secondary) mb-1">
-                    نوع قرارداد *
+                  <label
+                    htmlFor={contractTypeId}
+                    className="block text-sm text-(--text-secondary) mb-1"
+                  >
+                    نوع قرارداد <span aria-hidden="true">*</span>
                   </label>
                   <select
+                    id={contractTypeId}
+                    required
                     value={data.contractType}
                     onChange={(e) => updateField('contractType', e.target.value as ContractType)}
                     className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2.5 text-sm text-(--text-primary) focus:outline-hidden focus:ring-2 focus:ring-primary"
@@ -649,7 +662,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
       {showUpgradeModal ? (
         <UpgradeModal product="employment-contract" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
-    </div>
+    </ClientReadyForm>
   );
 }
 

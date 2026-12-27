@@ -24,6 +24,7 @@ export interface VehicleData {
   vehicleType: string;
   mileage: string;
   salePrice: string;
+  advancePayment?: string;
   paymentMethod: string;
   paymentDate: string;
   deliveryDate: string;
@@ -63,6 +64,21 @@ export const PRIVACY_TEXT =
   'اطلاعات قرارداد در مرورگر شما پردازش می‌شود و برای ساخت خروجی نیازی به ارسال اطلاعات به سرور نیست.';
 
 export const WATERMARK_TEXT = 'پیش‌نویس — ساخته‌شده با PersianToolbox';
+
+export function vehicleDraftNotice(data: VehicleData) {
+  const fields = [
+    ['شماره شاسی', data.chassisNumber],
+    ['شماره موتور', data.engineNumber],
+    ['آدرس فروشنده', data.sellerAddress],
+    ['آدرس خریدار', data.buyerAddress],
+    ['تاریخ پرداخت', data.paymentDate],
+    ['تاریخ تحویل', data.deliveryDate],
+  ] as const;
+  const missing = fields.filter(([, value]) => !value.trim()).map(([label]) => label);
+  return missing.length
+    ? `پیش‌نویس ناقص — پیش از امضا این موارد را تکمیل کنید: ${missing.join('، ')}`
+    : '';
+}
 
 export function validateVehicle(data: VehicleData): string[] {
   const errors: string[] = [];
@@ -132,7 +148,11 @@ export function validateVehicle(data: VehicleData): string[] {
     }
   }
   checkAmount(errors, 'کارکرد', data.mileage);
-  checkAmount(errors, 'مبلغ فروش', data.salePrice, { positive: true });
+  const price = checkAmount(errors, 'مبلغ فروش', data.salePrice, { positive: true });
+  const paid = checkAmount(errors, 'پیش‌پرداخت', data.advancePayment ?? '');
+  if (price !== null && paid !== null && paid > price) {
+    errors.push('پیش‌پرداخت نمی‌تواند از مبلغ فروش بیشتر باشد');
+  }
   checkDate(errors, 'تاریخ پرداخت', data.paymentDate);
   checkDate(errors, 'تاریخ تحویل', data.deliveryDate);
   return errors;

@@ -1,5 +1,5 @@
 import type { SalonData } from './types';
-import { DISCLAIMER, WATERMARK_TEXT } from './types';
+import { activeSalary, DISCLAIMER, WATERMARK_TEXT } from './types';
 import { formatDate, toPersianDigits } from './calculations';
 import { STANDARD_CLAUSES, PREMIUM_CLAUSES } from './clauses';
 
@@ -104,9 +104,10 @@ function getBaseStyles(): string {
 }
 
 export function renderSalonContract(
-  data: SalonData,
+  input: SalonData,
   options: { watermark: boolean; selectedClauses?: string[] } = { watermark: true },
 ): string {
+  const data = activeSalary(input);
   const { watermark, selectedClauses = [] } = options;
 
   const standardClausesHtml = STANDARD_CLAUSES.map(
@@ -164,8 +165,8 @@ export function renderSalonContract(
 
   <div class="section-title">شرایط مالی</div>
   ${field('نوع حقوق', data.salaryType)}
-  ${field('حقوق پایه', `${toPersianDigits(data.baseSalary)} تومان`)}
-  ${data.commissionPercent ? field('درصد کمیسیون', `${data.commissionPercent}٪`) : ''}
+  ${data.baseSalary ? field('حقوق پایه', `${toPersianDigits(data.baseSalary)} تومان`) : ''}
+  ${data.commissionPercent ? field('درصد کمیسیون', `${toPersianDigits(data.commissionPercent)}٪`) : ''}
   ${field('روز پرداخت', data.paymentDay)}
   ${field('روش پرداخت', data.paymentMethod)}
 

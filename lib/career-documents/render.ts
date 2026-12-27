@@ -1,5 +1,6 @@
 import type { ResumeDraft } from './types';
-import { DISCLAIMER, WATERMARK_TEXT } from './types';
+import { toEnglishDigits } from '@/shared/utils/numbers';
+import { DISCLAIMER, WATERMARK_TEXT, webLink, localPhoto } from './types';
 import {
   toPersianDigits,
   formatDate,
@@ -18,29 +19,46 @@ function escapeHtml(text: string): string {
 }
 
 function safeWebLink(raw?: string): string | null {
-  if (!raw?.trim()) {
-    return null;
+  const url = webLink(raw);
+  return url ? escapeHtml(url) : null;
+}
+
+const englishTerms = new Map([
+  ['مبتدی', 'Beginner'],
+  ['متوسط', 'Intermediate'],
+  ['پیشرفته', 'Advanced'],
+  ['حرفه‌ای', 'Professional'],
+  ['خوب', 'Good'],
+  ['عالی', 'Excellent'],
+  ['مادری', 'Native'],
+  ['دیپلم', 'High School Diploma'],
+  ['کاردانی', 'Associate degree'],
+  ['کارشناسی', "Bachelor's degree"],
+  ['کارشناسی ارشد', "Master's degree"],
+  ['دکترا', 'Doctorate'],
+  ['other', 'Other'],
+]);
+
+function term(value: string, isRtl: boolean) {
+  return escapeHtml(isRtl ? value : (englishTerms.get(value) ?? value));
+}
+
+function contacts(profile: ResumeDraft['profile'], isRtl: boolean) {
+  const email = profile.email?.trim();
+  const phone = toEnglishDigits(profile.phone?.trim() ?? '');
+  const parts: string[] = [];
+  if (email) {
+    parts.push(escapeHtml(email));
   }
-  try {
-    const url = new URL(raw.trim());
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
-      return null;
-    }
-    return escapeHtml(url.href);
-  } catch {
-    return null;
+  if (phone) {
+    parts.push(escapeHtml(isRtl ? toPersianDigits(phone) : phone));
   }
+  return parts;
 }
 
 function renderProfileSection(profile: ResumeDraft['profile'], isRtl: boolean): string {
   const name = escapeHtml(profile.fullName);
-  const contactParts: string[] = [];
-  if (profile.email) {
-    contactParts.push(escapeHtml(profile.email));
-  }
-  if (profile.phone) {
-    contactParts.push(escapeHtml(isRtl ? toPersianDigits(profile.phone) : profile.phone));
-  }
+  const contactParts = contacts(profile, isRtl);
   if (profile.address) {
     contactParts.push(escapeHtml(profile.address));
   }
@@ -61,9 +79,10 @@ function renderProfileSection(profile: ResumeDraft['profile'], isRtl: boolean): 
   const linksLine =
     linkParts.length > 0 ? `<div class="links">${linkParts.join(' &middot; ')}</div>` : '';
 
-  const photoSection = profile.photoDataUrl
-    ? `<img class="photo" src="${escapeHtml(profile.photoDataUrl)}" alt="${name}" />`
-    : '';
+  const photoSection =
+    profile.photoDataUrl && localPhoto(profile.photoDataUrl)
+      ? `<img class="photo" src="${escapeHtml(profile.photoDataUrl)}" alt="${name}" />`
+      : '';
 
   const summarySection = profile.summary
     ? `<div class="summary">${escapeHtml(profile.summary)}</div>`
@@ -145,7 +164,7 @@ function renderEducationSection(education: ResumeDraft['education'], isRtl: bool
         <div class="entry">
           <div class="entry-header">
             <div class="entry-left">
-              <span class="entry-title">${escapeHtml(edu.degree)} ${edu.field ? `- ${escapeHtml(edu.field)}` : ''}</span>
+              <span class="entry-title">${term(edu.degree ?? '', isRtl)} ${edu.field ? `- ${escapeHtml(edu.field)}` : ''}</span>
               <span class="entry-subtitle">${escapeHtml(edu.institution)}</span>
             </div>
             <span class="entry-date">${dateRange}</span>
@@ -168,7 +187,7 @@ function renderSkillsSection(skills: ResumeDraft['skills'], isRtl: boolean): str
   }
   const items = skills
     .map((s) => {
-      const levelText = s.level ? ` (${s.level})` : '';
+      const levelText = s.level ? ` (${term(s.level, isRtl)})` : '';
       return `<span class="tag">${escapeHtml(s.name)}${levelText}</span>`;
     })
     .join('');
@@ -186,7 +205,7 @@ function renderLanguagesSection(languages: ResumeDraft['languages'], isRtl: bool
   }
   const items = languages
     .map((l) => {
-      const levelText = l.level ? ` - ${l.level}` : '';
+      const levelText = l.level ? ` - ${term(l.level, isRtl)}` : '';
       return `<span class="tag">${escapeHtml(l.name)}${levelText}</span>`;
     })
     .join('');
@@ -280,6 +299,7 @@ function renderCoverLetter(draft: ResumeDraft, isRtl: boolean): string {
     : '';
   const dateStr = isRtl ? formatDate(getCurrentDate()) : formatDateEn(getCurrentDate());
   const closing = isRtl ? 'با احترام' : 'Sincerely,';
+  const contact = draft.includeContact === true ? contacts(draft.profile, isRtl) : [];
   const signatureBlock = `
     <div class="signature">
       <br/>${closing}<br/><br/>
@@ -299,6 +319,7 @@ function renderCoverLetter(draft: ResumeDraft, isRtl: boolean): string {
       </div>
       <div class="letter-body">${body}</div>
       ${signatureBlock}
+      ${contact.length ? `<div class="contact" dir="ltr">${contact.join(' | ')}</div>` : ''}
     </div>`;
 }
 
@@ -497,11 +518,15 @@ export function renderDocument(
   options: { watermark?: boolean; rtl?: boolean; theme?: string },
 ): string {
   const theme = getResumeThemeById(options.theme ?? 'professional');
-  const isRtl = options.rtl !== false;
+  const isRtl = options.rtl ?? draft.documentType !== 'resume-en';
   const dir = isRtl ? 'rtl' : 'ltr';
   const lang = isRtl ? 'fa' : 'en';
-  const docTitle = getDocumentTitle(draft.documentType);
   const isCoverLetter = draft.documentType === 'cover-letter';
+  const englishTitle = isCoverLetter ? 'Cover Letter' : 'Resume';
+  const docTitle = isRtl ? getDocumentTitle(draft.documentType) : englishTitle;
+  const disclaimer = isRtl
+    ? DISCLAIMER
+    : 'This tool creates drafts from the information you provide. It does not provide career, immigration or legal advice or guarantee employment. You are responsible for checking the document before submitting or using it.';
 
   let contentSections: string;
   if (isCoverLetter) {
@@ -518,7 +543,7 @@ export function renderDocument(
   }
 
   const watermarkOverlay = options.watermark
-    ? `<div class="watermark">${escapeHtml(WATERMARK_TEXT)}</div>`
+    ? `<div class="watermark">${escapeHtml(isRtl ? WATERMARK_TEXT : 'Created with PersianToolbox')}</div>`
     : '';
 
   return `<!DOCTYPE html>
@@ -536,7 +561,7 @@ ${watermarkOverlay}
 <div class="container">
   ${contentSections}
   <div class="disclaimer">
-    ${escapeHtml(DISCLAIMER)}
+    ${escapeHtml(disclaimer)}
   </div>
 </div>
 </body>

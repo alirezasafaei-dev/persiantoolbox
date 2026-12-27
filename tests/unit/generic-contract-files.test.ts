@@ -67,6 +67,74 @@ it('formats section titles but does not promote the first field after each separ
   expect(html).toContain('<p>تاریخ شروع اجاره: ۲۰۲۶-۰۳-۲۱ (میلادی)</p>');
 });
 
+it('keeps a short numbered clause and its mixed-script identifier on one A4 page', async () => {
+  const text = [
+    'قرارداد',
+    ...Array.from({ length: 39 }, () => 'سطر آزمایشی'),
+    'ماده ۱ - پارکینگ:',
+    'پارکینگ شماره P-۱۸۳ در اختیار مستأجر قرار می‌گیرد.',
+  ].join('\n');
+  const bytes = await createDocumentPdf(contractTextToHtml(text, false), { contract: true });
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const file = await getDocument({ data: bytes, useSystemFonts: false }).promise;
+  try {
+    expect(file.numPages).toBe(2);
+    const pages: string[] = [];
+    for (let i = 1; i <= file.numPages; i++) {
+      const page = await file.getPage(i);
+      expect(page.view.slice(2)).toEqual([595, 842]);
+      const content = await page.getTextContent();
+      const parts = content.items.flatMap((item) => ('str' in item ? [item] : []));
+      for (const part of parts.filter((item) => item.str.trim())) {
+        expect(part.transform[5]).toBeGreaterThanOrEqual(48);
+        expect(part.transform[4]).toBeGreaterThanOrEqual(47);
+        expect(part.transform[4] + part.width).toBeLessThanOrEqual(549);
+      }
+      pages.push(
+        parts
+          .map((part) => part.str)
+          .join('')
+          .replace(/\s/g, ''),
+      );
+    }
+    expect(pages[0]).not.toContain('ماده');
+    expect(pages[1]).toContain('ماده');
+    expect(pages[1]).toContain('پارکینگ');
+    expect(pages[1]).toContain('۱۸۳');
+  } finally {
+    await file.destroy();
+  }
+});
+
+it.each(cases)(
+  'keeps both role-specific signature and date lines in the %s Word export',
+  async (id, template, input) => {
+    const [first, second] = id === 'rental-lease' ? ['موجر', 'مستأجر'] : ['کارفرما', 'پیمانکار'];
+    const text = renderContract(id, template, input, [], false);
+    const html = contractTextToHtml(text, false);
+    const blob = await createContractDocx(html);
+    const xml = await (await JSZip.loadAsync(await blob.arrayBuffer()))
+      .file('word/document.xml')
+      ?.async('string');
+    const document = new DOMParser().parseFromString(xml ?? '', 'application/xml');
+    expect(document.querySelector('parsererror')).toBeNull();
+    const lines = Array.from(document.querySelectorAll('p')).filter((p) =>
+      p.textContent?.startsWith('امضای'),
+    );
+    expect(lines).toHaveLength(2);
+    for (const [index, role] of [first, second].entries()) {
+      const paragraph = lines[index];
+      if (!paragraph) {
+        throw new Error('Missing role signature');
+      }
+      expect(paragraph.textContent).toContain(`امضای ${role}`);
+      expect(paragraph.textContent).toContain('تاریخ');
+      expect(paragraph.querySelector('keepLines')).not.toBeNull();
+    }
+    expect(lines[0]?.querySelector('keepNext')).not.toBeNull();
+  },
+);
+
 it('preserves ISO year-month-day visually and in independent PDF text extraction', async () => {
   const date = '۲۰۲۶-۱۲-۲۵';
   const output = await createDocumentPdf(

@@ -8,6 +8,8 @@ import type {
   ResumeCertification,
 } from './types';
 
+import { contractDate } from '@/lib/contract-tools/field-values';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 import { formatDate as formatCivilDate, getCurrentDate } from '@/lib/contract-tools/civil-date';
 
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
@@ -16,9 +18,17 @@ export function toPersianDigits(num: number | string): string {
   return String(num).replace(/[0-9]/g, (d) => PERSIAN_DIGITS[Number(d)] ?? d);
 }
 
-function civilDateText(dateStr: string): string {
-  const match = /^(\d{4}-\d{2})(?:-(\d{2}))?$/.exec(dateStr);
-  return match ? `${match[1]}-${match[2] ?? '01'}` : '';
+// Older drafts can contain Jalali dates or Gregorian months. Normalize for
+// comparison and display without mutating the saved value or reading local time.
+export function civilDateText(dateStr: string): string {
+  const raw = toEnglishDigits(dateStr.trim());
+  const order = contractDate(/^\d{4}-\d{2}$/.test(raw) ? `${raw}-01` : raw);
+  if (!order) {
+    return '';
+  }
+  const day = String(order).padStart(8, '0');
+  const iso = [day.slice(0, 4), day.slice(4, 6), day.slice(6)].join('-');
+  return formatCivilDate(iso) ? iso : '';
 }
 
 export function formatDate(dateStr: string): string {
@@ -32,7 +42,7 @@ export function formatDateEn(dateStr: string): string {
     return '';
   }
   const civil = civilDateText(dateStr);
-  if (!civil || !formatCivilDate(civil)) {
+  if (!civil) {
     return '';
   }
   const d = new Date(`${civil}T12:00:00Z`);

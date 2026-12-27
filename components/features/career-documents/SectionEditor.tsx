@@ -11,6 +11,7 @@ import type {
   ResumeCertification,
 } from '@/lib/career-documents/types';
 import {
+  civilDateText,
   createEmptyExperience,
   createEmptyEducation,
   createEmptySkill,
@@ -104,7 +105,7 @@ function renderExperienceFields(
         <label className="block text-xs font-medium text-(--text-secondary)">تاریخ شروع</label>
         <input
           type="date"
-          value={item.startDate}
+          value={civilDateText(item.startDate ?? '')}
           onChange={(e) => onUpdate(item.id, 'startDate', e.target.value)}
           aria-label="تاریخ شروع"
           className={getInputClasses()}
@@ -114,7 +115,7 @@ function renderExperienceFields(
         <label className="block text-xs font-medium text-(--text-secondary)">تاریخ پایان</label>
         <input
           type="date"
-          value={item.endDate ?? ''}
+          value={civilDateText(item.endDate ?? '')}
           onChange={(e) => onUpdate(item.id, 'endDate', e.target.value)}
           disabled={item.isCurrent}
           aria-label="تاریخ پایان"
@@ -197,7 +198,7 @@ function renderEducationFields(
         <label className="block text-xs font-medium text-(--text-secondary)">تاریخ شروع</label>
         <input
           type="date"
-          value={item.startDate}
+          value={civilDateText(item.startDate ?? '')}
           onChange={(e) => onUpdate(item.id, 'startDate', e.target.value)}
           aria-label="تاریخ شروع"
           className={getInputClasses()}
@@ -207,7 +208,7 @@ function renderEducationFields(
         <label className="block text-xs font-medium text-(--text-secondary)">تاریخ پایان</label>
         <input
           type="date"
-          value={item.endDate ?? ''}
+          value={civilDateText(item.endDate ?? '')}
           onChange={(e) => onUpdate(item.id, 'endDate', e.target.value)}
           aria-label="تاریخ پایان"
           className={getInputClasses()}
@@ -390,7 +391,7 @@ function renderCertificationFields(
         <label className="block text-xs font-medium text-(--text-secondary)">تاریخ</label>
         <input
           type="date"
-          value={item.date ?? ''}
+          value={civilDateText(item.date ?? '')}
           onChange={(e) => onUpdate(item.id, 'date', e.target.value)}
           aria-label="تاریخ"
           className={getInputClasses()}
@@ -458,6 +459,12 @@ export default function SectionEditor({
     <div className="space-y-4">
       <h2 className="text-lg font-bold text-(--text-primary)">{SECTION_LABELS[sectionType]}</h2>
 
+      {['experience', 'education', 'certifications'].includes(sectionType) && (
+        <p className="text-sm text-(--text-secondary)">
+          تاریخ‌ها را میلادی وارد کنید. در رزومه فارسی به شمسی نمایش داده می‌شوند.
+        </p>
+      )}
+
       {errors.length > 0 && (
         <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
           {errors.map((e, i) => (
@@ -470,27 +477,25 @@ export default function SectionEditor({
 
       <div className="space-y-4">
         {items.map((item, idx) => (
-          <div
+          <fieldset
             key={item.id}
             className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 space-y-3"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-(--text-muted)">
-                {SECTION_LABELS[sectionType]} {idx + 1}
-              </span>
-              {items.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => removeItem(item.id)}
-                  className="text-danger hover:text-danger/80 text-sm font-bold p-1"
-                  aria-label="حذف"
-                >
-                  ✕
-                </button>
-              )}
+            <legend className="text-xs font-medium text-(--text-muted)">
+              {SECTION_LABELS[sectionType]} {idx + 1}
+            </legend>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => removeItem(item.id)}
+                className="text-danger hover:text-danger/80 text-sm font-bold p-1"
+                aria-label="حذف"
+              >
+                ✕
+              </button>
             </div>
             {renderFields(item)}
-          </div>
+          </fieldset>
         ))}
       </div>
 

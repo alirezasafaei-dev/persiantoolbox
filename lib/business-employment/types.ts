@@ -1,5 +1,9 @@
 import { checkAmount, checkDate } from '@/lib/contract-tools/standalone-validation';
-import { contractNationalId, contractPhone } from '@/lib/contract-tools/field-values';
+import {
+  contractNationalId,
+  contractNumber,
+  contractPhone,
+} from '@/lib/contract-tools/field-values';
 import { toEnglishDigits } from '@/shared/utils/numbers';
 
 export type EmploymentTemplateId = 'standard' | 'comprehensive';
@@ -68,6 +72,31 @@ export const PRIVACY_TEXT =
 
 export const WATERMARK_TEXT = 'پیش‌نویس — ساخته‌شده با PersianToolbox';
 
+function weeklyRest(value: string) {
+  const raw = toEnglishDigits(value.trim());
+  const count = contractNumber(raw.replace(/\s*روز$/, ''));
+  if (count !== null) {
+    return count <= 7;
+  }
+  const names = raw.split(/\s+و\s+|[،,]/).map((day) => day.replace(/[\s‌]/g, ''));
+  const weekdays = ['شنبه', 'یکشنبه', 'دوشنبه', 'سهشنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+  return new Set(names).size === names.length && names.every((day) => weekdays.includes(day));
+}
+
+// Older drafts also allow written terms such as «بر اساس عملکرد سالانه».
+// A term that contains a number must be a complete amount or rate.
+function validPayTerm(value: string, rate: boolean) {
+  const raw = toEnglishDigits(value.trim());
+  if (!raw) {
+    return true;
+  }
+  if (!/\d/.test(raw)) {
+    return /\p{L}/u.test(raw) && !/[−+-]/.test(raw);
+  }
+  const number = raw.replace(/\s*(?:تومان|ریال|درصد|٪|%|برابر)$/, '');
+  return contractNumber(number, rate || /(?:درصد|٪|%|برابر)$/.test(raw)) !== null;
+}
+
 export function validateEmployment(data: EmploymentData): string[] {
   const errors: string[] = [];
   if (!data.employerName.trim()) {
@@ -78,6 +107,12 @@ export function validateEmployment(data: EmploymentData): string[] {
   }
   if (!data.employerPhone.trim()) {
     errors.push('تلفن کارفرما الزامی است');
+  }
+  if (!data.employerAddress.trim()) {
+    errors.push('آدرس کارفرما الزامی است');
+  }
+  if (!data.employeeAddress.trim()) {
+    errors.push('آدرس کارمند الزامی است');
   }
   if (!data.employeeName.trim()) {
     errors.push('نام کارمند الزامی است');
@@ -108,6 +143,14 @@ export function validateEmployment(data: EmploymentData): string[] {
   }
   if (!data.weeklyDaysOff.trim()) {
     errors.push('روزهای تعطیل هفتگی الزامی است');
+  } else if (!weeklyRest(data.weeklyDaysOff)) {
+    errors.push('روزهای تعطیل هفتگی باید عدد صحیح از ۰ تا ۷ یا نام روزها بدون تکرار باشد');
+  }
+  if (!validPayTerm(data.bonus ?? '', false)) {
+    errors.push('پاداش را به صورت مبلغ غیرمنفی یا شرایط پرداخت به حروف وارد کنید');
+  }
+  if (!validPayTerm(data.overtimeRate ?? '', true)) {
+    errors.push('نرخ اضافه کار را به صورت عدد غیرمنفی یا شرایط پرداخت به حروف وارد کنید');
   }
   if (!data.annualLeave.trim()) {
     errors.push('مرخصی سالانه الزامی است');
