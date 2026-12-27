@@ -267,6 +267,20 @@ it('submits the monthly quote from the legacy premium entry point and lists cred
   expect(document.body).not.toHaveTextContent('خروجی تمیز در ماه');
 });
 
+it('routes premium payment questions to history and support without promising an outcome', async () => {
+  const { orders } = fixture();
+  const Premium = (await import('@/app/(tools)/premium/PremiumPageClient')).default;
+  render(<Premium plans={pricing.plans} />);
+  expect(document.body).not.toHaveTextContent(/لغو در هر زمان|ضمانت بازگشت وجه|پشتیبانی ۲۴\/۷/);
+  expect(document.body).toHaveTextContent('درخواست بازگشت وجه');
+  expect(screen.getByRole('link', { name: 'تاریخچهٔ پرداخت‌ها' })).toHaveAttribute(
+    'href',
+    '/account#payment-history',
+  );
+  expect(screen.getByRole('link', { name: 'پشتیبانی' })).toHaveAttribute('href', '/support');
+  expect(orders).toEqual([]);
+});
+
 it('presents the signed-in credit source and expiry before buying again', async () => {
   vi.stubGlobal(
     'fetch',
