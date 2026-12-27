@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/server/auth';
 import { getActiveSubscription } from '@/lib/subscriptions/subscription-manager';
+import { getResolvedPricing } from '@/lib/server/pricingStorage';
 import { getDailyUsage } from '@/lib/server/entitlements';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscriptionPlans';
 import { UnauthorizedError } from '@/lib/server/api-errors';
@@ -19,7 +20,10 @@ export async function GET(request: NextRequest) {
 
     let planInfo = null;
     if (subscription) {
-      const plan = SUBSCRIPTION_PLANS.find((p) => p.id === subscription.planId);
+      const pricing = await getResolvedPricing();
+      const plan =
+        pricing.plans.find((p) => p.id === subscription.planId) ??
+        SUBSCRIPTION_PLANS.find((p) => p.id === subscription.planId);
       planInfo = {
         id: subscription.planId,
         planId: subscription.planId,

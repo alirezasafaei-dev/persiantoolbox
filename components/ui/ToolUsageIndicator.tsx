@@ -1,5 +1,6 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useEffect } from 'react';
 import { useUsageLimits } from '@/shared/hooks/useUsageLimits';
 import {
@@ -45,6 +46,7 @@ export default function ToolUsageIndicator({ toolId }: Props) {
           {remaining <= 1 ? (
             <button
               type="button"
+              onClickCapture={focusPurchaseTrigger}
               onClick={requestUpgrade}
               className="ms-2 font-semibold underline underline-offset-4"
             >
@@ -57,6 +59,7 @@ export default function ToolUsageIndicator({ toolId }: Props) {
           سقف استفاده رایگان امروز تمام شد. فردا دوباره تلاش کنید یا{' '}
           <button
             type="button"
+            onClickCapture={focusPurchaseTrigger}
             onClick={requestUpgrade}
             className="font-semibold underline underline-offset-4"
           >

@@ -1,5 +1,6 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
@@ -658,6 +659,7 @@ export default function CareerWizard({
                 </p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);

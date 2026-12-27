@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { writeFileSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { GET as subscriptionStatus } from '@/app/api/subscription/status/route';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as checkout } from '@/app/api/subscription/checkout/route';
 import { POST as recovery } from '@/app/api/subscription/recovery/route';
@@ -218,6 +222,57 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     expect(await outcome(payment.id)).toBe('confirmed');
     return payment;
   };
+
+  it.each([
+    ['monthly', 30, 105000],
+    ['yearly', 365, 950000],
+  ] as const)(
+    'retains the server title on %s receipts when the catalog changes',
+    async (billingPeriod, periodDays, amountToman) => {
+      fixture.realCatalog = true;
+      expectedGatewayAmount = verifyResponseAmount = amountToman * 10;
+      const file = join(tmpdir(), `pt-catalog-${randomUUID()}.json`);
+      const pricing = (title: string) =>
+        JSON.stringify({ plans: { basic: { title, price: 105000, yearlyPrice: 950000 } } });
+      vi.stubEnv('PRICING_STORAGE_PATH', file);
+      writeFileSync(file, pricing('پایه آزمایشی'), { flag: 'wx' });
+      try {
+        const body = {
+          planId: 'basic',
+          billingPeriod,
+          periodDays,
+          amountToman,
+          planTitle: 'untrusted',
+        };
+        expect((await checkout(request('/api/subscription/checkout', body))).status).toBe(200);
+        const payment = await newestPayment();
+        gatewayStatus = 'PAID';
+        expect((await refresh(payment.id)).status).toBe(200);
+        writeFileSync(file, pricing('پایه جدید'));
+        expect((await historyRows())[0]).toMatchObject({
+          planId: 'basic',
+          planTitle: 'پایه آزمایشی',
+          amount: amountToman,
+          delivered: true,
+        });
+        const status = await subscriptionStatus(
+          new Request(`${origin}/api/subscription/status`) as NextRequest,
+        );
+        expect((await status.json()).subscription).toMatchObject({
+          planId: 'basic',
+          title: 'پایه جدید',
+          active: true,
+        });
+        await query("UPDATE payments SET metadata = metadata - 'planTitle' WHERE id = $1", [
+          payment.id,
+        ]);
+        expect((await historyRows())[0]).not.toHaveProperty('planTitle');
+        expect(await deliveryCount()).toBe(1);
+      } finally {
+        unlinkSync(file);
+      }
+    },
+  );
 
   it.each([
     ['pack-3', 49000, 30, 3, 3],

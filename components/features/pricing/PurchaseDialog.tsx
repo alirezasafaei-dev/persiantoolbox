@@ -1,6 +1,12 @@
 'use client';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
+// WebKit can blur a button on pointer down without focusing it again on click.
+// Establish the actual invoker before the dialog captures document.activeElement.
+export function focusPurchaseTrigger({ currentTarget }: { currentTarget: HTMLButtonElement }) {
+  currentTarget.focus({ preventScroll: true });
+}
+
 type Props = { label: string; onClose: () => void; children: ReactNode };
 
 export default function PurchaseDialog({ label, onClose, children }: Props) {

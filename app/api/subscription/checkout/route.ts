@@ -171,6 +171,7 @@ export async function POST(request: Request) {
       callbackUrl,
       {
         planId: plan.id,
+        planTitle: plan.title,
         periodDays: plan.periodDays,
         priceSource: 'server-pricing',
         ...(billingPeriod === 'yearly' ? { billingPeriod, priceSource: ANNUAL_INTENT_SOURCE } : {}),

@@ -1,5 +1,6 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
@@ -401,6 +402,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
                     <button
                       key={tpl.id}
                       type="button"
+                      onClickCapture={locked ? focusPurchaseTrigger : undefined}
                       onClick={() => {
                         if (locked) {
                           setShowUpgradeModal(true);
@@ -637,6 +639,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
                 <p className="text-xs text-warning">دانلود PDF و Word در نسخه پریمیوم فعال است.</p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);
@@ -708,7 +711,12 @@ function SignatureUpload({
         <label className="block text-sm text-(--text-secondary) mb-1">{label}</label>
         <div className="rounded-md bg-(--surface-2) p-3 text-center">
           <p className="text-xs text-(--text-muted)">افزودن امضا در نسخه پریمیوم</p>
-          <button type="button" onClick={onUpgrade} className="mt-1 text-xs text-primary underline">
+          <button
+            type="button"
+            onClickCapture={focusPurchaseTrigger}
+            onClick={onUpgrade}
+            className="mt-1 text-xs text-primary underline"
+          >
             ارتقا دهید
           </button>
         </div>

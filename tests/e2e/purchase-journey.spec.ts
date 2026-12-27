@@ -176,6 +176,14 @@ async function checkDialog(page: Page, info: TestInfo, credit: string) {
       await expect(page.getByLabel('تأیید سلب مسئولیت')).toBeChecked();
     }
   }
+  // A pointer activation can arrive without a prior focus event on WebKit.
+  await trigger.evaluate((element) => (element as HTMLElement).blur());
+  await expect(trigger).not.toBeFocused();
+  await trigger.click();
+  await expect(close).toBeFocused();
+  await page.mouse.click(4, 4);
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
   await trigger.press('Enter');
   await dialog.getByRole('button', { name: /۴۹٬۰۰۰/ }).click();
   const continueLink = dialog.getByRole('link', { name: /برگهٔ جدید/ });

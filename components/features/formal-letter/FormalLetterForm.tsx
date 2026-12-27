@@ -1,5 +1,6 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
@@ -515,6 +516,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                     <button
                       key={tpl.id}
                       type="button"
+                      onClickCapture={locked ? focusPurchaseTrigger : undefined}
                       onClick={() => {
                         if (locked) {
                           setShowUpgradeModal(true);
@@ -601,6 +603,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                   <p className="text-xs text-(--text-muted)">افزودن امضا در نسخه پریمیوم</p>
                   <button
                     type="button"
+                    onClickCapture={focusPurchaseTrigger}
                     onClick={() => setShowUpgradeModal(true)}
                     className="mt-1 text-xs text-primary underline"
                   >
@@ -674,6 +677,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                 <p className="text-xs text-warning">دانلود PDF و Word در نسخه پریمیوم فعال است.</p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);

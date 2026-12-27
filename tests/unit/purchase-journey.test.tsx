@@ -1,6 +1,7 @@
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import ToolUsageIndicator from '@/components/ui/ToolUsageIndicator';
 import AccountRoute from '@/app/account/page';
 import { purchasePath, readPurchaseContext } from '@/lib/pricing/purchase';
 import AccountPage from '@/components/features/monetization/AccountPage';
@@ -170,6 +171,24 @@ it('does not hide all plans when a pack is disabled, or lose the period on refre
   expect(location.search).toContain('billing=yearly');
   expect(screen.getByRole('heading', { name: 'استاندارد' })).toBeVisible();
   expect(screen.queryByText(/۴۹٬۰۰۰/)).toBeNull();
+});
+
+it('returns focus to an upgrade trigger after a pointer click that did not focus it', async () => {
+  fixture();
+  localStorage.setItem(
+    'pt_usage',
+    JSON.stringify({ sample: { count: 10, date: new Date().toISOString().slice(0, 10) } }),
+  );
+  render(<ToolUsageIndicator toolId="sample" />);
+  const trigger = screen.getByRole('button', { name: /گزینه‌های ارتقا/ });
+  expect(trigger).not.toHaveFocus();
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole('dialog', { name: 'ارتقای حساب' });
+  const close = within(dialog).getByRole('button', { name: 'بستن' });
+  expect(close).toHaveFocus();
+  await userEvent.setup().click(close);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(trigger).toHaveFocus();
 });
 
 it('announces the export dialog and submits exactly the configured price and duration', async () => {

@@ -1,4 +1,5 @@
 'use client';
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useRef, useState } from 'react';
 import { downloadDocumentPdf } from '@/lib/document-pdf/download';
 import { createContractDocx } from '@/lib/document-docx/contract';
@@ -155,6 +156,7 @@ export default function ExportPanel({
         </button>
         <button
           type="button"
+          onClickCapture={isPremium ? undefined : focusPurchaseTrigger}
           onClick={() => void run('pdf-clean')}
           disabled={disabled}
           className={buttonClass}
@@ -165,6 +167,7 @@ export default function ExportPanel({
         </button>
         <button
           type="button"
+          onClickCapture={isPremium ? undefined : focusPurchaseTrigger}
           onClick={() => void run('docx')}
           disabled={disabled}
           className={buttonClass}

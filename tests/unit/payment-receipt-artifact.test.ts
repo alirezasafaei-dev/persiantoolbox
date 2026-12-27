@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { canDownloadPaymentReceipt, createPaymentReceiptPdf } from '@/lib/payments/receipt-pdf';
+import {
+  canDownloadPaymentReceipt,
+  createPaymentReceiptPdf,
+  paymentPlanTitle,
+} from '@/lib/payments/receipt-pdf';
 import type { PaymentEntry } from '@/components/features/monetization/account-utils';
 
 const receipt: PaymentEntry = {
@@ -67,3 +71,19 @@ it.each([true, false])(
     }
   },
 );
+
+it('renders the checkout title and retains a catalog fallback for historical receipts', async () => {
+  expect(paymentPlanTitle(receipt)).toBe('بسته ۳ اعتباری');
+  const snapshot = { ...receipt, planTitle: 'بسته آزمایشی' };
+  const bytes = await createPaymentReceiptPdf(snapshot);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdf = await getDocument({ data: Uint8Array.from(bytes), useSystemFonts: false }).promise;
+  try {
+    const { items } = await (await pdf.getPage(1)).getTextContent();
+    const text = items.flatMap((item) => ('str' in item ? [item.str] : [])).join(' ');
+    expect(text.replace(/\s/gu, '')).toContain('بستهآزمایشی');
+    expect(paymentPlanTitle(snapshot)).toBe(snapshot.planTitle);
+  } finally {
+    await pdf.destroy();
+  }
+});
