@@ -45,7 +45,34 @@ function getStatusLabel(status: string): string {
   return 'در انتظار';
 }
 
-export default function PaymentHistoryTable({
+export default function PaymentHistoryTable(props: PaymentHistoryTableProps) {
+  const section = useRef<HTMLElement>(null);
+
+  // The account is resolved asynchronously, after the router handles the fragment.
+  useEffect(() => {
+    if (window.location.hash === '#payment-history' && section.current) {
+      section.current.focus({ preventScroll: true });
+      section.current.scrollIntoView({ block: 'start' });
+    }
+  }, []);
+
+  return (
+    <section
+      id="payment-history"
+      ref={section}
+      tabIndex={-1}
+      aria-labelledby="payment-history-title"
+      className="scroll-mt-24 rounded-lg border border-(--border-light) bg-(--surface-1) p-5"
+    >
+      <h3 id="payment-history-title" className="text-lg font-bold text-(--text-primary) mb-3">
+        تاریخچه پرداخت‌ها
+      </h3>
+      <PaymentHistoryContent {...props} />
+    </section>
+  );
+}
+
+function PaymentHistoryContent({
   paymentHistory,
   paymentHistoryLoading,
   paymentHistoryError,
@@ -143,19 +170,15 @@ export default function PaymentHistoryTable({
   }
   if (paymentHistoryLoading) {
     return (
-      <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5">
-        <h3 className="text-lg font-bold text-(--text-primary) mb-3">تاریخچه پرداخت‌ها</h3>
-        <div role="status" className="text-sm text-(--text-muted) py-4 text-center">
-          در حال بارگذاری...
-        </div>
-      </section>
+      <div role="status" className="text-sm text-(--text-muted) py-4 text-center">
+        در حال بارگذاری...
+      </div>
     );
   }
 
   if (paymentHistoryError) {
     return (
-      <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5">
-        <h3 className="text-lg font-bold text-(--text-primary) mb-3">تاریخچه پرداخت‌ها</h3>
+      <>
         <p role="alert" className="text-danger">
           تاریخچه پرداخت در دسترس نیست. این وضعیت به معنی نبود پرداخت نیست.
         </p>
@@ -166,16 +189,12 @@ export default function PaymentHistoryTable({
         >
           تلاش دوباره برای دریافت پرداخت‌ها
         </button>
-      </section>
+      </>
     );
   }
 
   return (
-    <section
-      id="payment-history"
-      className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5"
-    >
-      <h3 className="text-lg font-bold text-(--text-primary) mb-3">تاریخچه پرداخت‌ها</h3>
+    <>
       {notice ? (
         <p role="status" className="mb-3 text-sm text-(--text-primary)">
           {notice}
@@ -287,6 +306,6 @@ export default function PaymentHistoryTable({
           </button>
         ) : null}
       </nav>
-    </section>
+    </>
   );
 }
