@@ -1,5 +1,6 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import { useToast } from '@/shared/ui/toast-context';
@@ -218,6 +219,7 @@ export default function PersianWritingStudio() {
                 <span className="text-xs text-danger">از حد مجاز رد شده‌اید.</span>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => setShowUpgradeModal(true)}
                   className="text-xs font-bold text-primary hover:underline"
                 >
@@ -262,6 +264,7 @@ export default function PersianWritingStudio() {
             {config.mode === 'strict' && !isPremium && (
               <button
                 type="button"
+                onClickCapture={focusPurchaseTrigger}
                 onClick={() => setShowUpgradeModal(true)}
                 className="text-xs font-bold text-primary hover:underline"
               >
@@ -337,6 +340,7 @@ export default function PersianWritingStudio() {
               دانلود TXT با واترمارک (رایگان)
             </Button>
             <Button
+              onClickCapture={isPremium ? undefined : focusPurchaseTrigger}
               onClick={() => void exportResult('copy', true)}
               disabled={exportLoading}
               variant="secondary"
@@ -345,6 +349,7 @@ export default function PersianWritingStudio() {
               کپی بدون واترمارک (۱ اعتبار)
             </Button>
             <Button
+              onClickCapture={isPremium ? undefined : focusPurchaseTrigger}
               onClick={() => void exportResult('txt', true)}
               disabled={exportLoading}
               variant="secondary"
@@ -353,6 +358,7 @@ export default function PersianWritingStudio() {
               دانلود TXT بدون واترمارک (۱ اعتبار)
             </Button>
             <Button
+              onClickCapture={isPremium ? undefined : focusPurchaseTrigger}
               onClick={() => void exportResult('docx', true)}
               disabled={exportLoading}
               variant="secondary"
@@ -439,14 +445,7 @@ export default function PersianWritingStudio() {
       </div>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="writing"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="writing" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

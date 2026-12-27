@@ -63,6 +63,20 @@ it('keeps token issuance and reservation identity unchanged on successful export
   expect(mocks.cancel).not.toHaveBeenCalled();
 });
 
+it('reports pending work rather than asking to buy when the last credit is held by another tab', async () => {
+  mocks.check.mockResolvedValue({ allowed: false, creditsRemaining: 0, inProgress: true });
+  const response = await POST(request());
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({
+    ok: false,
+    code: 'EXPORT_IN_PROGRESS',
+    error: expect.stringMatching(/در حال ساخت/),
+    creditsRemaining: 0,
+  });
+  expect(mocks.sign).not.toHaveBeenCalled();
+  expect(mocks.reserve).not.toHaveBeenCalled();
+});
+
 it('reports the actual balance when it cannot cover a two-credit document', async () => {
   mocks.check.mockResolvedValue({
     allowed: false,
@@ -123,4 +137,28 @@ it.each([
   );
   expect(response.status).toBe(400);
   expect(mocks.confirm).not.toHaveBeenCalled();
+});
+
+it('does not issue a second permit while another tab holds the same export', async () => {
+  mocks.reserve.mockRejectedValue(
+    Object.assign(new Error('Export already in progress'), { creditsRemaining: 2 }),
+  );
+  const result = await POST(request());
+  expect(result.status).toBe(409);
+  expect(await result.json()).toMatchObject({
+    ok: false,
+    code: 'EXPORT_IN_PROGRESS',
+    creditsRemaining: 2,
+  });
+  expect(mocks.sign).not.toHaveBeenCalled();
+  expect(mocks.cancel).not.toHaveBeenCalled();
+});
+
+it('does not cancel an already confirmed debit on a concurrent retry signing error', async () => {
+  mocks.reserve.mockResolvedValue({ retry: true, creditsRemaining: 1 });
+  mocks.sign.mockImplementation(() => {
+    throw new Error('Fixture signing error');
+  });
+  expect((await POST(request())).status).toBe(503);
+  expect(mocks.cancel).not.toHaveBeenCalled();
 });

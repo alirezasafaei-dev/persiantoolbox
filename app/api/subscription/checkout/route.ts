@@ -133,7 +133,7 @@ export async function POST(request: Request) {
           ? { ...configured, price, periodDays: ANNUAL_PERIOD_DAYS }
           : undefined;
     } else {
-      plan = await getPlanByIdAsync(planId as PlanId);
+      plan = await getPlanByIdAsync(planId as PlanId, 'checkout');
     }
   } catch {
     return NextResponse.json(
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   }
-  if (!plan || !Number.isSafeInteger(plan.price) || plan.price <= 0) {
+  if (!plan || plan.id === 'free' || !Number.isSafeInteger(plan.price) || plan.price <= 0) {
     return NextResponse.json({ ok: false, errors: ['طرح اشتراک نامعتبر است.'] }, { status: 400 });
   }
 
@@ -171,6 +171,7 @@ export async function POST(request: Request) {
       callbackUrl,
       {
         planId: plan.id,
+        planTitle: plan.title,
         periodDays: plan.periodDays,
         priceSource: 'server-pricing',
         ...(billingPeriod === 'yearly' ? { billingPeriod, priceSource: ANNUAL_INTENT_SOURCE } : {}),

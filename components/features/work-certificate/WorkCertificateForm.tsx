@@ -1,11 +1,12 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
-import { getCleanExportCreditCost } from '@/lib/export-products';
 import type { WorkCertificateData, CertificateTemplateId } from '@/lib/work-certificate/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateCertificate } from '@/lib/work-certificate/types';
 import { CERTIFICATE_TEMPLATES, FEATURE_GATES } from '@/lib/work-certificate/schemas';
@@ -163,6 +164,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
 
   return (
     <div className="space-y-8">
+      <ExportTerms product="work-certificate" />
       <div className="flex gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
@@ -215,10 +217,6 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
 
       {activeTab === 'export' && (
         <div className="space-y-2 text-sm text-(--text-secondary)">
-          <p>
-            هزینه خروجی تمیز PDF یا Word{' '}
-            {getCleanExportCreditCost('work-certificate').toLocaleString('fa-IR')} اعتبار است.
-          </p>
           {isExporting ? <p role="status">در حال آماده‌سازی فایل…</p> : null}
           {exportError ? (
             <p role="alert" className="text-danger">
@@ -401,6 +399,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                     <button
                       key={tpl.id}
                       type="button"
+                      onClickCapture={locked ? focusPurchaseTrigger : undefined}
                       onClick={() => {
                         if (locked) {
                           setShowUpgradeModal(true);
@@ -465,6 +464,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                       <p className="text-xs text-(--text-muted)">افزودن لوگو در نسخه پریمیوم</p>
                       <button
                         type="button"
+                        onClickCapture={focusPurchaseTrigger}
                         onClick={() => setShowUpgradeModal(true)}
                         className="mt-1 text-xs text-primary underline"
                       >
@@ -508,6 +508,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                       <p className="text-xs text-(--text-muted)">افزودن امضا در نسخه پریمیوم</p>
                       <button
                         type="button"
+                        onClickCapture={focusPurchaseTrigger}
                         onClick={() => setShowUpgradeModal(true)}
                         className="mt-1 text-xs text-primary underline"
                       >
@@ -595,6 +596,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
                 </p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);
@@ -610,14 +612,7 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
       </Card>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="work-certificate"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="work-certificate" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

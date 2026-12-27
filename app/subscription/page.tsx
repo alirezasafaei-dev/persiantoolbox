@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation';
 import { getUserFromRequest } from '@/lib/server/auth';
 import { getActiveSubscription } from '@/lib/subscriptions/subscription-manager';
 import { getDailyUsage, FREE_DAILY_TOOL_LIMIT } from '@/lib/server/entitlements';
-import { SUBSCRIPTION_PLANS } from '@/lib/subscriptionPlans';
+import { getStrictResolvedPricing } from '@/lib/server/pricingStorage';
+import { planTitle } from '@/lib/pricing/purchase';
 import { siteUrl, buildMetadata } from '@/lib/seo';
 import SubscriptionPageClient from '@/components/features/subscription/SubscriptionPageClient';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -28,17 +29,20 @@ export default async function SubscriptionPage() {
     redirect('/account?redirect=/subscription');
   }
 
-  const subscription = await getActiveSubscription(user.id);
-  const usage = await getDailyUsage(user.id);
+  const [subscription, usage, pricing] = await Promise.all([
+    getActiveSubscription(user.id),
+    getDailyUsage(user.id),
+    getStrictResolvedPricing().catch(() => null),
+  ]);
 
   const planInfo = (() => {
     if (!subscription) {
       return null;
     }
-    const plan = SUBSCRIPTION_PLANS.find((p) => p.id === subscription.planId);
+    const plan = pricing?.plans.find((p) => p.id === subscription.planId);
     return {
       id: subscription.planId,
-      title: plan?.title ?? subscription.planId,
+      title: planTitle(pricing, subscription.planId),
       tier: plan?.tier ?? 'basic',
       expiresAt: subscription.endDate,
       startedAt: subscription.startDate,
@@ -55,6 +59,7 @@ export default async function SubscriptionPage() {
       />
       <SiteShell>
         <SubscriptionPageClient
+          pricing={pricing}
           subscription={planInfo}
           usage={{
             used: usage.used,

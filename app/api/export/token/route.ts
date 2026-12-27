@@ -17,6 +17,18 @@ import { rateLimit, makeRateLimitKey } from '@/lib/server/rateLimit';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function exportInProgress(creditsRemaining: number) {
+  return NextResponse.json(
+    {
+      ok: false,
+      code: 'EXPORT_IN_PROGRESS',
+      error: 'خروجی دیگری از همین ابزار در حال ساخت است. پس از پایان آن دوباره تلاش کنید.',
+      creditsRemaining,
+    },
+    { status: 409 },
+  );
+}
+
 export async function POST(request: Request) {
   if (!isFeatureEnabled('checkout')) {
     return disabledApiResponse('checkout');
@@ -65,6 +77,9 @@ export async function POST(request: Request) {
 
   const creditCheck = await checkCredits(user.id, product);
 
+  if (creditCheck.inProgress) {
+    return exportInProgress(creditCheck.creditsRemaining);
+  }
   if (!creditCheck.allowed) {
     logger.info('Export denied: credits exhausted', {
       userId: user.id,
@@ -85,12 +100,19 @@ export async function POST(request: Request) {
   let reservation: Awaited<ReturnType<typeof reserveCredit>> | undefined;
   try {
     if (!creditCheck.retryToken) {
-      reservation = await reserveCredit(user.id, product);
+      reservation = await reserveCredit(user.id, product, { respectRetryWindow: true });
     }
   } catch (error) {
     // Another request can legitimately consume the last credit after the
     // initial balance check. Treat that as a normal denial, not a server crash.
     const message = error instanceof Error ? error.message : '';
+    if (message === 'Export already in progress') {
+      const remaining =
+        error instanceof Error && 'creditsRemaining' in error ? error.creditsRemaining : undefined;
+      return exportInProgress(
+        typeof remaining === 'number' ? remaining : creditCheck.creditsRemaining,
+      );
+    }
     if (
       [
         'Monthly credit limit exceeded',
@@ -124,10 +146,12 @@ export async function POST(request: Request) {
       token,
       expiresAt: new Date(payload.expiresAt).toISOString(),
       creditsRemaining: reservation?.creditsRemaining ?? creditCheck.creditsRemaining,
-      ...(reservation ? { reservationId: reservation.reservationId } : { retry: true }),
+      ...(reservation?.reservationId
+        ? { reservationId: reservation.reservationId }
+        : { retry: true }),
     });
   } catch {
-    if (reservation) {
+    if (reservation?.reservationId) {
       // An unavailable database is reconciled by the bounded stale-hold cleanup.
       await cancelReservation(reservation.reservationId, user.id).catch(() => false);
     }

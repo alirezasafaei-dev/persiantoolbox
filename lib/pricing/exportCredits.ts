@@ -96,6 +96,7 @@ export const TOP_UP_PACKS: TopUpPack[] = [
 ];
 
 export const RETRY_WINDOW_MINUTES = 30;
+export const EXPORT_TOKEN_EXPIRY_SECONDS = 60;
 export const TIMEZONE = 'Asia/Tehran';
 
 export function getPlanById(id: CreditPlanId): CreditPlan | undefined {

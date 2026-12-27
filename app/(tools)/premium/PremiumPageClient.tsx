@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { usePlanCheckout } from '@/shared/hooks/usePlanCheckout';
+import CheckoutNotice from '@/components/features/pricing/CheckoutNotice';
 import { type SubscriptionPlan } from '@/lib/subscriptionPlans';
 import { Card } from '@/components/ui';
 import Button from '@/shared/ui/Button';
@@ -14,37 +15,7 @@ type Props = {
 };
 
 export default function PremiumPageClient({ plans }: Props) {
-  const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleCheckout = async (planId: string) => {
-    setError(null);
-    setLoading(planId);
-    try {
-      const meRes = await fetch('/api/auth/me');
-      if (!meRes.ok) {
-        window.location.href = '/account?redirect=/premium';
-        return;
-      }
-
-      const res = await fetch('/api/subscription/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId }),
-      });
-      const data = await res.json();
-      if (data.ok && data.payUrl) {
-        window.location.href = data.payUrl;
-      } else {
-        setError(data.errors?.[0] || data.error || 'خطا در ایجاد درخواست پرداخت.');
-      }
-    } catch {
-      setError('خطای شبکه. لطفاً دوباره تلاش کنید.');
-    } finally {
-      setLoading(null);
-    }
-  };
-
+  const { loading, blocked, notice, handleCheckout } = usePlanCheckout();
   return (
     <div className="space-y-10">
       <section className="section-surface relative overflow-hidden p-6 md:p-10 text-center">
@@ -54,7 +25,7 @@ export default function PremiumPageClient({ plans }: Props) {
             ارتقا به اشتراک ویژه
           </h1>
           <p className="text-base md:text-lg text-(--text-muted)">
-            دسترسی نامحدود به تمام ابزارها بدون محدودیت
+            هر قرارداد ۲ اعتبار و هر خروجی عادی ۱ اعتبار مصرف می‌کند.
           </p>
         </div>
       </section>
@@ -78,33 +49,28 @@ export default function PremiumPageClient({ plans }: Props) {
                 {formatPrice(plan.price)} <span className="text-sm text-(--text-muted)">تومان</span>
               </div>
               <p className="text-xs text-(--text-muted) mt-1">
-                {plan.periodDays <= 30 ? 'ماهانه' : 'سالانه'}
+                {plan.periodDays.toLocaleString('fa-IR')} روز
               </p>
             </div>
             <ul className="space-y-2 text-sm text-(--text-secondary)">
-              <li>{plan.monthlyCredits} خروجی تمیز در ماه</li>
-              <li>حداکثر {plan.dailyLimit} خروجی در روز</li>
+              <li>
+                {plan.monthlyCredits.toLocaleString('fa-IR')} اعتبار
+                {plan.id === 'pack-3' ? ' در کل بسته' : ' در ماه'}
+              </li>
+              <li>حداکثر {plan.dailyLimit.toLocaleString('fa-IR')} خروجی در روز</li>
             </ul>
-            <Button
-              onClick={() => void handleCheckout(plan.id)}
-              disabled={loading === plan.id}
-              className="w-full"
-            >
-              {loading === plan.id ? 'در حال پردازش...' : 'خرید اشتراک'}
+            <Button onClick={() => void handleCheckout(plan)} disabled={blocked} className="w-full">
+              {loading === plan.id
+                ? 'در حال پردازش...'
+                : plan.id === 'pack-3'
+                  ? 'خرید بسته'
+                  : 'خرید اشتراک'}
             </Button>
           </Card>
         ))}
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          aria-live="polite"
-          className="max-w-4xl mx-auto rounded-md bg-danger/10 border border-danger/20 p-4 text-sm text-danger text-center"
-        >
-          {error}
-        </div>
-      ) : null}
+      <CheckoutNotice notice={notice} />
 
       <div className="text-center text-sm text-(--text-muted)">
         <p>لغو در هر زمان • ضمانت بازگشت وجه ۷ روزه • پشتیبانی ۲۴/۷</p>

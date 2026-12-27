@@ -1,12 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export const ANNUAL_PERIOD_DAYS = 365;
-export const ANNUAL_PLAN_IDS = ['basic', 'standard', 'pro'] as const;
-export const ANNUAL_INTENT_SOURCE = 'server-pricing-annual-v1';
+import { ANNUAL_PERIOD_DAYS, isAnnualPlan } from '@/lib/pricing/purchase';
 
-export function isAnnualPlan(id: unknown): id is (typeof ANNUAL_PLAN_IDS)[number] {
-  return ANNUAL_PLAN_IDS.some((plan) => plan === id);
-}
+export { ANNUAL_PLAN_IDS, ANNUAL_PERIOD_DAYS, isAnnualPlan } from '@/lib/pricing/purchase';
+export const ANNUAL_INTENT_SOURCE = 'server-pricing-annual-v1';
 
 type AnnualPayment = {
   id: string;

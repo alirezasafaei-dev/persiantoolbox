@@ -1,10 +1,11 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
-import { getCleanExportCreditCost } from '@/lib/export-products';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type {
   EmploymentData,
@@ -197,6 +198,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
         </p>
       </div>
 
+      <ExportTerms product="employment-contract" />
       <div className="flex gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
@@ -249,10 +251,6 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
 
       {activeTab === 'export' && (
         <div className="space-y-2 text-sm text-(--text-secondary)">
-          <p>
-            هزینه خروجی تمیز PDF یا Word{' '}
-            {getCleanExportCreditCost('employment-contract').toLocaleString('fa-IR')} اعتبار است.
-          </p>
           {isExporting ? <p role="status">در حال آماده‌سازی فایل…</p> : null}
           {exportError ? (
             <p role="alert" className="text-danger">
@@ -506,6 +504,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
                     <button
                       key={tpl.id}
                       type="button"
+                      onClickCapture={locked ? focusPurchaseTrigger : undefined}
                       onClick={() => {
                         if (locked) {
                           setShowUpgradeModal(true);
@@ -632,6 +631,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
                 <p className="text-xs text-warning">دانلود PDF و Word در نسخه پریمیوم فعال است.</p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);
@@ -647,14 +647,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
       </Card>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="employment-contract"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="employment-contract" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );
@@ -713,7 +706,12 @@ function SignatureUpload({
         <label className="block text-sm text-(--text-secondary) mb-1">{label}</label>
         <div className="rounded-md bg-(--surface-2) p-3 text-center">
           <p className="text-xs text-(--text-muted)">افزودن امضا در نسخه پریمیوم</p>
-          <button type="button" onClick={onUpgrade} className="mt-1 text-xs text-primary underline">
+          <button
+            type="button"
+            onClickCapture={focusPurchaseTrigger}
+            onClick={onUpgrade}
+            className="mt-1 text-xs text-primary underline"
+          >
             ارتقا دهید
           </button>
         </div>

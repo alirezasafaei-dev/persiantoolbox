@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
+import { purchasePath, readPurchaseContext, type PurchaseContext } from '@/lib/pricing/purchase';
+import { readReturn, rememberReturn } from '@/lib/pricing/purchase-return';
 import { validatePassword } from './account-utils';
 
 export default function PasswordRecoveryForm({
@@ -13,6 +15,7 @@ export default function PasswordRecoveryForm({
   reset?: boolean;
   verify?: boolean;
 }) {
+  const [context, setContext] = useState<PurchaseContext>({});
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -25,6 +28,7 @@ export default function PasswordRecoveryForm({
 
   useEffect(() => {
     if (!reset && !verify) {
+      setContext(readPurchaseContext(new URLSearchParams(location.search)));
       return;
     }
     function readLink() {
@@ -36,6 +40,7 @@ export default function PasswordRecoveryForm({
       }
       linkVersion.current += 1;
       const values = params.getAll('token');
+      setContext(readReturn(verify ? 'verify' : 'reset'));
       history.replaceState(null, '', location.pathname);
       setToken(values.length === 1 ? (values[0] ?? '') : '');
       setPassword('');
@@ -83,6 +88,11 @@ export default function PasswordRecoveryForm({
         return;
       }
       if (response.ok && result.ok) {
+        if (verify || reset) {
+          rememberReturn(verify ? 'verify' : 'reset', {});
+        } else {
+          rememberReturn('reset', context);
+        }
         setSuccess(true);
         setMessage(result.message ?? 'درخواست انجام شد.');
         setPassword('');
@@ -177,11 +187,14 @@ export default function PasswordRecoveryForm({
         ) : null}
         <div className="flex flex-wrap gap-4 text-sm">
           {reset ? (
-            <Link href="/forgot-password" className="text-primary underline">
+            <Link
+              href={purchasePath('/forgot-password', context)}
+              className="text-primary underline"
+            >
               درخواست لینک جدید
             </Link>
           ) : null}
-          <Link href="/account" className="text-primary underline">
+          <Link href={purchasePath('/account', context)} className="text-primary underline">
             بازگشت به ورود
           </Link>
         </div>

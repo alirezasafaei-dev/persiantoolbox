@@ -1,12 +1,12 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
 import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
-import { getCleanExportCreditCost } from '@/lib/export-products';
-import { RETRY_WINDOW_MINUTES } from '@/lib/pricing/exportCredits';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type { SaleAgreementData, SaleTemplateId } from '@/lib/contract-sale/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateSaleAgreement } from '@/lib/contract-sale/types';
@@ -162,6 +162,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
         </p>
       </div>
 
+      <ExportTerms product="sale-agreement" />
       <div className="flex flex-wrap gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
@@ -223,12 +224,6 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
       />
       {activeTab === 'export' && (
         <div className="space-y-2 text-sm text-(--text-secondary)">
-          <p>
-            هزینه خروجی تمیز PDF یا Word برای این قرارداد{' '}
-            {getCleanExportCreditCost('sale-agreement').toLocaleString('fa-IR')} اعتبار است. دریافت
-            مجدد همین نوع قرارداد تا {RETRY_WINDOW_MINUTES.toLocaleString('fa-IR')} دقیقه هزینه
-            دیگری ندارد.
-          </p>
           {isExporting ? <p role="status">در حال آماده‌سازی فایل و بررسی اعتبار…</p> : null}
           {!isExporting && exportError ? (
             <p role="alert" className="text-danger">
@@ -407,6 +402,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
                     <button
                       key={tpl.id}
                       type="button"
+                      onClickCapture={locked ? focusPurchaseTrigger : undefined}
                       onClick={() => {
                         if (locked) {
                           setShowUpgradeModal(true);
@@ -643,6 +639,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
                 <p className="text-xs text-warning">دانلود PDF و Word در نسخه پریمیوم فعال است.</p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);
@@ -658,14 +655,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
       </Card>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="sale-agreement"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="sale-agreement" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );
@@ -721,7 +711,12 @@ function SignatureUpload({
         <label className="block text-sm text-(--text-secondary) mb-1">{label}</label>
         <div className="rounded-md bg-(--surface-2) p-3 text-center">
           <p className="text-xs text-(--text-muted)">افزودن امضا در نسخه پریمیوم</p>
-          <button type="button" onClick={onUpgrade} className="mt-1 text-xs text-primary underline">
+          <button
+            type="button"
+            onClickCapture={focusPurchaseTrigger}
+            onClick={onUpgrade}
+            className="mt-1 text-xs text-primary underline"
+          >
             ارتقا دهید
           </button>
         </div>

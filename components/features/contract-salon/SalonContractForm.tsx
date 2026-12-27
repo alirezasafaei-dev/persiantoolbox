@@ -1,12 +1,12 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
 import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
-import { getCleanExportCreditCost } from '@/lib/export-products';
-import { RETRY_WINDOW_MINUTES } from '@/lib/pricing/exportCredits';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type { SalonData } from '@/lib/contract-salon/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateSalon } from '@/lib/contract-salon/types';
@@ -181,6 +181,7 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
         </p>
       </div>
 
+      <ExportTerms product="salon-contract" />
       <div className="flex flex-wrap gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
@@ -241,12 +242,6 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
       />
       {activeTab === 'export' && (
         <div className="space-y-2 text-sm text-(--text-secondary)">
-          <p>
-            هزینه خروجی تمیز PDF یا Word برای این قرارداد{' '}
-            {getCleanExportCreditCost('salon-contract').toLocaleString('fa-IR')} اعتبار است. دریافت
-            مجدد همین نوع قرارداد تا {RETRY_WINDOW_MINUTES.toLocaleString('fa-IR')} دقیقه هزینه
-            دیگری ندارد.
-          </p>
           {isExporting ? <p role="status">در حال آماده‌سازی فایل و بررسی اعتبار…</p> : null}
           {!isExporting && exportError ? (
             <p role="alert" className="text-danger">
@@ -529,6 +524,7 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
               <p className="text-xs text-warning">دانلود PDF و Word در نسخه پریمیوم فعال است.</p>
               <button
                 type="button"
+                onClickCapture={focusPurchaseTrigger}
                 onClick={() => {
                   trackUpgradeView();
                   setShowUpgradeModal(true);
@@ -543,14 +539,7 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
       )}
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="salon-contract"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="salon-contract" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

@@ -1,8 +1,10 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useExportToken } from '@/shared/hooks/useExportToken';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
@@ -435,6 +437,7 @@ export default function CareerWizard({
         </p>
       </div>
 
+      <ExportTerms product="career" />
       <DocumentSteps labels={stepOrder.map((s) => STEP_LABELS[s])} current={stepIndex} />
 
       {featureGate?.hasWatermark && step !== 'type-select' ? (
@@ -656,6 +659,7 @@ export default function CareerWizard({
                 </p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);
@@ -682,14 +686,7 @@ export default function CareerWizard({
       </div>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="career"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="career" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

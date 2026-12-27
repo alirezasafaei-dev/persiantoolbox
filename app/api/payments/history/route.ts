@@ -1,7 +1,11 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/server/auth';
-import { assertAnnualIntent, hasAnnualIntent } from '@/lib/payments/annual-intent';
+import {
+  ANNUAL_INTENT_SOURCE,
+  assertAnnualIntent,
+  hasAnnualIntent,
+} from '@/lib/payments/annual-intent';
 import { productionPaymentResume } from '@/lib/payments/subscription-payment-session';
 import { query } from '@/lib/server/db';
 import { matchingSubscriptionDelivery } from '@/lib/payments/payment-followup';
@@ -64,6 +68,15 @@ export async function GET(request: NextRequest) {
     const now = Date.now();
     const payments = result.rows.slice(0, perPage).map((row) => {
       const planId = CREDIT_PLANS.find((plan) => plan.id === row.metadata?.['planId'])?.id;
+      const title = row.metadata?.['planTitle'];
+      const source = row.metadata?.['priceSource'];
+      const recordedTitle =
+        planId &&
+        (source === 'server-pricing' || source === ANNUAL_INTENT_SOURCE) &&
+        typeof title === 'string' &&
+        title.length <= 80
+          ? title.trim()
+          : undefined;
       const intent = hasAnnualIntent(row.metadata ?? undefined);
       let signedAnnual = false;
       if (intent && row.metadata) {
@@ -95,6 +108,7 @@ export async function GET(request: NextRequest) {
         amount: Number(row.amount),
         currency: row.currency,
         planId,
+        ...(recordedTitle ? { planTitle: recordedTitle } : {}),
         ...(row.status === 'completed'
           ? {
               delivered: row.delivered,

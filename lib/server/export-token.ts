@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { ExportProduct } from '@/lib/export-products';
 
-const TOKEN_EXPIRY_SECONDS = 60;
+import { EXPORT_TOKEN_EXPIRY_SECONDS } from '@/lib/pricing/exportCredits';
 
 function getSigningSecret(): string {
   const secret = process.env['EXPORT_TOKEN_SECRET'] ?? process.env['NEXTAUTH_SECRET'];
@@ -71,6 +71,6 @@ export function createExportTokenPayload(
   return {
     userId,
     product,
-    expiresAt: Date.now() + TOKEN_EXPIRY_SECONDS * 1000,
+    expiresAt: Date.now() + EXPORT_TOKEN_EXPIRY_SECONDS * 1000,
   };
 }

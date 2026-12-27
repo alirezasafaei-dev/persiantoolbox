@@ -36,6 +36,7 @@ export type PaymentEntry = {
   amount: number;
   currency?: string;
   planId?: string;
+  planTitle?: string;
   completedAt?: number;
   delivered?: boolean;
   billingPeriod?: 'yearly';

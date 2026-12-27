@@ -66,6 +66,7 @@ test('recovery and account UI at required viewports in both themes', async ({
 test('sets a new password with a synthetic challenge, rejects replay and old sessions', async ({
   page,
 }) => {
+  const purchasePath = '/account?from=pricing&billing=yearly&planId=pro';
   const client = await connection();
   const id = randomUUID();
   const email = `${randomUUID()}@example.invalid`;
@@ -79,13 +80,34 @@ test('sets a new password with a synthetic challenge, rejects replay and old ses
       'INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1,$2,$3)',
       [id, createHash('sha256').update(token).digest('hex'), Date.now() + 60000],
     );
-    await page.goto('/account');
+    await page.goto(purchasePath);
+    await page.getByRole('link', { name: /فراموش/ }).click();
+    await page.getByLabel('ایمیل حساب').fill(email);
+    const requested = page.waitForResponse((r) => r.url().endsWith('/api/auth/forgot-password'));
+    await page.getByRole('button', { name: 'درخواست لینک بازیابی' }).click();
+    expect((await requested).status()).toBe(202);
+    await expect(page.getByText('درخواست ثبت شد.', { exact: false })).toBeVisible();
+    await page.getByRole('link', { name: 'بازگشت به ورود' }).click();
+    await expect(page).toHaveURL(purchasePath);
     await page.getByLabel('ایمیل', { exact: true }).fill(email);
+    await page.getByLabel('رمز عبور', { exact: true }).fill(newPassword);
+    const invalid = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
+    await page.locator('form').getByRole('button', { name: 'ورود', exact: true }).click();
+    expect((await invalid).status()).toBe(401);
+    await expect(
+      page.getByRole('alert').filter({ hasText: /اشتباه|نادرست|صحیح نیست/ }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(purchasePath);
     await page.getByLabel('رمز عبور', { exact: true }).fill(fixturePassword);
     const loginReply = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
     await page.locator('form').getByRole('button', { name: 'ورود', exact: true }).click();
     expect((await loginReply).status()).toBe(200);
     await expect(page.getByRole('heading', { name: 'نشست‌های فعال' })).toBeVisible();
+    await expect(page.locator('#plan-select')).toHaveValue('pro');
+    await expect(page.getByRole('link', { name: 'ادامهٔ انتخاب پلن' })).toHaveAttribute(
+      'href',
+      '/pricing?billing=yearly&planId=pro',
+    );
     const old = await page.context().cookies();
     await page.goto(`/reset-password#token=${token}`);
     await page.getByLabel('رمز عبور جدید', { exact: true }).fill(newPassword);
@@ -93,6 +115,10 @@ test('sets a new password with a synthetic challenge, rejects replay and old ses
     await page.getByRole('button', { name: 'تعیین رمز عبور' }).click();
     await expect(page.getByText('لطفاً دوباره وارد شوید.', { exact: false })).toBeVisible();
     expect(page.url()).not.toContain(token);
+    await expect(page.getByRole('link', { name: 'بازگشت به ورود' })).toHaveAttribute(
+      'href',
+      purchasePath,
+    );
     const me = await page.request.get('/api/auth/me');
     expect(me.status()).toBe(401);
     expect(old.some((cookie) => cookie.name === 'pt_session')).toBe(true);
@@ -110,12 +136,13 @@ test('sets a new password with a synthetic challenge, rejects replay and old ses
     await page.getByLabel('تکرار رمز عبور', { exact: true }).fill(newPassword);
     await page.getByRole('button', { name: 'تعیین رمز عبور' }).click();
     await expect(page.getByText('لینک بازیابی نامعتبر یا منقضی شده است.')).toBeVisible();
-    await page.goto('/account');
+    await page.goto(purchasePath);
     await page.getByLabel('ایمیل', { exact: true }).fill(email);
     await page.getByLabel('رمز عبور', { exact: true }).fill(newPassword);
     const newLoginReply = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
     await page.locator('form').getByRole('button', { name: 'ورود', exact: true }).click();
     expect((await newLoginReply).status()).toBe(200);
+    await expect(page.locator('#plan-select')).toHaveValue('pro');
     await expect(page.getByRole('heading', { name: 'نشست‌های فعال' })).toBeVisible();
   } finally {
     await client.query('DELETE FROM users WHERE id = $1', [id]);
@@ -162,7 +189,16 @@ test('confirms signup, email change and a linked phone in the browser with synth
     await expect(page.getByText('ایمیل تأیید شد.', { exact: false })).toBeVisible();
   }
   async function login(destination: string) {
-    await page.goto('/account');
+    if (destination === address) {
+      const back = page.getByRole('link', { name: 'بازگشت به ورود' });
+      await expect(back).toHaveAttribute(
+        'href',
+        '/account?from=pricing&billing=monthly&planId=standard',
+      );
+      await back.click();
+    } else {
+      await page.goto('/account');
+    }
     await page.getByLabel('ایمیل', { exact: true }).fill(destination);
     await page.getByLabel('رمز عبور', { exact: true }).fill(fixturePassword);
     const loginReply = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
@@ -172,7 +208,7 @@ test('confirms signup, email change and a linked phone in the browser with synth
   }
   try {
     await page.setViewportSize({ width: 390, height: 900 });
-    await page.goto('/account');
+    await page.goto('/account?from=pricing&billing=monthly&planId=standard');
     await page.getByRole('button', { name: 'ثبت‌نام', exact: true }).click();
     await page.getByLabel('ایمیل', { exact: true }).fill(address);
     await page.getByLabel('رمز عبور', { exact: true }).fill(fixturePassword);
@@ -192,6 +228,11 @@ test('confirms signup, email change and a linked phone in the browser with synth
     userId = account.rows[0]?.id;
     expect(userId).toBeTruthy();
     await login(address);
+    await expect(page.locator('#plan-select')).toHaveValue('standard');
+    await expect(page.getByRole('link', { name: 'ادامهٔ انتخاب پلن' })).toHaveAttribute(
+      'href',
+      '/pricing?billing=monthly&planId=standard',
+    );
     const identity = page
       .locator('section')
       .filter({ has: page.getByRole('heading', { name: 'تأیید یا تغییر ایمیل' }) })

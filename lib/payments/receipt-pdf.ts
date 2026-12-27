@@ -26,6 +26,11 @@ export function canDownloadPaymentReceipt(payment: PaymentEntry): boolean {
 }
 
 export function paymentPlanTitle(payment: PaymentEntry): string {
+  // Older receipts did not store the checkout label. Never use a later catalog override for them.
+  const recorded = payment.planTitle?.trim();
+  if (recorded) {
+    return recorded;
+  }
   return CREDIT_PLANS.find((plan) => plan.id === payment.planId)?.title ?? 'نام طرح ثبت نشده است';
 }
 

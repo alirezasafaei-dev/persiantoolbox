@@ -164,6 +164,7 @@ describe('Credit Metering', () => {
             product: 'business',
             credit_cost: 1,
             status: 'confirmed',
+            effective_at: Date.now() - 60000,
             created_at: Date.now() - 60000,
           },
         ],

@@ -7,6 +7,16 @@ const mocks = vi.hoisted(() => ({
   withTransaction: vi.fn(),
 }));
 
+vi.mock('@/lib/server/credit-metering', () => ({
+  getCreditBalance: async () => ({
+    planId: 'trial',
+    monthlyUsed: 0,
+    monthlyLimit: 1,
+    dailyUsed: 0,
+    dailyLimit: 1,
+  }),
+}));
+
 vi.mock('@/lib/server/db', () => ({
   query: mocks.query,
   withTransaction: mocks.withTransaction,
@@ -40,19 +50,40 @@ describe('signup gift credit contract', () => {
     expect(String(insert?.[0])).toContain('ON CONFLICT DO NOTHING');
 
     mocks.query.mockResolvedValueOnce({
-      rows: [{ expires_at: Date.now() + 86_400_000, consumed: false }],
+      rows: [
+        {
+          status: 'active',
+          started_at: Date.now() - 10000,
+          expires_at: Date.now() + 86_400_000,
+          consumed: false,
+        },
+      ],
       rowCount: 1,
     });
     await expect(getSignupGiftStatus('user-1')).resolves.toMatchObject({ status: 'available' });
 
     mocks.query.mockResolvedValueOnce({
-      rows: [{ expires_at: Date.now() + 86_400_000, consumed: true }],
+      rows: [
+        {
+          status: 'active',
+          started_at: Date.now() - 10000,
+          expires_at: Date.now() + 86_400_000,
+          consumed: true,
+        },
+      ],
       rowCount: 1,
     });
     await expect(getSignupGiftStatus('user-1')).resolves.toMatchObject({ status: 'consumed' });
 
     mocks.query.mockResolvedValueOnce({
-      rows: [{ expires_at: Date.now() - 1, consumed: false }],
+      rows: [
+        {
+          status: 'active',
+          started_at: Date.now() - 10000,
+          expires_at: Date.now() - 1,
+          consumed: false,
+        },
+      ],
       rowCount: 1,
     });
     await expect(getSignupGiftStatus('user-1')).resolves.toMatchObject({ status: 'expired' });

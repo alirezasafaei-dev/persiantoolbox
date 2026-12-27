@@ -13,6 +13,7 @@ import {
 import { query } from '@/lib/server/db';
 import { getTehranCreditPeriods } from '@/lib/server/tehran-credit-period';
 import { up as exportCreditMigration } from '@/lib/server/migrations/add-export-credits';
+import { getSignupGiftStatus } from '@/lib/server/trial';
 import { getActiveSubscription } from '@/lib/subscriptions/subscription-manager';
 
 const database = process.env['PT_CREDIT_TEST_DATABASE_URL'];
@@ -676,6 +677,93 @@ describe.skipIf(!database)('One-time grants on disposable PostgreSQL', () => {
     expect(await getActiveSubscription(owner)).toBeUndefined();
     expect((await getCreditBalance(owner)).planId).toBe('free');
     await expect(reserveCredit(owner, 'business')).rejects.toThrow('No active subscription');
+  });
+
+  it('serializes same-product export attempts across tabs and rechecks confirmed retries under the owner lock', async () => {
+    await grant('pack-3');
+    const attempt = () => reserveCredit(owner, 'business', { respectRetryWindow: true });
+    const results = await Promise.allSettled([attempt(), attempt()]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((result) => result.status === 'rejected');
+    expect(rejected?.reason).toMatchObject({
+      message: 'Export already in progress',
+      creditsRemaining: 2,
+    });
+    const first = results.find((result) => result.status === 'fulfilled')?.value;
+    if (!first?.reservationId) throw new Error('Missing new reservation');
+    expect(await cancelReservation(first.reservationId, owner)).toBe(true);
+    const retry = await attempt();
+    if (!retry.reservationId) throw new Error('Missing replacement after cancellation');
+    expect(await confirmExport(retry.reservationId, owner)).toBe(true);
+    expect(await attempt()).toEqual({ retry: true, creditsRemaining: 2 });
+    await spend('lease-agreement');
+    expect(await attempt()).toEqual({ retry: true, creditsRemaining: 0 });
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 3, dailyUsed: 2 });
+  });
+
+  it('does not make a future-dated confirmation a clean retry or charge over uncertain history', async () => {
+    await grant('pack-3');
+    const first = await reserveCredit(owner, 'business');
+    expect(await confirmExport(first.reservationId, owner)).toBe(true);
+    await query('UPDATE export_transactions SET completed_at=$1 WHERE id=$2', [
+      start + day,
+      first.reservationId,
+    ]);
+    expect(await checkCredits(owner, 'business')).toMatchObject({
+      allowed: false,
+      inProgress: true,
+    });
+    await expect(reserveCredit(owner, 'business', { respectRetryWindow: true })).rejects.toThrow(
+      'Export already in progress',
+    );
+    expect(await getCreditBalance(owner)).toMatchObject({ monthlyUsed: 1, dailyUsed: 1 });
+  });
+
+  it('starts the 30-minute retry at successful confirmation, with a precise exclusive boundary', async () => {
+    await grant('trial');
+    expect(await checkCredits(owner, 'lease-agreement')).toMatchObject({
+      allowed: false,
+      creditsRemaining: 1,
+    });
+    const tx = await reserveCredit(owner, 'career');
+    expect(await checkCredits(owner, 'career')).toMatchObject({
+      allowed: false,
+      inProgress: true,
+      creditsRemaining: 0,
+    });
+    vi.setSystemTime(start + 90_000);
+    expect(await confirmExport(tx.reservationId, owner)).toBe(true);
+    vi.setSystemTime(start + 90_000 + 30 * 60_000 - 1);
+    expect(await checkCredits(owner, 'career')).toMatchObject({
+      allowed: true,
+      retryToken: tx.reservationId,
+      creditsRemaining: 0,
+    });
+    expect(await checkCredits(owner, 'business')).toMatchObject({
+      allowed: false,
+      creditsRemaining: 0,
+    });
+    vi.setSystemTime(start + 90_000 + 30 * 60_000);
+    expect(await checkCredits(owner, 'career')).toMatchObject({
+      allowed: false,
+      creditsRemaining: 0,
+    });
+  });
+
+  it('never promotes an absent, cancelled or reserved signup gift as available', async () => {
+    expect((await getSignupGiftStatus(owner)).status).toBe('unavailable');
+    await grant('trial');
+    expect((await getSignupGiftStatus(owner)).status).toBe('available');
+    expect(await getCreditBalance(owner)).toMatchObject({
+      planId: 'trial',
+      expiresAt: start + 7 * day,
+    });
+    const tx = await reserveCredit(owner, 'business');
+    expect((await getSignupGiftStatus(owner)).status).toBe('pending');
+    expect(await cancelReservation(tx.reservationId, owner)).toBe(true);
+    expect((await getSignupGiftStatus(owner)).status).toBe('available');
+    await query("UPDATE subscriptions SET status='canceled' WHERE user_id=$1", [owner]);
+    expect((await getSignupGiftStatus(owner)).status).toBe('unavailable');
   });
 
   it('distinguishes an idempotent retry from an unauthorized or conflicting settlement', async () => {

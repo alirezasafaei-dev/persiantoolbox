@@ -56,6 +56,14 @@ export function normalizeSubscriptionStatus(data: SubscriptionStatusResponse): S
   };
 }
 
+function refreshAfterPurchase() {
+  window.dispatchEvent(new Event('pt:purchase-return'));
+}
+
+export function watchPurchaseTab() {
+  window.addEventListener('focus', refreshAfterPurchase, { once: true });
+}
+
 export function useSubscriptionStatus(): SubscriptionStatus {
   const [status, setStatus] = useState<SubscriptionStatus>({
     isPremium: false,
@@ -64,9 +72,10 @@ export function useSubscriptionStatus(): SubscriptionStatus {
   });
 
   useEffect(() => {
-    let cancelled = false;
+    let version = 0;
 
     async function checkStatus() {
+      const current = ++version;
       try {
         const res = await fetch('/api/subscription/status', {
           credentials: 'same-origin',
@@ -75,7 +84,7 @@ export function useSubscriptionStatus(): SubscriptionStatus {
           return;
         }
         const data = (await res.json()) as SubscriptionStatusResponse;
-        if (cancelled) {
+        if (current !== version) {
           return;
         }
         setStatus(normalizeSubscriptionStatus(data));
@@ -84,9 +93,11 @@ export function useSubscriptionStatus(): SubscriptionStatus {
       }
     }
 
-    checkStatus();
+    void checkStatus();
+    window.addEventListener('pt:purchase-return', checkStatus);
     return () => {
-      cancelled = true;
+      version++;
+      window.removeEventListener('pt:purchase-return', checkStatus);
     };
   }, []);
 

@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { purchasePath, purchasePlans, type PurchaseContext } from '@/lib/pricing/purchase';
+import { rememberReturn } from '@/lib/pricing/purchase-return';
+import { usePricingConfig } from '@/shared/hooks/usePricingConfig';
+import { usePlanCheckout } from '@/shared/hooks/usePlanCheckout';
 import Link from 'next/link';
 import { AsyncState } from '@/components/ui';
 import { type PlanId } from '@/lib/subscriptionPlans';
@@ -43,15 +46,13 @@ import {
 type AuthTab = 'login' | 'register';
 
 export default function AccountPage({
-  fromPricing = false,
-  yearlyPricing = false,
   phoneEnabled = false,
-}: {
-  fromPricing?: boolean;
-  yearlyPricing?: boolean;
-  phoneEnabled?: boolean;
-}) {
-  const router = useRouter();
+  ...context
+}: PurchaseContext & { phoneEnabled?: boolean }) {
+  const { fromPricing, yearlyPricing, selectedPlanId, destination } = context;
+  const { pricing, loading: pricesLoading, error: priceError } = usePricingConfig();
+  const resolved = pricesLoading || priceError ? null : pricing;
+  const checkout = usePlanCheckout();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [subscriptionVerified, setSubscriptionVerified] = useState(false);
@@ -79,14 +80,19 @@ export default function AccountPage({
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [loginErrors, setLoginErrors] = useState<{ email?: string; password?: string }>({});
-  const [registerErrors, setRegisterErrors] = useState<{
-    email?: string;
-    password?: string;
-    confirmPassword?: string;
-  }>({});
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
-  const [planId, setPlanId] = useState<PlanId>('basic');
+  const [planId, setPlanId] = useState<PlanId | ''>(
+    selectedPlanId ?? (yearlyPricing === true || context.reviewRequired === true ? '' : 'basic'),
+  );
+  const period = yearlyPricing ? 'yearly' : 'monthly';
+  const plans = resolved ? purchasePlans(resolved, period) : [];
+  const selected = plans.find((plan) => plan.id === planId);
+  const selection =
+    fromPricing &&
+    planId &&
+    (selectedPlanId !== undefined || yearlyPricing === true || planId !== 'basic')
+      ? { ...context, selectedPlanId: planId }
+      : context;
   const [historyTool, setHistoryTool] = useState('pdf-merge');
   const [historyInput, setHistoryInput] = useState('3 فایل PDF');
   const [historyOutput, setHistoryOutput] = useState('merge.pdf');
@@ -331,42 +337,34 @@ export default function AccountPage({
     setTouchedFields((prev) => ({ ...prev, [field]: true }));
   };
 
-  const validateLoginForm = (): boolean => {
-    const errors: { email?: string; password?: string } = {};
-    const emailErr = validateEmail(loginEmail);
-    if (emailErr) {
-      errors.email = emailErr;
-    }
-    if (!loginPassword) {
-      errors.password = 'رمز عبور الزامی است';
-    }
-    setLoginErrors(errors);
-    return Object.keys(errors).length === 0;
+  const emailError = validateEmail(loginEmail);
+  const loginErrors = {
+    ...(emailError ? { email: emailError } : {}),
+    ...(!loginPassword ? { password: 'رمز عبور الزامی است' } : {}),
   };
-
-  const validateRegisterForm = (): boolean => {
-    const errors: { email?: string; password?: string; confirmPassword?: string } = {};
-    const emailErr = validateEmail(registerEmail);
-    if (emailErr) {
-      errors.email = emailErr;
-    }
-    const passwordErr = validatePassword(registerPassword);
-    if (passwordErr) {
-      errors.password = passwordErr;
-    }
-    if (!registerConfirmPassword) {
-      errors.confirmPassword = 'تکرار رمز عبور الزامی است';
-    } else if (registerPassword !== registerConfirmPassword) {
-      errors.confirmPassword = 'رمز عبور و تکرار آن مطابقت ندارند';
-    }
-    setRegisterErrors(errors);
-    return Object.keys(errors).length === 0;
+  const registrationEmailError = validateEmail(registerEmail);
+  const registrationPasswordError = validatePassword(registerPassword);
+  const confirmationError = !registerConfirmPassword
+    ? 'تکرار رمز عبور الزامی است'
+    : registerPassword !== registerConfirmPassword
+      ? 'رمز عبور و تکرار آن مطابقت ندارند'
+      : null;
+  const registerErrors = {
+    ...(registrationEmailError ? { email: registrationEmailError } : {}),
+    ...(registrationPasswordError ? { password: registrationPasswordError } : {}),
+    ...(confirmationError ? { confirmPassword: confirmationError } : {}),
   };
 
   const handleRegister = async () => {
     setAuthError(null);
     setRegisterSuccess(false);
-    if (!validateRegisterForm()) {
+    setTouchedFields((prev) => ({
+      ...prev,
+      registerEmail: true,
+      registerPassword: true,
+      registerConfirmPassword: true,
+    }));
+    if (Object.keys(registerErrors).length || registerLoading) {
       return;
     }
     setRegisterLoading(true);
@@ -390,7 +388,7 @@ export default function AccountPage({
       setRegisterEmail('');
       setRegisterPassword('');
       setRegisterConfirmPassword('');
-      setRegisterErrors({});
+      rememberReturn('verify', context);
       setTouchedFields({});
     } catch {
       setAuthError('خطا در ارتباط با سرور.');
@@ -401,7 +399,8 @@ export default function AccountPage({
 
   const handleLogin = async () => {
     setAuthError(null);
-    if (!validateLoginForm()) {
+    setTouchedFields((prev) => ({ ...prev, loginEmail: true, loginPassword: true }));
+    if (Object.keys(loginErrors).length || loginLoading) {
       return;
     }
     setLoginLoading(true);
@@ -445,7 +444,6 @@ export default function AccountPage({
     setHistory([]);
   };
 
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [paymentRecoveryLoading, setPaymentRecoveryLoading] = useState(false);
   const [paymentRecoveryNotice, setPaymentRecoveryNotice] = useState<string | null>(null);
   const paymentRecoveryPending = useRef(false);
@@ -531,26 +529,15 @@ export default function AccountPage({
   };
 
   const handleCheckout = async () => {
-    if (!subscriptionVerified || awaitingFulfillment || paymentRecoveryPending.current) {
+    if (
+      !selected ||
+      !subscriptionVerified ||
+      awaitingFulfillment ||
+      paymentRecoveryPending.current
+    ) {
       return;
     }
-    setCheckoutLoading(true);
-    try {
-      const response = await fetch('/api/subscription/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId }),
-      });
-      if (!response.ok) {
-        return;
-      }
-      const data = (await response.json()) as { payUrl?: string };
-      if (data.payUrl) {
-        router.push(data.payUrl);
-      }
-    } catch {
-      setCheckoutLoading(false);
-    }
+    await checkout.handleCheckout(selected, period);
   };
 
   const handleHistorySample = async () => {
@@ -695,24 +682,50 @@ export default function AccountPage({
   if (!user) {
     return (
       <>
+        {fromPricing && selectedPlanId && selected ? (
+          <p className="mx-auto max-w-lg px-4 py-3 text-center text-sm text-(--text-secondary)">
+            انتخاب شما • {selected.title}، {yearlyPricing ? 'سالانه' : '۳۰ روزه'}،{' '}
+            {selected.price.toLocaleString('fa-IR')} تومان. پس از ورود، پیش از پرداخت طرح را بررسی
+            کنید.
+          </p>
+        ) : null}
         <AuthForms
+          forgotHref={purchasePath('/forgot-password', context)}
           activeTab={activeTab}
-          setActiveTab={setActiveTab}
+          setActiveTab={(tab) => {
+            setAuthError(null);
+            setActiveTab(tab);
+          }}
           authError={authError}
           loginEmail={loginEmail}
-          setLoginEmail={setLoginEmail}
+          setLoginEmail={(value) => {
+            setAuthError(null);
+            setLoginEmail(value);
+          }}
           loginPassword={loginPassword}
-          setLoginPassword={setLoginPassword}
+          setLoginPassword={(value) => {
+            setAuthError(null);
+            setLoginPassword(value);
+          }}
           showLoginPassword={showLoginPassword}
           setShowLoginPassword={setShowLoginPassword}
           loginErrors={loginErrors}
           touchedFields={touchedFields}
           registerEmail={registerEmail}
-          setRegisterEmail={setRegisterEmail}
+          setRegisterEmail={(value) => {
+            setAuthError(null);
+            setRegisterEmail(value);
+          }}
           registerPassword={registerPassword}
-          setRegisterPassword={setRegisterPassword}
+          setRegisterPassword={(value) => {
+            setAuthError(null);
+            setRegisterPassword(value);
+          }}
           registerConfirmPassword={registerConfirmPassword}
-          setRegisterConfirmPassword={setRegisterConfirmPassword}
+          setRegisterConfirmPassword={(value) => {
+            setAuthError(null);
+            setRegisterConfirmPassword(value);
+          }}
           showRegisterPassword={showRegisterPassword}
           setShowRegisterPassword={setShowRegisterPassword}
           showConfirmPassword={showConfirmPassword}
@@ -739,6 +752,7 @@ export default function AccountPage({
   return (
     <div className="space-y-10">
       <ProfileHeader
+        pricing={resolved}
         user={user}
         subscription={subscription}
         uniqueToolsUsed={uniqueToolsUsed}
@@ -746,9 +760,14 @@ export default function AccountPage({
         handleLogout={handleLogout}
       />
 
+      {destination ? (
+        <Link className="text-primary underline" href={destination}>
+          {destination === '/subscription' ? 'ادامه به مدیریت اشتراک' : 'ادامه به اشتراک ویژه'}
+        </Link>
+      ) : null}
       {fromPricing && subscriptionVerified && !awaitingFulfillment ? (
         <Link
-          href={yearlyPricing ? '/pricing?billing=yearly' : '/pricing'}
+          href={purchasePath('/pricing', selection)}
           className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-(--text-inverted)"
         >
           ادامهٔ انتخاب پلن
@@ -777,9 +796,26 @@ export default function AccountPage({
         recoveryLoading={paymentRecoveryLoading}
         recoveryNotice={paymentRecoveryNotice}
         planId={planId}
-        setPlanId={setPlanId}
+        setPlanId={(id) => {
+          setPlanId(id);
+          if (fromPricing) {
+            window.history.replaceState(
+              null,
+              '',
+              purchasePath('/account', { ...context, selectedPlanId: id }),
+            );
+          }
+        }}
+        pricing={resolved}
+        priceError={priceError}
+        period={period}
+        plans={plans}
+        notice={checkout.notice}
+        checkoutBlocked={
+          checkout.blocked || !selected || (!!yearlyPricing && !checkout.annualActive)
+        }
         handleCheckout={handleCheckout}
-        checkoutLoading={checkoutLoading}
+        checkoutLoading={checkout.loading !== null}
       />
 
       <PaymentHistoryTable

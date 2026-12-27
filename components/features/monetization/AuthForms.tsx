@@ -13,6 +13,7 @@ interface PasswordStrength {
 }
 
 interface AuthFormsProps {
+  forgotHref: string;
   activeTab: AuthTab;
   setActiveTab: (tab: AuthTab) => void;
   authError: string | null;
@@ -46,6 +47,7 @@ interface AuthFormsProps {
 }
 
 export default function AuthForms({
+  forgotHref,
   activeTab,
   setActiveTab,
   authError,
@@ -131,9 +133,14 @@ export default function AuthForms({
 
         {activeTab === 'login' && (
           <form
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              handleLogin();
+              const firstInvalid = [loginErrors.email, loginErrors.password].findIndex(Boolean);
+              if (firstInvalid >= 0) {
+                e.currentTarget.querySelectorAll('input')[firstInvalid]?.focus();
+              }
+              void handleLogin();
             }}
             className="space-y-4"
           >
@@ -199,7 +206,7 @@ export default function AuthForms({
                 </button>
               }
             />
-            <Link href="/forgot-password" className="block text-sm text-primary underline py-2">
+            <Link href={forgotHref} className="block text-sm text-primary underline py-2">
               رمز عبور را فراموش کرده‌اید؟
             </Link>
             <Button type="submit" fullWidth isLoading={loginLoading}>
@@ -210,9 +217,18 @@ export default function AuthForms({
 
         {activeTab === 'register' && (
           <form
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              handleRegister();
+              const firstInvalid = [
+                registerErrors.email,
+                registerErrors.password,
+                registerErrors.confirmPassword,
+              ].findIndex(Boolean);
+              if (firstInvalid >= 0) {
+                e.currentTarget.querySelectorAll('input')[firstInvalid]?.focus();
+              }
+              void handleRegister();
             }}
             className="space-y-4"
           >

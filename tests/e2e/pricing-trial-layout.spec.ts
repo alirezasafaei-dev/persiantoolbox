@@ -31,10 +31,10 @@ for (const width of [390, 1440]) {
       release();
 
       await expect(offer).toBeVisible();
-      await expect(page.getByRole('link', { name: 'ساخت حساب و دریافت هدیه' })).toHaveAttribute(
-        'href',
-        '/account',
-      );
+      await expect(page.getByText(/حساب‌های جدید واجد شرایط ۱ اعتبار هدیه/)).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'ساخت حساب و بررسی شرایط هدیه' }),
+      ).toHaveAttribute('href', '/account');
       const [comparisonAfter, purchaseAfter] = await top();
       expect(Math.abs(comparisonAfter - comparisonBefore)).toBeLessThan(1);
       expect(Math.abs(purchaseAfter - purchaseBefore)).toBeLessThan(1);

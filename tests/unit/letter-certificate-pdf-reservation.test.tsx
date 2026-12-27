@@ -119,3 +119,14 @@ it.each([
     expect(state.confirm).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each([
+  ['formal-letter', FormalLetterForm],
+  ['work-certificate', WorkCertificateForm],
+] as const)('explains the one-credit %s download before entry', (_product, Form) => {
+  render(<Form />);
+  const disclosure = screen.getByRole('note', { name: 'شرایط دریافت فایل' });
+  expect(disclosure).toHaveTextContent('۱ اعتبار');
+  expect(disclosure).toHaveTextContent('HTML');
+  expect(disclosure).toHaveTextContent('رایگان');
+});

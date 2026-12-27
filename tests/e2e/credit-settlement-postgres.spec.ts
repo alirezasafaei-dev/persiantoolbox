@@ -5,7 +5,8 @@ import { Client } from 'pg';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import type { ResumeDraft } from '@/lib/career-documents/types';
-import { awaitExportWindow } from './support/local-credit-account';
+import type { PublicPricingConfig } from '../../lib/pricing/pricingConfig';
+import { awaitExportWindow, withLocalCreditAccount } from './support/local-credit-account';
 
 const database = process.env['PT_CREDIT_TEST_DATABASE_URL'];
 test.skip(!database, 'Requires the isolated credit fixture and a local application server.');
@@ -197,4 +198,99 @@ test('real account, paid PDF, Word retry and balance share one database ledger',
     await client.query('DELETE FROM users WHERE id=$1', [id]);
     await client.end();
   }
+});
+
+test('subscription links, account, balance and price conflict use one catalog and never send a real payment', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(150000);
+  await withLocalCreditAccount(page, baseURL, async (ledger) => {
+    const quotes: unknown[] = [];
+    const api = await page.request.get('/api/pricing');
+    expect(api.status()).toBe(200);
+    const pricing: PublicPricingConfig = (await api.json()).pricing;
+    const plans = pricing.plans.filter((p) => p.id !== 'free');
+    expect(plans.map((p) => p.id)).toEqual(['pack-3', 'basic', 'standard', 'pro', 'team']);
+    // Intercept the only checkout endpoint. Provider and replay semantics are exercised in the PostgreSQL unit suite.
+    await page.route('**/api/subscription/checkout', async (route) => {
+      quotes.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: 409,
+        json: { ok: false, code: 'PRICE_QUOTE_CHANGED', errors: ['قیمت طرح تغییر کرده است.'] },
+      });
+    });
+    const panel = page.getByRole('region', { name: 'اعتبار خروجی' });
+    await page.goto('/pricing');
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+    await expect(panel).toContainText('۳ از ۳ اعتبار');
+    await expect(panel).toContainText('بسته ۳ اعتباری');
+    await expect(panel).toContainText('انقضا');
+    let index = 0;
+    for (const plan of plans) {
+      for (const yearly of [false, true]) {
+        const price = yearly ? pricing.yearlyPrices[plan.id] : plan.price;
+        if (yearly && (plan.id === 'pack-3' || plan.id === 'team')) {
+          continue;
+        }
+        expect(price).toBeGreaterThan(0);
+        const period = yearly ? 'yearly' : 'monthly';
+        const title = plan.title;
+        const href = `/account?from=pricing&billing=${period}&planId=${plan.id}`;
+        const amount = Number(price).toLocaleString('fa-IR');
+        const width = [320, 360, 390, 1440][index % 4] ?? 390;
+        const theme = index < 4 ? 'light' : 'dark';
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await page.evaluate((mode) => localStorage.setItem('theme', mode), theme);
+        await page.goto('/subscription');
+        await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+        await expect(panel).toContainText('۳ از ۳ اعتبار');
+        const card = page
+          .getByRole('article')
+          .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+        await expect(card).toContainText(`${plan.monthlyCredits.toLocaleString('fa-IR')} اعتبار`);
+        const link = card.getByRole('link', {
+          name: new RegExp(`${amount} تومان برای ${yearly ? '۳۶۵' : '۳۰'} روز`),
+        });
+        await expect(link).toHaveAttribute('href', href);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        ).toBeLessThanOrEqual(1);
+        await link.click();
+        await expect(page).toHaveURL(href);
+        const picker = page.getByRole('combobox', { name: /انتخاب پلن/ });
+        await expect(picker).toHaveValue(plan.id);
+        await expect(picker.locator('option:checked')).toContainText(`${title} - ${amount} تومان`);
+        await expect(panel).toContainText('۳ از ۳ اعتبار');
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        ).toBeLessThanOrEqual(1);
+        const pay = page.getByRole('button', { name: 'پرداخت و فعال‌سازی' });
+        expect(quotes).toHaveLength(index);
+        await pay.dblclick();
+        await expect(
+          page.getByRole('alert').filter({ hasText: 'قیمت طرح تغییر کرده است.' }),
+        ).toBeVisible();
+        await expect(pay).toBeDisabled();
+        expect(quotes).toHaveLength(index + 1);
+        expect(quotes[index]).toEqual({
+          planId: plan.id,
+          amountToman: price,
+          billingPeriod: period,
+          periodDays: yearly ? 365 : plan.periodDays,
+        });
+        await page.getByRole('button', { name: 'به‌روزرسانی قیمت‌ها' }).click();
+        await expect(pay).toBeEnabled();
+        await expect(picker).toHaveValue(plan.id);
+        index++;
+      }
+    }
+    expect(quotes).toHaveLength(8);
+    await page.goto('/account?from=pricing&billing=yearly&planId=pack-3');
+    await expect(panel).toContainText('۳ از ۳ اعتبار');
+    await expect(page.locator('#plan-select')).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'پرداخت و فعال‌سازی' })).toBeDisabled();
+    expect(await ledger()).toEqual([]);
+  });
 });

@@ -1,8 +1,10 @@
 'use client';
 
+import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { useExportToken } from '@/shared/hooks/useExportToken';
 import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
@@ -279,6 +281,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
       aria-busy={!draftReady}
       disabled={!draftReady}
     >
+      <ExportTerms product="formal-letter" />
       <div className="flex gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
@@ -513,6 +516,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                     <button
                       key={tpl.id}
                       type="button"
+                      onClickCapture={locked ? focusPurchaseTrigger : undefined}
                       onClick={() => {
                         if (locked) {
                           setShowUpgradeModal(true);
@@ -599,6 +603,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                   <p className="text-xs text-(--text-muted)">افزودن امضا در نسخه پریمیوم</p>
                   <button
                     type="button"
+                    onClickCapture={focusPurchaseTrigger}
                     onClick={() => setShowUpgradeModal(true)}
                     className="mt-1 text-xs text-primary underline"
                   >
@@ -672,6 +677,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                 <p className="text-xs text-warning">دانلود PDF و Word در نسخه پریمیوم فعال است.</p>
                 <button
                   type="button"
+                  onClickCapture={focusPurchaseTrigger}
                   onClick={() => {
                     trackUpgradeView();
                     setShowUpgradeModal(true);
@@ -687,14 +693,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
       </Card>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="formal-letter"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="formal-letter" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </fieldset>
   );

@@ -1,3 +1,12 @@
+import { toEnglishDigits } from '@/shared/utils/numbers/number';
+
+export function contactPhoneHref(phone: string): string | undefined {
+  const clean = toEnglishDigits(phone)
+    .trim()
+    .replace(/[\s()-]/g, '');
+  return /^\+?[0-9]{3,15}$/.test(clean) ? `tel:${clean}` : undefined;
+}
+
 export type PublicSiteSettings = {
   developerName: string;
   developerBrandText: string;
