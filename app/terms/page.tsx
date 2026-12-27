@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getCleanExportCreditCost } from '@/lib/export-products';
 import { EXPORT_TOKEN_EXPIRY_SECONDS, RETRY_WINDOW_MINUTES } from '@/lib/pricing/exportCredits';
+import PaymentHelp from '@/components/features/pricing/PaymentHelp';
 import SiteShell from '@/components/ui/SiteShell';
 import { buildMetadata } from '@/lib/seo';
 
@@ -49,15 +50,7 @@ export default function TermsPage() {
             نمایش داده می‌شود.
           </li>
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
-            اگر مبلغ کسر شد یا وضعیت پرداخت نامشخص بود، دوباره پرداخت نکنید. وضعیت و رسید را در{' '}
-            <Link href="/account#payment-history" className="text-primary underline">
-              تاریخچهٔ پرداخت‌ها
-            </Link>{' '}
-            بررسی کنید. برای پیگیری پرداخت، اختلاف در اعتبار یا درخواست بازگشت وجه از{' '}
-            <Link href="/support" className="text-primary underline">
-              پشتیبانی
-            </Link>{' '}
-            کمک بگیرید. رمز و اطلاعات کارت را ارسال نکنید.
+            <PaymentHelp />
           </li>
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
             مسئولیت صحت ورودی‌ها و خروجی‌ها بر عهده کاربر است. خروجی‌ها برای تصمیم‌گیری اولیه هستند.

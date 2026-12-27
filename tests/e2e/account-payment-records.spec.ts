@@ -153,6 +153,19 @@ test('real account receipts: retry, page history, isolation and PDF download wit
     await expect(old.getByRole('button', { name: 'دانلود رسید PDF' })).toHaveCount(0);
     await page.getByRole('button', { name: 'پرداخت‌های جدیدتر' }).click();
     await expect(confirmed).toBeVisible();
+    await page.goto('/premium');
+    const main = page.locator('main');
+    await expect(main).not.toContainText(/لغو در هر زمان|ضمانت بازگشت وجه|پشتیبانی ۲۴\/۷/);
+    await expect(main).toContainText('درخواست بازگشت وجه');
+    await expect(main.getByRole('link', { name: 'پشتیبانی', exact: true })).toHaveAttribute(
+      'href',
+      '/support',
+    );
+    await main.getByRole('link', { name: 'تاریخچهٔ پرداخت‌ها' }).click();
+    await expect(page).toHaveURL(/\/account#payment-history$/);
+    await expect(confirmed).toBeVisible();
+    await expect(page.locator('#payment-history h3')).toBeInViewport();
+    await expect(page.getByText(foreignPayment, { exact: true })).toHaveCount(0);
     expect(mutations).toEqual([]);
     const counts = await client.query('SELECT COUNT(*)::int AS n FROM payments WHERE user_id=$1', [
       uid,

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import AccountPage from '@/components/features/monetization/AccountPage';
+import PaymentHistoryTable from '@/components/features/monetization/PaymentHistoryTable';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const createdAt = Date.UTC(2026, 1, 1);
@@ -37,6 +38,52 @@ function serve(read: (path: string) => Response) {
   return fetchMock;
 }
 afterEach(() => vi.unstubAllGlobals());
+
+it.each(['#payment-history', '#other'])(
+  'keeps one payment target through loading, failure and retry and only follows its own fragment (%s)',
+  (hash) => {
+    const original = window.location.href;
+    const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scroll,
+    });
+    try {
+      window.history.replaceState(null, '', `/account${hash}`);
+      const view = (loading: boolean, error: boolean) => (
+        <PaymentHistoryTable
+          paymentHistory={[]}
+          paymentHistoryLoading={loading}
+          paymentHistoryError={error}
+          paymentPage={1}
+          paymentHasMore={false}
+          onPageChange={vi.fn()}
+        />
+      );
+      const { rerender } = render(view(true, false));
+      const target = document.getElementById('payment-history');
+      expect(target).toContainElement(screen.getByText('تاریخچه پرداخت‌ها'));
+      if (hash === '#payment-history') {
+        expect(target).toHaveFocus();
+        expect(scroll.mock.instances[0]).toBe(target);
+        expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+      } else {
+        expect(target).not.toHaveFocus();
+      }
+      rerender(view(false, true));
+      expect(target).toContainElement(screen.getByRole('alert'));
+      rerender(view(true, false));
+      rerender(view(false, false));
+      expect(target).toContainElement(screen.getByText('هنوز پرداختی ثبت نشده است.'));
+      expect(scroll).toHaveBeenCalledTimes(hash === '#payment-history' ? 1 : 0);
+    } finally {
+      window.history.replaceState(null, '', original);
+      if (previous) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', previous);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  },
+);
 
 it.each(['network', 'shape', 'denied'])(
   'does not present a missing ledger as zero purchases (%s) and retries without checkout',

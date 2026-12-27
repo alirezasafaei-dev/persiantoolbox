@@ -1,6 +1,7 @@
 'use client';
 
 import { usePlanCheckout } from '@/shared/hooks/usePlanCheckout';
+import PaymentHelp from '@/components/features/pricing/PaymentHelp';
 import CheckoutNotice from '@/components/features/pricing/CheckoutNotice';
 import { type SubscriptionPlan } from '@/lib/subscriptionPlans';
 import { Card } from '@/components/ui';
@@ -72,9 +73,9 @@ export default function PremiumPageClient({ plans }: Props) {
 
       <CheckoutNotice notice={notice} />
 
-      <div className="text-center text-sm text-(--text-muted)">
-        <p>لغو در هر زمان • ضمانت بازگشت وجه ۷ روزه • پشتیبانی ۲۴/۷</p>
-      </div>
+      <p className="mx-auto max-w-2xl text-sm leading-7 text-(--text-secondary)">
+        <PaymentHelp />
+      </p>
     </div>
   );
 }
