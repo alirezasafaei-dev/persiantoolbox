@@ -1,5 +1,7 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
@@ -697,41 +699,6 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
         <UpgradeModal product="formal-letter" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </fieldset>
-  );
-}
-
-function FormField({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  placeholder,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  placeholder?: string;
-  disabled?: boolean;
-}) {
-  const inputId = useId();
-
-  return (
-    <div>
-      <label htmlFor={inputId} className="block text-sm text-(--text-secondary) mb-1">
-        {label}
-      </label>
-      <input
-        id={inputId}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2.5 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:outline-hidden focus:ring-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
-      />
-    </div>
   );
 }
 

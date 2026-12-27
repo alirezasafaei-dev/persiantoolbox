@@ -1,7 +1,9 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
 import ExportTerms from '@/components/features/pricing/ExportTerms';
@@ -618,41 +620,6 @@ export default function WorkCertificateForm({ isPremium: premiumOverride = false
       {showUpgradeModal ? (
         <UpgradeModal product="work-certificate" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
-    </div>
-  );
-}
-
-function FormField({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  placeholder,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  placeholder?: string;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm text-(--text-secondary) mb-1">
-        {label}
-      </label>
-      <input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2.5 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:outline-hidden focus:ring-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
-        aria-label={label}
-      />
     </div>
   );
 }

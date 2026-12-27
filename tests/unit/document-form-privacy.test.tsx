@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EmploymentContractForm from '@/components/features/business-employment/EmploymentContractForm';
 import SaleAgreementForm from '@/components/features/contract-sale/SaleAgreementForm';
+import SalonContractForm from '@/components/features/contract-salon/SalonContractForm';
+import LeaseAgreementForm from '@/components/features/contract-lease/LeaseAgreementForm';
+import VehicleSaleForm from '@/components/features/contract-vehicle/VehicleSaleForm';
 import FormalLetterForm from '@/components/features/formal-letter/FormalLetterForm';
 import WorkCertificateForm from '@/components/features/work-certificate/WorkCertificateForm';
 
@@ -133,6 +136,27 @@ describe('new drafts stay in the tab unless explicitly saved to this device', ()
 });
 
 describe('form labels and civil defaults', () => {
+  it.each([
+    ['employment', EmploymentContractForm],
+    ['sale', SaleAgreementForm],
+    ['lease', LeaseAgreementForm],
+    ['vehicle', VehicleSaleForm],
+    ['salon', SalonContractForm],
+    ['certificate', WorkCertificateForm],
+    ['letter', FormalLetterForm],
+  ] as const)(
+    'associates the visible date label and calendar with each %s date control',
+    (_, Form) => {
+      const { container } = render(<Form />);
+      const dates = container.querySelectorAll<HTMLInputElement>('input[type="date"]');
+      expect(dates.length).toBeGreaterThan(0);
+      for (const date of dates) {
+        expect(date.labels?.length).toBe(1);
+        expect(date).toHaveAttribute('aria-description', expect.stringContaining('میلادی'));
+      }
+    },
+  );
+
   it('exposes named party groups, a labelled selector and keyboard-reachable validation', () => {
     render(<EmploymentContractForm />);
     const employer = screen.getByRole('group', { name: 'کارفرما' });

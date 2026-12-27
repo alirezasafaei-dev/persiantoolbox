@@ -1,5 +1,7 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
 import ClientReadyForm from '@/components/ui/ClientReadyForm';
 
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
@@ -164,17 +166,15 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
     placeholder?: string,
     type = 'text',
   ) => (
-    <div className="space-y-1">
-      <label className={labelClass}>{label}</label>
-      <input
-        type={type}
-        value={String(data[field] ?? '')}
-        onChange={(e) => updateField(field, e.target.value)}
-        placeholder={placeholder ?? label}
-        className={inputClass}
-        aria-label={label}
-      />
-    </div>
+    <FormField
+      label={label}
+      value={String(data[field] ?? '')}
+      type={type}
+      onChange={(value) => updateField(field, value)}
+      placeholder={placeholder ?? label}
+      inputClass={inputClass}
+      labelClass={labelClass}
+    />
   );
 
   return (

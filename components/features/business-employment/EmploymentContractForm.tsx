@@ -1,5 +1,7 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
 import ClientReadyForm from '@/components/ui/ClientReadyForm';
 
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
@@ -663,40 +665,6 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
         <UpgradeModal product="employment-contract" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </ClientReadyForm>
-  );
-}
-
-function FormField({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  placeholder,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  placeholder?: string;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm text-(--text-secondary) mb-1">
-        {label}
-      </label>
-      <input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2.5 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:outline-hidden focus:ring-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
-      />
-    </div>
   );
 }
 
