@@ -2,7 +2,12 @@
 
 import { Card, Button } from '@/components/ui';
 import Link from 'next/link';
-import { SUBSCRIPTION_PLANS, type PlanId } from '@/lib/subscriptionPlans';
+import type { PlanId } from '@/lib/subscriptionPlans';
+import type { CreditPlan } from '@/lib/pricing/exportCredits';
+import { planTitle, type BillingPeriod } from '@/lib/pricing/purchase';
+import type { PublicPricingConfig } from '@/lib/pricing/pricingConfig';
+import CheckoutNotice from '../pricing/CheckoutNotice';
+import type { usePlanCheckout } from '@/shared/hooks/usePlanCheckout';
 import type { SubscriptionInfo } from './account-utils';
 import { formatDate } from './account-utils';
 import CreditBalancePanel from './CreditBalancePanel';
@@ -15,10 +20,16 @@ interface SubscriptionSectionProps {
   onRecoverPayments: () => void;
   recoveryLoading: boolean;
   recoveryNotice: string | null;
-  planId: PlanId;
+  planId: PlanId | '';
   setPlanId: (id: PlanId) => void;
   handleCheckout: () => Promise<void>;
   checkoutLoading?: boolean;
+  checkoutBlocked?: boolean;
+  pricing?: PublicPricingConfig | null;
+  plans?: CreditPlan[];
+  period?: BillingPeriod;
+  priceError?: string | null;
+  notice?: ReturnType<typeof usePlanCheckout>['notice'];
 }
 
 export default function SubscriptionSection({
@@ -33,7 +44,15 @@ export default function SubscriptionSection({
   setPlanId,
   handleCheckout,
   checkoutLoading = false,
+  checkoutBlocked = false,
+  pricing = null,
+  plans = [],
+  period = 'monthly',
+  priceError = null,
+  notice = null,
 }: SubscriptionSectionProps) {
+  const active = subscription?.status === 'active' ? subscription : null;
+  const selection = plans.find((plan) => plan.id === planId);
   return (
     <section className="grid gap-4 md:grid-cols-2">
       <Card className="p-6 space-y-3">
@@ -71,10 +90,7 @@ export default function SubscriptionSection({
         ) : subscription ? (
           <div className="text-sm text-(--text-muted) space-y-1">
             <div className="font-bold text-(--text-primary)">
-              {subscription.planId === 'trial'
-                ? 'هدیه ثبت‌نام'
-                : (SUBSCRIPTION_PLANS.find((plan) => plan.id === subscription.planId)?.title ??
-                  'اشتراک')}
+              {planTitle(pricing, subscription.planId)}
             </div>
             <div>
               {subscription.status === 'active' ? 'فعال' : 'غیرفعال'} تا{' '}
@@ -84,10 +100,10 @@ export default function SubscriptionSection({
         ) : (
           <div className="text-sm text-(--text-muted)">اشتراکی فعال نیست.</div>
         )}
-        {subscriptionVerified && subscription?.status === 'active' ? (
+        {subscriptionVerified ? (
           <CreditBalancePanel
-            key={`${subscription.id}-${subscription.planId}-${subscription.expiresAt}`}
-            planId={subscription.planId}
+            key={active ? [active.id, active.planId, active.expiresAt].join('-') : 'free'}
+            planId={active?.planId ?? 'free'}
           />
         ) : null}
         {recoveryNotice ? (
@@ -100,32 +116,62 @@ export default function SubscriptionSection({
       <Card className="p-6 space-y-3">
         <div className="text-lg font-bold text-(--text-primary)">شروع اشتراک</div>
         <p className="text-sm text-(--text-muted)">
-          خرید یا تمدید ۳۰روزه. برای پرداخت یک‌جای ۳۶۵روزه،{' '}
-          <Link href="/pricing?billing=yearly" className="text-primary underline">
-            تعرفه‌های سالانه
-          </Link>{' '}
-          را ببینید.
+          {period === 'yearly'
+            ? 'پرداخت یکجا برای ۳۶۵ روز، با تمدید دستی و بدون برداشت خودکار.'
+            : 'اعتبار این خرید ۳۰ روز است.'}{' '}
+          <Link
+            href={period === 'yearly' ? '/pricing' : '/pricing?billing=yearly'}
+            className="text-primary underline"
+          >
+            {period === 'yearly' ? 'تعرفه‌های ماهانه' : 'تعرفه‌های سالانه'}
+          </Link>
         </p>
         <label htmlFor="plan-select" className="space-y-2 text-sm text-(--text-primary)">
           انتخاب پلن
           <select
             id="plan-select"
             className="input w-full px-4 py-3 bg-(--surface-1) border border-(--border-light) rounded-md"
-            value={planId}
+            value={selection ? planId : ''}
+            disabled={!pricing || !plans.length || checkoutLoading}
             onChange={(event) => setPlanId(event.target.value as PlanId)}
           >
-            {SUBSCRIPTION_PLANS.map((plan) => (
+            {!selection && (
+              <option value="" disabled>
+                {pricing ? 'طرح دیگری انتخاب کنید' : 'قیمت‌ها در دسترس نیستند'}
+              </option>
+            )}
+            {plans.map((plan) => (
               <option key={plan.id} value={plan.id}>
                 {plan.title} - {plan.price.toLocaleString('fa-IR')} تومان
               </option>
             ))}
           </select>
         </label>
+        {selection ? (
+          <p className="text-sm leading-7 text-(--text-secondary)">
+            {selection.title} • {selection.price.toLocaleString('fa-IR')} تومان برای{' '}
+            {selection.periodDays.toLocaleString('fa-IR')} روز •{' '}
+            {selection.monthlyCredits.toLocaleString('fa-IR')} اعتبار
+            {selection.id === 'pack-3' ? ' در کل بسته' : ' در ماه'}، حداکثر{' '}
+            {selection.dailyLimit.toLocaleString('fa-IR')} خروجی در روز.
+          </p>
+        ) : null}
+        {priceError ? (
+          <p role="alert" className="text-sm text-danger">
+            {priceError}
+          </p>
+        ) : null}
+        <CheckoutNotice notice={notice} />
         <Button
           type="button"
           onClick={handleCheckout}
           disabled={
-            checkoutLoading || recoveryLoading || !subscriptionVerified || awaitingFulfillment
+            !selection ||
+            checkoutBlocked ||
+            checkoutLoading ||
+            recoveryLoading ||
+            !subscriptionVerified ||
+            awaitingFulfillment
           }
         >
           {checkoutLoading ? 'در حال پردازش...' : 'پرداخت و فعال‌سازی'}

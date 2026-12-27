@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { Button } from '@/components/ui';
-import { SUBSCRIPTION_PLANS } from '@/lib/subscriptionPlans';
+import { planTitle } from '@/lib/pricing/purchase';
+import type { PublicPricingConfig } from '@/lib/pricing/pricingConfig';
 import type { UserInfo, SubscriptionInfo } from './account-utils';
 import { formatDateShort } from './account-utils';
 
 interface ProfileHeaderProps {
+  pricing: PublicPricingConfig | null;
   user: UserInfo;
   subscription: SubscriptionInfo | null;
   uniqueToolsUsed: number;
@@ -15,6 +17,7 @@ interface ProfileHeaderProps {
 }
 
 export default function ProfileHeader({
+  pricing,
   user,
   subscription,
   uniqueToolsUsed,
@@ -53,11 +56,7 @@ export default function ProfileHeader({
             {subscription && subscription.status === 'active' ? (
               <>
                 <span className="rounded-full bg-(--surface-2) px-2.5 py-1">
-                  پلن:{' '}
-                  {subscription.planId === 'trial'
-                    ? 'هدیه ثبت‌نام'
-                    : (SUBSCRIPTION_PLANS.find((p) => p.id === subscription.planId)?.title ??
-                      'اشتراک')}
+                  پلن: {planTitle(pricing, subscription.planId)}
                 </span>
                 <span className="rounded-full bg-(--surface-2) px-2.5 py-1">
                   انقضا: {formatDateShort(subscription.expiresAt)}

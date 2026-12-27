@@ -3,6 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AccountPage from '@/components/features/monetization/AccountPage';
 
+// Pricing is a separate request. Keep account retry sequences scoped to their original endpoints.
+vi.mock('@/shared/hooks/usePricingConfig', async () => {
+  const { mergePricingConfig, EMPTY_PRICING_OVERRIDES } =
+    await import('@/lib/pricing/pricingConfig');
+  return {
+    usePricingConfig: () => ({
+      pricing: mergePricingConfig(EMPTY_PRICING_OVERRIDES),
+      loading: false,
+      error: null,
+    }),
+  };
+});
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -191,6 +204,7 @@ it.each([
 });
 
 it('explicitly recovers old payment state without starting purchase, then re-enables checkout only after fresh account confirmation', async () => {
+  vi.stubEnv('FEATURE_CHECKOUT_ENABLED', 'true');
   let awaiting = true;
   let finish!: (response: Response) => void;
   const recovery = new Promise<Response>((resolve) => {
@@ -224,6 +238,7 @@ it('explicitly recovers old payment state without starting purchase, then re-ena
     expect(screen.getByRole('button', { name: 'پرداخت و فعال‌سازی' })).toBeEnabled();
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/subscription/checkout');
   } finally {
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   }
 });

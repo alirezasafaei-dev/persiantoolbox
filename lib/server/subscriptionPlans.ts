@@ -1,5 +1,5 @@
 import type { CreditPlan } from '@/lib/pricing/exportCredits';
-import { getResolvedPricing } from '@/lib/server/pricingStorage';
+import { getResolvedPricing, getStrictResolvedPricing } from '@/lib/server/pricingStorage';
 import type { PlanId, SubscriptionPlan } from '@/lib/subscriptionPlans';
 
 function toSubscriptionPlan(plan: CreditPlan): SubscriptionPlan {
@@ -14,8 +14,12 @@ function toSubscriptionPlan(plan: CreditPlan): SubscriptionPlan {
   };
 }
 
-export async function getPlanByIdAsync(planId: PlanId): Promise<SubscriptionPlan | undefined> {
-  const pricing = await getResolvedPricing();
+export async function getPlanByIdAsync(
+  planId: PlanId,
+  purpose: 'read' | 'checkout' = 'read',
+): Promise<SubscriptionPlan | undefined> {
+  const pricing =
+    purpose === 'checkout' ? await getStrictResolvedPricing() : await getResolvedPricing();
   const plan = pricing.plans.find((entry) => entry.id === planId);
   return plan ? toSubscriptionPlan(plan) : undefined;
 }

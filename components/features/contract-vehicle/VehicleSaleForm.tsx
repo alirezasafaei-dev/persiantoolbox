@@ -3,10 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
 import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
-import { getCleanExportCreditCost } from '@/lib/export-products';
-import { RETRY_WINDOW_MINUTES } from '@/lib/pricing/exportCredits';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type { VehicleData } from '@/lib/contract-vehicle/types';
 import { DISCLAIMER, PRIVACY_TEXT, validateVehicle } from '@/lib/contract-vehicle/types';
@@ -174,6 +173,7 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
         </p>
       </div>
 
+      <ExportTerms product="vehicle-sale" />
       <div className="flex flex-wrap gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
@@ -228,12 +228,6 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
       />
       {activeTab === 'export' && (
         <div className="space-y-2 text-sm text-(--text-secondary)">
-          <p>
-            هزینه خروجی تمیز PDF یا Word برای این قرارداد{' '}
-            {getCleanExportCreditCost('vehicle-sale').toLocaleString('fa-IR')} اعتبار است. دریافت
-            مجدد همین نوع قرارداد تا {RETRY_WINDOW_MINUTES.toLocaleString('fa-IR')} دقیقه هزینه
-            دیگری ندارد.
-          </p>
           {isExporting ? <p role="status">در حال آماده‌سازی فایل و بررسی اعتبار…</p> : null}
           {!isExporting && exportError ? (
             <p role="alert" className="text-danger">
@@ -488,14 +482,7 @@ export default function VehicleSaleForm({ isPremium: premiumOverride = false }: 
       )}
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="vehicle-sale"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="vehicle-sale" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

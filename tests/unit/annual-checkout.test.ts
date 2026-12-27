@@ -155,3 +155,45 @@ it('phase one refuses annual before DB/provider but still allows monthly', async
   expect((await buy({ planId: 'basic' })).status).toBe(200);
   expect(mocks.create).toHaveBeenCalledTimes(1);
 });
+
+it('refuses monthly defaults and public price fallback on damaged saved settings', async () => {
+  writeFileSync(
+    join(temp, 'pricing.json'),
+    JSON.stringify({ plans: { basic: { price: 'unreadable' } }, topUps: {} }),
+  );
+  const order = await buy({
+    planId: 'basic',
+    billingPeriod: 'monthly',
+    amountToman: 99000,
+    periodDays: 30,
+  });
+  expect(order.status).toBe(503);
+  expect(mocks.create).not.toHaveBeenCalled();
+  const prices = await import('@/app/api/pricing/route');
+  expect((await prices.GET()).status).toBe(503);
+});
+
+it.each([
+  ['pack-3', 49000],
+  ['basic', 99000],
+  ['standard', 199000],
+  ['pro', 399000],
+  ['team', 999000],
+] as const)(
+  'honors the monthly quote and rejects stale price or duration for %s',
+  async (planId, amountToman) => {
+    const order = { planId, amountToman, periodDays: 30, billingPeriod: 'monthly' };
+    expect((await buy({ ...order, amountToman: amountToman + 1 })).status).toBe(409);
+    expect((await buy({ ...order, periodDays: 365 })).status).toBe(409);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect((await buy(order)).status).toBe(200);
+    expect(mocks.create).toHaveBeenCalledWith(
+      'fixture',
+      amountToman,
+      'zarinpal',
+      expect.any(String),
+      expect.any(String),
+      expect.objectContaining({ planId, periodDays: 30 }),
+    );
+  },
+);

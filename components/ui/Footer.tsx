@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PortfolioCTA } from '@/shared/cross-site/PortfolioCTA';
-import { DEFAULT_SITE_SETTINGS } from '@/lib/siteSettings';
+import { DEFAULT_SITE_SETTINGS, contactPhoneHref } from '@/lib/siteSettings';
 import { getFooterBrandCopy } from '@/lib/home-copy';
 import { footerPageLinks, footerTrustLinks } from '@/lib/navigation';
 import { IconLock, IconShield, IconZap } from '@/shared/ui/icons';
@@ -176,7 +176,8 @@ export default function Footer() {
               <p>
                 تلفن:{' '}
                 <a
-                  href={`tel:${settings.contactPhone.replace(/\D/g, '')}`}
+                  href={contactPhoneHref(settings.contactPhone)}
+                  dir="ltr"
                   className="hover:underline"
                 >
                   {settings.contactPhone}

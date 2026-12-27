@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { QueryResult, QueryResultRow } from 'pg';
 import { query, withTransaction } from './db';
+import { getCreditBalance } from './credit-metering';
 
 const TRIAL_DAYS = 7;
 const TRIAL_PLAN_ID = 'trial';
@@ -10,15 +11,13 @@ type TransactionQuery = <R extends QueryResultRow = QueryResultRow>(
   params?: Array<unknown>,
 ) => Promise<QueryResult<R>>;
 
-export type SignupGiftStatus = 'available' | 'consumed' | 'expired';
+export type SignupGiftStatus = 'available' | 'consumed' | 'expired' | 'unavailable' | 'pending';
 
 export async function createSignupGiftInTransaction(
   txQuery: TransactionQuery,
   userId: string,
 ): Promise<void> {
-  await txQuery('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-    `signup-gift:${userId}`,
-  ]);
+  await txQuery('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`signup-gift:${userId}`]);
   const existing = await txQuery(
     'SELECT id FROM subscriptions WHERE user_id = $1 AND plan_id = $2 LIMIT 1',
     [userId, TRIAL_PLAN_ID],
@@ -43,11 +42,18 @@ export async function startTrial(userId: string): Promise<void> {
 export async function getSignupGiftStatus(
   userId: string,
 ): Promise<{ status: SignupGiftStatus; remainingDays: number }> {
-  const result = await query<{ expires_at: number | string; consumed: boolean }>(
-    `SELECT s.expires_at,
+  const result = await query<{
+    expires_at: number | string;
+    started_at: number | string;
+    status: string;
+    consumed: boolean;
+  }>(
+    `SELECT s.expires_at,s.started_at,s.status,
             EXISTS (
               SELECT 1 FROM export_transactions et
-              WHERE et.user_id = s.user_id AND et.status = 'confirmed'
+              WHERE et.user_id = s.user_id::text AND et.status = 'confirmed'
+                AND et.created_at >= s.started_at AND et.created_at < s.expires_at
+                AND (et.export_type='clean-trial' OR et.export_type='clean')
             ) AS consumed
      FROM subscriptions s
      WHERE s.user_id = $1 AND s.plan_id = $2
@@ -55,14 +61,33 @@ export async function getSignupGiftStatus(
     [userId, TRIAL_PLAN_ID],
   );
   const gift = result.rows[0];
-  if (!gift || Number(gift.expires_at) <= Date.now()) {
+  const now = Date.now();
+  if (!gift || Number(gift.started_at) > now) {
+    return { status: 'unavailable', remainingDays: 0 };
+  }
+  if (Number(gift.expires_at) <= now) {
     return { status: 'expired', remainingDays: 0 };
   }
-  const remainingDays = Math.max(
-    0,
-    Math.ceil((Number(gift.expires_at) - Date.now()) / (24 * 60 * 60 * 1000)),
-  );
-  return { status: gift.consumed ? 'consumed' : 'available', remainingDays };
+  if (gift.status !== 'active') {
+    return { status: 'unavailable', remainingDays: 0 };
+  }
+  const remainingDays = Math.ceil((Number(gift.expires_at) - now) / 86_400_000);
+  if (gift.consumed) {
+    return { status: 'consumed', remainingDays };
+  }
+  // Respect reservations and other active coverage. A gift record alone
+  // is not proof that the next export can use it.
+  const balance = await getCreditBalance(userId);
+  if (balance.planId !== TRIAL_PLAN_ID) {
+    return { status: 'unavailable', remainingDays: 0 };
+  }
+  return {
+    status:
+      balance.monthlyUsed < balance.monthlyLimit && balance.dailyUsed < balance.dailyLimit
+        ? 'available'
+        : 'pending',
+    remainingDays,
+  };
 }
 
 export async function isTrialActive(userId: string): Promise<boolean> {

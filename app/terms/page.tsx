@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { getCleanExportCreditCost } from '@/lib/export-products';
+import { EXPORT_TOKEN_EXPIRY_SECONDS, RETRY_WINDOW_MINUTES } from '@/lib/pricing/exportCredits';
 import SiteShell from '@/components/ui/SiteShell';
 import { buildMetadata } from '@/lib/seo';
 
@@ -18,14 +21,43 @@ export default function TermsPage() {
           این صفحه چارچوب استفاده از جعبه ابزار فارسی را مشخص می‌کند. استفاده از سایت به معنی پذیرش
           این قوانین است.
         </p>
-        <p className="text-xs text-(--text-muted)">آخرین به‌روزرسانی: ۲۳ خرداد ۱۴۰۵</p>
+        <p className="text-xs text-(--text-muted)">آخرین به‌روزرسانی: ۶ دی ۱۴۰۵</p>
       </header>
 
-      <section className="section-surface p-6 md:p-8 space-y-5">
+      <section id="professional-files" className="section-surface p-6 md:p-8 space-y-5">
         <h2 className="text-xl font-black text-(--text-primary)">۱. شرایط عمومی</h2>
         <ul className="space-y-3 text-sm leading-7 text-(--text-secondary)">
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
-            استفاده از ابزارهای این سایت رایگان است و نیازی به ثبت‌نام ندارد.
+            استفاده از ابزارهای پایه رایگان است. برای خرید و دریافت خروجی حرفه‌ای به حساب کاربری و
+            اعتبار کافی نیاز دارید. پیش از خرید، مبلغ، مدت اعتبار و سقف روزانه را در{' '}
+            <Link href="/pricing" className="text-primary underline">
+              تعرفه‌ها
+            </Link>{' '}
+            بررسی کنید.
+          </li>
+          <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
+            خروجی بدون واترمارک فاکتور، رزومه یا گواهی{' '}
+            {getCleanExportCreditCost('business').toLocaleString('fa-IR')} اعتبار و هر قرارداد{' '}
+            {getCleanExportCreditCost('lease-agreement').toLocaleString('fa-IR')} اعتبار مصرف
+            می‌کند. قالب فایل رایگان هر ابزار را پیش از تکمیل فرم ببینید. مجوز فنی ساخت فایل{' '}
+            {EXPORT_TOKEN_EXPIRY_SECONDS.toLocaleString('fa-IR')} ثانیه اعتبار دارد. تکرار خروجی
+            همان ابزار تا {RETRY_WINDOW_MINUTES.toLocaleString('fa-IR')} دقیقه پس از اولین خروجی
+            موفق، اعتبار دیگری مصرف نمی‌کند. تاریخ انقضای طرح و مانده اعتبار در{' '}
+            <Link href="/account" className="text-primary underline">
+              حساب کاربری
+            </Link>{' '}
+            نمایش داده می‌شود.
+          </li>
+          <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
+            اگر مبلغ کسر شد یا وضعیت پرداخت نامشخص بود، دوباره پرداخت نکنید. وضعیت و رسید را در{' '}
+            <Link href="/account#payment-history" className="text-primary underline">
+              تاریخچهٔ پرداخت‌ها
+            </Link>{' '}
+            بررسی کنید. برای پیگیری پرداخت، اختلاف در اعتبار یا درخواست بازگشت وجه از{' '}
+            <Link href="/support" className="text-primary underline">
+              پشتیبانی
+            </Link>{' '}
+            کمک بگیرید. رمز و اطلاعات کارت را ارسال نکنید.
           </li>
           <li className="rounded-md border border-(--border-light) bg-(--surface-1) p-4">
             مسئولیت صحت ورودی‌ها و خروجی‌ها بر عهده کاربر است. خروجی‌ها برای تصمیم‌گیری اولیه هستند.

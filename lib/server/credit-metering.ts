@@ -95,6 +95,7 @@ export type CreditCheckResult = {
   dailyUsed: number;
   dailyLimit: number;
   retryToken?: string;
+  inProgress?: boolean;
   error?: string;
   upgradeUrl?: string;
 };
@@ -262,28 +263,48 @@ export async function getOrCreateBalance(
   });
 }
 
+// Read both states in one snapshot. A confirmation between separate "reserved"
+// and "confirmed" queries must not look like permission for a second debit.
+async function recentExport(
+  userId: string,
+  product: string,
+  read: typeof query,
+  at: number,
+  includePending: boolean,
+) {
+  const cutoff = at - RETRY_WINDOW_MINUTES * 60_000;
+  const result = await read<
+    Pick<CreditTransactionRow, 'id' | 'status' | 'credit_cost'> & { effective_at: number | string }
+  >(
+    `SELECT id,status,credit_cost,COALESCE(completed_at,created_at) AS effective_at FROM export_transactions
+     WHERE user_id=$1 AND product=$2 AND credit_cost>0 AND
+       ((status = 'confirmed' AND COALESCE(completed_at,created_at)>$3
+          AND ($5 OR COALESCE(completed_at,created_at)<=$4))
+        OR ($5 AND status='reserved'))
+     ORDER BY (status = 'confirmed') DESC, COALESCE(completed_at,created_at) DESC LIMIT 1`,
+    [userId, product, cutoff, at, includePending],
+  );
+  const previous = result.rows[0];
+  if (!previous || previous.credit_cost <= 0) {
+    return null;
+  }
+  // Confirmation can race the initial balance sample. Compare with the time
+  // after the read, without granting a retry for an invalid future timestamp.
+  const asOf = includePending ? nowMs() : at;
+  if (previous.status === 'confirmed' && Number(previous.effective_at) <= asOf) {
+    return { confirmed: true, id: previous.id } as const;
+  }
+  return { confirmed: false } as const;
+}
+
 export async function checkRetryWindow(
   userId: string,
   product: string,
   read: typeof query = query,
   at: number = nowMs(),
-): Promise<string | null> {
-  const cutoff = at - RETRY_WINDOW_MINUTES * 60 * 1000;
-  const result = await read<CreditTransactionRow>(
-    `SELECT id, user_id, product, credit_cost, status, created_at
-     FROM export_transactions
-     WHERE user_id = $1 AND product = $2 AND status = 'confirmed' AND created_at > $3
-     ORDER BY created_at DESC LIMIT 1`,
-    [userId, product, cutoff],
-  );
-
-  if (result.rowCount && result.rowCount > 0) {
-    const tx = result.rows[0];
-    if (tx && tx.credit_cost > 0) {
-      return tx.id;
-    }
-  }
-  return null;
+) {
+  const tx = await recentExport(userId, product, read, at, false);
+  return tx?.confirmed ? tx.id : null;
 }
 
 async function activeCreditSnapshot(userId: string, product?: string) {
@@ -303,8 +324,8 @@ async function activeCreditSnapshot(userId: string, product?: string) {
     if (Number(subscription.expires_at) <= sampledAt) {
       return undefined;
     }
-    const retryTxId = product ? await checkRetryWindow(userId, product, q, sampledAt) : null;
-    return { balance, planId, retryTxId };
+    const previous = product ? await recentExport(userId, product, q, sampledAt, true) : null;
+    return { balance, planId, previous, expiresAt: Number(subscription.expires_at) };
   });
 }
 
@@ -322,18 +343,18 @@ export async function checkCredits(userId: string, product: string): Promise<Cre
       upgradeUrl: '/pricing',
     };
   }
-  const { balance, retryTxId, planId } = snapshot;
+  const { balance, previous, planId } = snapshot;
   const creditCost = getCleanExportCreditCost(product);
 
-  if (retryTxId) {
+  if (previous) {
     return {
-      allowed: true,
+      allowed: previous.confirmed,
       creditsRemaining: Math.max(0, balance.monthly_limit - balance.monthly_used),
       monthlyUsed: balance.monthly_used,
       monthlyLimit: balance.monthly_limit,
       dailyUsed: balance.daily_used,
       dailyLimit: balance.daily_limit,
-      retryToken: retryTxId,
+      ...(previous.confirmed ? { retryToken: previous.id } : { inProgress: true }),
     };
   }
 
@@ -380,10 +401,22 @@ export async function checkCredits(userId: string, product: string): Promise<Cre
   };
 }
 
+type Reservation = { reservationId: string; creditsRemaining: number };
+type ReservationOrRetry =
+  | Reservation
+  | { retry: true; reservationId?: never; creditsRemaining: number };
+
+export function reserveCredit(userId: string, product: string): Promise<Reservation>;
+export function reserveCredit(
+  userId: string,
+  product: string,
+  options: { respectRetryWindow: true },
+): Promise<ReservationOrRetry>;
 export async function reserveCredit(
   userId: string,
   product: string,
-): Promise<{ reservationId: string; creditsRemaining: number }> {
+  options?: { respectRetryWindow: true },
+): Promise<ReservationOrRetry> {
   const creditCost = getCleanExportCreditCost(product);
   return withTransaction(async (q) => {
     const owner = await q('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
@@ -402,6 +435,17 @@ export async function reserveCredit(
       throw new Error('No active subscription');
     }
     const creditsRemaining = Math.max(0, balance.monthly_limit - balance.monthly_used);
+    if (options?.respectRetryWindow) {
+      // The advisory check before POST may already be stale. Spend only while
+      // holding the owner lock and after checking this product again.
+      const prior = await recentExport(userId, product, q, sampledAt, true);
+      if (prior?.confirmed) {
+        return { retry: true, creditsRemaining };
+      }
+      if (prior) {
+        throw Object.assign(new Error('Export already in progress'), { creditsRemaining });
+      }
+    }
     if (creditCost > creditsRemaining) {
       throw Object.assign(new Error('Monthly credit limit exceeded'), { creditsRemaining });
     }
@@ -565,10 +609,18 @@ export async function getCreditBalance(userId: string): Promise<{
   dailyUsed: number;
   dailyLimit: number;
   planId: string;
+  expiresAt: number | null;
 }> {
   const snapshot = await activeCreditSnapshot(userId);
   if (!snapshot) {
-    return { monthlyUsed: 0, monthlyLimit: 0, dailyUsed: 0, dailyLimit: 0, planId: 'free' };
+    return {
+      monthlyUsed: 0,
+      monthlyLimit: 0,
+      dailyUsed: 0,
+      dailyLimit: 0,
+      planId: 'free',
+      expiresAt: null,
+    };
   }
   const { balance, planId } = snapshot;
   return {
@@ -577,5 +629,6 @@ export async function getCreditBalance(userId: string): Promise<{
     dailyUsed: balance.daily_used,
     dailyLimit: balance.daily_limit,
     planId,
+    expiresAt: snapshot.expiresAt,
   };
 }

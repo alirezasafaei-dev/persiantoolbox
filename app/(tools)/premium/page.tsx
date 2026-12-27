@@ -1,7 +1,8 @@
 import { headers } from 'next/headers';
 import { getUserFromRequest } from '@/lib/server/auth';
 import { redirect } from 'next/navigation';
-import { SUBSCRIPTION_PLANS } from '@/lib/subscriptionPlans';
+import { getStrictResolvedPricing } from '@/lib/server/pricingStorage';
+import { purchasePlans } from '@/lib/pricing/purchase';
 import PremiumPageClient from './PremiumPageClient';
 import { siteUrl, buildMetadata } from '@/lib/seo';
 
@@ -24,5 +25,9 @@ export default async function PremiumPage() {
     redirect('/account?redirect=/premium');
   }
 
-  return <PremiumPageClient plans={SUBSCRIPTION_PLANS} />;
+  const pricing = await getStrictResolvedPricing().catch(() => null);
+  if (!pricing) {
+    return <p role="alert">دریافت قیمت‌ها ممکن نیست. کمی بعد دوباره تلاش کنید.</p>;
+  }
+  return <PremiumPageClient plans={purchasePlans(pricing, 'monthly')} />;
 }

@@ -4,6 +4,10 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui';
 import Button from '@/shared/ui/Button';
+import CreditBalancePanel from '../monetization/CreditBalancePanel';
+import type { PublicPricingConfig } from '@/lib/pricing/pricingConfig';
+import { purchasePath, purchasePlans } from '@/lib/pricing/purchase';
+import { formatPrice } from '@/lib/pricing/exportCredits';
 
 type SubscriptionInfo = {
   id: string;
@@ -23,6 +27,7 @@ type UsageInfo = {
 type UsageDay = { date: string; count: number };
 
 type Props = {
+  pricing: PublicPricingConfig | null;
   subscription: SubscriptionInfo | null;
   usage: UsageInfo;
 };
@@ -82,8 +87,8 @@ function getUsageBarColor(percentage: number): string {
 
 const PERSIAN_WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
 
-function getUsageHistoryMax(counts: number[]): number {
-  return Math.max(...counts, 10);
+function getUsageHistoryMax(counts: number[], limit: number): number {
+  return Math.max(...counts, limit);
 }
 
 function formatDatePersian(dateStr: string): string {
@@ -94,7 +99,9 @@ function formatDatePersian(dateStr: string): string {
   return `${weekday} ${dayOfMonth.toLocaleString('fa-IR')}`;
 }
 
-export default function SubscriptionPageClient({ subscription, usage }: Props) {
+export default function SubscriptionPageClient({ subscription, usage, pricing }: Props) {
+  const monthly = pricing ? purchasePlans(pricing, 'monthly') : [];
+  const yearly = pricing ? purchasePlans(pricing, 'yearly') : [];
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [liveUsage, setLiveUsage] = useState(usage);
@@ -166,7 +173,10 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
 
   const historyCounts = useMemo(() => usageHistory.map((d) => d.count), [usageHistory]);
 
-  const historyMax = useMemo(() => getUsageHistoryMax(historyCounts), [historyCounts]);
+  const historyMax = useMemo(
+    () => getUsageHistoryMax(historyCounts, usage.freeDailyLimit),
+    [historyCounts, usage.freeDailyLimit],
+  );
 
   const averageUsage = useMemo(() => {
     if (historyCounts.length === 0) {
@@ -270,13 +280,20 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
             <div className="space-y-3">
               <div className="text-lg font-semibold text-(--text-secondary)">کاربر رایگان</div>
               <p className="text-sm text-(--text-muted)">
-                با ارتقا به اشتراک ویژه از محدودیت‌ها رها شوید
+                سهمیهٔ استفاده از ابزارها جدا از اعتبار خروجی حرفه‌ای است.
               </p>
             </div>
           )}
 
-          <Link href="/pricing">
-            <Button className="w-full">{subscription ? 'تغییر پلن' : '⭐ ارتقا به پرو'}</Button>
+          <CreditBalancePanel
+            key={subscription?.id ?? 'free'}
+            planId={subscription?.id ?? 'free'}
+          />
+          <Link
+            className="block rounded-md bg-primary p-3 text-center font-semibold text-(--text-inverted)"
+            href="/pricing"
+          >
+            {subscription ? 'تغییر پلن' : 'مشاهدهٔ تعرفه‌ها'}
           </Link>
 
           {subscription ? (
@@ -327,7 +344,7 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
 
         <Card className="p-6 space-y-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-(--text-primary)">مصرف امروز</h2>
+            <h2 className="text-lg font-bold text-(--text-primary)">استفاده از ابزارها در امروز</h2>
             <button
               type="button"
               onClick={() => void handleRefresh()}
@@ -351,7 +368,9 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
           {liveUsage.isPremium ? (
             <div className="space-y-3">
               <div className="text-3xl font-black text-primary">∞</div>
-              <p className="text-sm text-(--text-muted)">استفاده نامحدود — بدون محدودیت روزانه</p>
+              <p className="text-sm text-(--text-muted)">
+                استفاده از ابزارها سقف روزانه ندارد. خروجی حرفه‌ای همچنان به اعتبار نیاز دارد.
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -385,7 +404,7 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
                 <div className="rounded-md bg-[var(--color-warning, #f59e0b)]/10 border border-[var(--color-warning, #f59e0b)]/20 p-3 text-sm text-[var(--color-warning, #f59e0b)]">
                   {usagePercentage >= 100
                     ? 'مصرف روزانه شما به پایان رسیده است. فردا دوباره تلاش کنید یا اشتراک خود را ارتقا دهید.'
-                    : 'مصرف روزانه شما رو به اتمام است. برای استفاده نامحدود اشتراک بگیرید.'}
+                    : 'مصرف روزانه شما رو به اتمام است. تعرفه‌ها را ببینید.'}
                 </div>
               )}
             </div>
@@ -417,7 +436,7 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
                 <div className="absolute inset-0 flex items-end gap-1.5 px-1" dir="rtl">
                   {usageHistory.map((day) => {
                     const barHeight = historyMax > 0 ? (day.count / historyMax) * 100 : 0;
-                    const atLimit = day.count >= 10;
+                    const atLimit = day.count >= usage.freeDailyLimit;
                     let barColorVar = 'var(--color-primary)';
                     if (atLimit) {
                       barColorVar = 'var(--color-danger)';
@@ -449,7 +468,7 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
                 <div
                   className="absolute inset-x-0 border-t border-dashed border-[var(--color-warning, #f59e0b)]"
                   style={{
-                    bottom: `${(10 / historyMax) * 100}%`,
+                    bottom: `${(usage.freeDailyLimit / historyMax) * 100}%`,
                   }}
                 >
                   <span className="absolute left-0 -top-4 text-xs text-[var(--color-warning, #f59e0b)]">
@@ -491,7 +510,8 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
               <span className="font-black text-primary">
                 {averageUsage.toLocaleString('fa-IR')}
               </span>{' '}
-              بار در روز از ابزارها استفاده کردید. با اشتراک حرفه‌ای، بدون محدودیت استفاده کنید.
+              بار در روز از ابزارها استفاده کردید. سهمیهٔ ابزارها و اعتبار خروجی را جداگانه بررسی
+              کنید.
             </p>
             <Link href="/pricing">
               <Button>⭐ ارتقا به پرو</Button>
@@ -503,43 +523,48 @@ export default function SubscriptionPageClient({ subscription, usage }: Props) {
       <div className="max-w-4xl mx-auto">
         <Card className="p-6 space-y-4">
           <h2 className="text-lg font-bold text-(--text-primary)">مقایسه پلن‌ها</h2>
-          <div className="grid gap-4 md:grid-cols-3 text-sm">
-            <div className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 space-y-2">
-              <div className="font-bold text-(--text-primary)">کاربر رایگان</div>
-              <div className="text-xl font-black text-(--text-primary)">
-                ۰ <span className="text-xs font-normal text-(--text-muted)">تومان</span>
-              </div>
-              <ul className="space-y-1 text-(--text-secondary)">
-                <li>۱۰ استفاده ابزار در روز</li>
-                <li>ابزارهای پایه</li>
-                <li>با تبلیغات</li>
-              </ul>
-            </div>
-            <div className="rounded-md border-2 border-primary bg-(--surface-1) p-4 space-y-2 relative">
-              <div className="absolute -top-3 right-4 bg-primary text-(--text-inverted) px-3 py-1 rounded-full text-xs font-bold">
-                پیشنهادی
-              </div>
-              <div className="font-bold text-(--text-primary)">پلن پایه</div>
-              <div className="text-xl font-black text-primary">
-                ۹۹.۰۰۰ <span className="text-xs font-normal text-(--text-muted)">تومان/ماه</span>
-              </div>
-              <ul className="space-y-1 text-(--text-secondary)">
-                <li>استفاده نامحدود ابزار</li>
-                <li>ابزارهای PDF و تصویر</li>
-                <li>بدون تبلیغات</li>
-              </ul>
-            </div>
-            <div className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 space-y-2">
-              <div className="font-bold text-(--text-primary)">پلن حرفه‌ای</div>
-              <div className="text-xl font-black text-(--text-primary)">
-                ۱۹۹.۰۰۰ <span className="text-xs font-normal text-(--text-muted)">تومان/ماه</span>
-              </div>
-              <ul className="space-y-1 text-(--text-secondary)">
-                <li>تمام امکانات پایه</li>
-                <li>داشبورد مالی و گزارش PDF</li>
-                <li>پشتیبانی اختصاصی</li>
-              </ul>
-            </div>
+          <p className="text-sm text-(--text-secondary)">
+            حساب رایگان • {usage.freeDailyLimit.toLocaleString('fa-IR')} استفاده از ابزارها در روز.
+            این سهمیه اعتبار خروجی نیست.
+          </p>
+          {!pricing && <p role="alert">دریافت قیمت‌ها ممکن نیست. کمی بعد دوباره تلاش کنید.</p>}
+          <div className="grid gap-4 sm:grid-cols-2 text-sm">
+            {monthly.map((plan) => {
+              const annual = yearly.find((option) => option.id === plan.id);
+              return (
+                <article
+                  key={plan.id}
+                  className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 space-y-2"
+                >
+                  <h3 className="font-bold text-(--text-primary)">{plan.title}</h3>
+                  <p>
+                    {plan.monthlyCredits.toLocaleString('fa-IR')} اعتبار
+                    {plan.id === 'pack-3' ? ' در کل بسته' : ' در ماه'} و حداکثر{' '}
+                    {plan.dailyLimit.toLocaleString('fa-IR')} خروجی در روز
+                  </p>
+                  <Link
+                    className="block text-primary underline py-2"
+                    href={purchasePath('/account', { fromPricing: true, selectedPlanId: plan.id })}
+                  >
+                    {formatPrice(plan.price)} تومان برای {plan.periodDays.toLocaleString('fa-IR')}{' '}
+                    روز
+                  </Link>
+                  {annual ? (
+                    <Link
+                      className="block text-primary underline py-2"
+                      href={purchasePath('/account', {
+                        fromPricing: true,
+                        yearlyPricing: true,
+                        selectedPlanId: plan.id,
+                      })}
+                    >
+                      {formatPrice(annual.price)} تومان برای{' '}
+                      {annual.periodDays.toLocaleString('fa-IR')} روز
+                    </Link>
+                  ) : null}
+                </article>
+              );
+            })}
           </div>
         </Card>
       </div>

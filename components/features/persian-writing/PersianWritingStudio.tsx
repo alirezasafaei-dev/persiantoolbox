@@ -439,14 +439,7 @@ export default function PersianWritingStudio() {
       </div>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="writing"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="writing" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

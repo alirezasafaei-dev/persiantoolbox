@@ -1,4 +1,5 @@
 import FeatureDisabledPage from '@/components/features/availability/FeatureDisabledPage';
+import { readPurchaseContext } from '@/lib/pricing/purchase';
 import AccountPage from '@/components/features/monetization/AccountPage';
 import { phoneOtpEnabled } from '@/lib/server/transactional-sms';
 import SiteShell from '@/components/ui/SiteShell';
@@ -13,7 +14,7 @@ export const metadata = featurePageMetadata('account', {
 export default async function AccountRoute({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string | string[]; billing?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!isFeatureEnabled('account')) {
     return (
@@ -23,14 +24,20 @@ export default async function AccountRoute({
     );
   }
 
-  const { from, billing } = await searchParams;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    if (typeof value === 'string') {
+      params.set(key, value);
+    } else {
+      for (const entry of value ?? []) {
+        params.append(key, entry);
+      }
+    }
+  }
+  const context = readPurchaseContext(params);
   return (
     <SiteShell>
-      <AccountPage
-        phoneEnabled={phoneOtpEnabled()}
-        fromPricing={from === 'pricing'}
-        yearlyPricing={from === 'pricing' && billing === 'yearly'}
-      />
+      <AccountPage phoneEnabled={phoneOtpEnabled()} key={JSON.stringify(context)} {...context} />
     </SiteShell>
   );
 }

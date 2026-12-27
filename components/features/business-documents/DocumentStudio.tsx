@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useExportToken } from '@/shared/hooks/useExportToken';
 import { useExportFunnel } from '@/shared/analytics/useExportFunnel';
 import type {
@@ -32,7 +33,6 @@ import {
   validateDocumentSettings,
 } from '@/lib/business-documents/details';
 import { tehranToday } from '@/features/date-tools/days-until';
-import { EXPORT_PRODUCT_CONFIG } from '@/lib/export-products';
 import DocumentSteps from '@/components/features/DocumentSteps';
 import DocumentDraftControls from '@/components/features/DocumentDraftControls';
 import type { DocumentIdentity } from '@/lib/document-draft-session';
@@ -412,11 +412,7 @@ export default function DocumentStudio({
               : 'فاکتورساز و رسیدساز'}
           </h1>
         </div>
-        <p className="text-sm text-(--text-muted)">
-          چاپ و HTML با واترمارک رایگان است. دانلود مستقیم PDF و Word با اشتراک یا اعتبار انجام
-          می‌شود. در حالت اعتباری هزینه خروجی این ابزار{' '}
-          {EXPORT_PRODUCT_CONFIG.business.cleanExportCredits.toLocaleString('fa-IR')} اعتبار است.
-        </p>
+        <ExportTerms product="business" />
       </div>
 
       <DocumentSteps labels={STEP_ORDER.map((s) => stepLabels[s])} current={stepIndex} />
@@ -903,14 +899,7 @@ export default function DocumentStudio({
       </div>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="business"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="business" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

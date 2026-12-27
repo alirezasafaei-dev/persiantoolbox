@@ -4,6 +4,8 @@ import { POST as checkout } from '@/app/api/subscription/checkout/route';
 import { POST as recovery } from '@/app/api/subscription/recovery/route';
 import { GET as callback, POST as confirm } from '@/app/api/subscription/confirm/route';
 import { GET as history } from '@/app/api/payments/history/route';
+import type * as catalog from '@/lib/server/subscriptionPlans';
+import type { PlanId } from '@/lib/subscriptionPlans';
 import type { NextRequest } from 'next/server';
 import { query } from '@/lib/server/db';
 import { up as prepareCreditFixture } from '@/lib/server/migrations/add-export-credits';
@@ -11,7 +13,7 @@ import { getCreditBalance } from '@/lib/server/credit-metering';
 import { getPaymentReceipt } from '@/lib/payments/payment-followup';
 import * as paymentSession from '@/lib/payments/subscription-payment-session';
 
-const fixture = vi.hoisted(() => ({ userId: '', annualEnabled: true }));
+const fixture = vi.hoisted(() => ({ userId: '', annualEnabled: true, realCatalog: false }));
 vi.mock('@/lib/pricing/annual-rollout', () => ({
   isAnnualCheckoutEnabled: () => fixture.annualEnabled,
 }));
@@ -23,12 +25,18 @@ vi.mock('@/lib/server/rateLimit', () => ({
   rateLimit: async () => ({ allowed: true }),
 }));
 vi.mock('@/lib/server/subscriptionPlans', () => ({
-  getPlanByIdAsync: async (id: string) => ({
-    id,
-    title: 'fixture',
-    price: id === 'basic' ? 99000 : 250,
-    periodDays: 30,
-  }),
+  getPlanByIdAsync: async (id: string) =>
+    fixture.realCatalog
+      ? (await vi.importActual<typeof catalog>('@/lib/server/subscriptionPlans')).getPlanByIdAsync(
+          id as PlanId,
+          'checkout',
+        )
+      : {
+          id,
+          title: 'fixture',
+          price: id === 'basic' ? 99000 : 250,
+          periodDays: 30,
+        },
 }));
 
 const database = process.env['PT347_TEST_DATABASE_URL'];
@@ -108,6 +116,7 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(start);
     fixture.userId = randomUUID();
+    fixture.realCatalog = false;
     fixture.annualEnabled = true;
     await query(
       'INSERT INTO users (id, email, password_hash, created_at) VALUES ($1, $2, $3, $4)',
@@ -209,6 +218,59 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
     expect(await outcome(payment.id)).toBe('confirmed');
     return payment;
   };
+
+  it.each([
+    ['pack-3', 49000, 30, 3, 3],
+    ['basic', 99000, 30, 10, 3],
+    ['standard', 199000, 30, 120, 10],
+    ['pro', 399000, 30, 500, 30],
+    ['team', 999000, 30, 3000, 200],
+    ['basic', 890000, 365, 10, 3],
+    ['standard', 1790000, 365, 120, 10],
+    ['pro', 3590000, 365, 500, 30],
+  ] as const)(
+    'matches quote, simulated gateway, entitlement, receipt and owner for %s at %i Toman',
+    async (planId, amountToman, periodDays, monthlyLimit, dailyLimit) => {
+      fixture.realCatalog = true;
+      expectedGatewayAmount = amountToman * 10;
+      verifyResponseAmount = expectedGatewayAmount;
+      const billingPeriod = periodDays === 365 ? 'yearly' : 'monthly';
+      const order = { planId, billingPeriod, amountToman, periodDays };
+      expect((await checkout(request('/api/subscription/checkout', order))).status).toBe(200);
+      expect(sequence).toBe(1);
+      const payment = await newestPayment();
+      expect(await getPaymentReceipt(payment.id, randomUUID(), start)).toBeUndefined();
+      gatewayStatus = 'PAID';
+      await Promise.all([refresh(payment.id), refresh(payment.id)]);
+      expect(await deliveryCount()).toBe(1);
+      const active = await activeSubscription();
+      expect(active?.['plan_id']).toBe(planId);
+      expect(Number(active?.['expires_at'])).toBe(start + periodDays * 86400_000);
+      expect(await getCreditBalance(fixture.userId)).toMatchObject({
+        planId,
+        monthlyLimit,
+        dailyLimit,
+        monthlyUsed: 0,
+      });
+      expect((await historyRows())[0]).toMatchObject({
+        amount: amountToman,
+        currency: 'TOMAN',
+        planId,
+        status: 'completed',
+        delivered: true,
+      });
+      expect(await getPaymentReceipt(payment.id, fixture.userId, start)).toMatchObject({
+        amount_toman: amountToman,
+        plan_id: planId,
+        period_days: periodDays,
+        delivered: true,
+      });
+      const otherOwner = randomUUID();
+      expect(await getPaymentReceipt(payment.id, otherOwner, start)).toBeUndefined();
+      fixture.userId = otherOwner;
+      expect(await historyRows()).toEqual([]);
+    },
+  );
 
   it('creates annual Basic 890000 IRT, fulfills 365 days once and keeps monthly credits', async () => {
     setAnnualAmount();

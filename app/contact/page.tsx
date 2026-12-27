@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { BRAND } from '@/lib/brand';
+import { contactPhoneHref } from '@/lib/siteSettings';
 import SiteShell from '@/components/ui/SiteShell';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { buildMetadata, siteUrl } from '@/lib/seo';
@@ -43,7 +45,8 @@ export default async function ContactPage() {
           <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5 space-y-2">
             <h2 className="text-sm font-bold text-(--text-primary)">تلفن</h2>
             <a
-              href={`tel:${settings.contactPhone.replace(/\D/g, '')}`}
+              href={contactPhoneHref(settings.contactPhone)}
+              dir="ltr"
               className="text-sm text-(--text-muted) hover:text-primary"
             >
               {settings.contactPhone}
@@ -68,12 +71,12 @@ export default async function ContactPage() {
           </p>
           <div className="flex flex-wrap gap-3">
             <a
-              href="https://t.me/persiantoolbox"
+              href={BRAND.supportTelegramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-bold text-(--text-inverted) hover:opacity-90 transition-opacity"
             >
-              تلگرام — @persiantoolbox
+              پشتیبانی تلگرام
             </a>
             <a
               href={`mailto:${settings.contactEmail}`}

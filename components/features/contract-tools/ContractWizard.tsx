@@ -20,6 +20,7 @@ import ContractPreview from './ContractPreview';
 import ExportPanel, { productForContract } from './ExportPanel';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import DraftHistory from './DraftHistory';
 import { saveDraft, createDraftId, type DraftRecord } from '@/lib/contract-tools/draft-storage';
 import Link from 'next/link';
@@ -256,6 +257,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
         </p>
       </div>
 
+      {product ? <ExportTerms product={product} draft="TXT و PDF" /> : null}
       <nav aria-label="مراحل قرارداد" className="space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {STEP_ORDER.map((s, i) => (
@@ -500,14 +502,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
         </div>
       </Modal>
       {showUpgrade && product ? (
-        <UpgradeModal
-          product={product}
-          onClose={() => setShowUpgrade(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgrade(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product={product} onClose={() => setShowUpgrade(false)} />
       ) : null}
       <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5 text-center space-y-2">
         <p className="text-xs text-(--text-muted) leading-5">{DISCLAIMER}</p>

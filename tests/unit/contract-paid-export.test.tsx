@@ -396,3 +396,24 @@ it('does not present a lost confirmation as a successful charge or cancel a deli
   expect(click).toHaveBeenCalledTimes(1);
   expect(await screen.findByText(/ثبت مصرف اعتبار تأیید نشد/)).toBeInTheDocument();
 });
+
+it.each(cases)(
+  '%s describes the free HTML draft and paid file terms before collecting contract data',
+  (_product, _directory, Form) => {
+    const requests = mockApi(false);
+    render(<Form />);
+    expect(requests).toHaveLength(0);
+    const disclosure = screen.getByRole('note', { name: 'شرایط دریافت فایل' });
+    expect(disclosure).toHaveTextContent('HTML');
+    expect(disclosure).toHaveTextContent('رایگان');
+    expect(disclosure).toHaveTextContent('۲ اعتبار');
+    expect(disclosure).toHaveTextContent('۳۰ دقیقه');
+    expect(disclosure).toHaveTextContent('PDF');
+    expect(disclosure).toHaveTextContent('Word');
+    const first = document.querySelector('input:not([type=hidden])');
+    expect(first).not.toBeNull();
+    expect(
+      disclosure.compareDocumentPosition(first!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+);

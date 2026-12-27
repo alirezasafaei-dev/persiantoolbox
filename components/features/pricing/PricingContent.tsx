@@ -1,17 +1,22 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { isFeatureEnabled } from '@/lib/features/availability';
-import { isAnnualCheckoutEnabled } from '@/lib/pricing/annual-rollout';
+import { usePlanCheckout } from '@/shared/hooks/usePlanCheckout';
+import {
+  isAnnualPlan,
+  purchasePath,
+  purchasePlans,
+  type BillingPeriod,
+} from '@/lib/pricing/purchase';
+import CheckoutNotice from './CheckoutNotice';
+import CreditBalancePanel from '../monetization/CreditBalancePanel';
 import { formatPrice } from '@/lib/pricing/exportCredits';
 import { getYearlyMonthlyEquivalent, type PublicPricingConfig } from '@/lib/pricing/pricingConfig';
 import { usePricingConfig } from '@/shared/hooks/usePricingConfig';
 import type { CreditPlanId } from '@/lib/pricing/exportCredits';
 
-type BillingPeriod = 'monthly' | 'yearly';
-
 type TrialStatus = {
-  status: 'available' | 'consumed' | 'expired' | 'logged-out';
+  status: 'available' | 'consumed' | 'expired' | 'logged-out' | 'unavailable' | 'pending' | 'error';
   remainingDays: number;
   logged: boolean;
 };
@@ -20,72 +25,42 @@ type PricingContentProps = {
   initialPricing?: PublicPricingConfig;
 };
 
-type DisplayPlan = {
-  id: CreditPlanId;
-  title: string;
-  price: number;
-  periodDays: number;
-  monthlyCredits: number;
-  dailyLimit: number;
-  maxUsers: number;
-  topUpsAllowed: boolean;
-  tier: string;
-  recommended?: boolean;
-  priceLabel: string;
-  monthlyLabel?: string;
-};
-
-function buildSubscriptionPlans(
-  pricing: PublicPricingConfig,
-  period: BillingPeriod,
-): DisplayPlan[] {
-  const planIds: CreditPlanId[] = ['basic', 'standard', 'pro'];
-  const plans: DisplayPlan[] = [];
-  for (const planId of planIds) {
-    const plan = pricing.plans.find((entry) => entry.id === planId);
-    if (!plan) {
-      continue;
-    }
-    if (period === 'monthly') {
-      plans.push({
-        ...plan,
-        priceLabel: `${formatPrice(plan.price)} تومان`,
-        monthlyLabel: `${formatPrice(plan.price)} تومان / ماه`,
-        recommended: plan.recommended ?? planId === 'standard',
-      });
-      continue;
-    }
-    const yearlyPrice = pricing.yearlyPrices[planId];
-    if (!yearlyPrice || !Number.isSafeInteger(yearlyPrice)) {
-      continue;
-    }
-    plans.push({
+function buildSubscriptionPlans(pricing: PublicPricingConfig, period: BillingPeriod) {
+  return purchasePlans(pricing, period)
+    .filter((plan) => isAnnualPlan(plan.id))
+    .map((plan) => ({
       ...plan,
-      price: yearlyPrice,
-      periodDays: 365,
-      priceLabel: `${formatPrice(yearlyPrice)} تومان / سالانه`,
-      monthlyLabel: `${formatPrice(getYearlyMonthlyEquivalent(yearlyPrice))} تومان / ماه`,
-      recommended: plan.recommended ?? planId === 'standard',
-    });
-  }
-  return plans;
+      priceLabel: formatPrice(plan.price) + (period === 'yearly' ? ' تومان / سالانه' : ' تومان'),
+      monthlyLabel: `${formatPrice(
+        period === 'yearly' ? getYearlyMonthlyEquivalent(plan.price) : plan.price,
+      )} تومان / ماه`,
+      recommended: plan.recommended ?? plan.id === 'standard',
+    }));
 }
 
 export default function PricingContent({ initialPricing }: PricingContentProps) {
-  const { pricing } = usePricingConfig(initialPricing);
-  const billingActive = isFeatureEnabled('checkout');
-  const annualActive = isAnnualCheckoutEnabled();
-  const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    pricing,
+    loading: pricingLoading,
+    error: pricingError,
+  } = usePricingConfig(initialPricing);
+  const { billingActive, annualActive, loading, notice, blocked, handleCheckout } =
+    usePlanCheckout();
+  const [selected, setSelected] = useState<CreditPlanId>();
   const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>('monthly');
   const [trial, setTrial] = useState<TrialStatus | null>(null);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('billing') === 'yearly') {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('billing') === 'yearly') {
       setBillingPeriod('yearly');
     }
-    fetch('/api/trial', { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : { ok: false }))
+    const id = query.get('planId');
+    if (isAnnualPlan(id) || id === 'pack-3') {
+      setSelected(id);
+    }
+    fetch('/api/trial', { credentials: 'include', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { ok: false, guest: r.status === 401 }))
       .then((d) => {
         if (d.ok) {
           setTrial({
@@ -94,76 +69,37 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
             logged: true,
           });
         } else {
-          setTrial({ status: 'logged-out', remainingDays: 0, logged: false });
+          setTrial({ status: d.guest ? 'logged-out' : 'error', remainingDays: 0, logged: false });
         }
       })
-      .catch(() => setTrial({ status: 'logged-out', remainingDays: 0, logged: false }));
+      .catch(() => setTrial({ status: 'error', remainingDays: 0, logged: false }));
   }, []);
 
-  const pack3 = pricing.plans.find((plan) => plan.id === 'pack-3');
+  const pack3 = purchasePlans(pricing, 'monthly').find((plan) => plan.id === 'pack-3');
   const subscriptionPlans = useMemo(
     () => buildSubscriptionPlans(pricing, billingPeriod),
     [pricing, billingPeriod],
   );
 
-  const handleCheckout = async (
-    plan: { id: string; price: number; periodDays: number },
-    period: BillingPeriod,
-  ) => {
-    if (period === 'yearly' && !annualActive) {
-      return;
-    }
-    const planId = plan.id;
-    setError(null);
-    setLoading(planId);
-    try {
-      const meRes = await fetch('/api/auth/me?include=subscription', { cache: 'no-store' });
-      if (meRes.status === 401) {
-        window.location.href =
-          period === 'yearly' ? '/account?from=pricing&billing=yearly' : '/account?from=pricing';
-        return;
-      }
+  function select(period: BillingPeriod, planId?: CreditPlanId) {
+    setBillingPeriod(period);
+    setSelected(planId);
+    window.history.replaceState(
+      null,
+      '',
+      purchasePath('/pricing', {
+        fromPricing: true,
+        yearlyPricing: period === 'yearly',
+        ...(planId ? { selectedPlanId: planId } : {}),
+      }),
+    );
+  }
 
-      if (!meRes.ok) {
-        setError('بررسی نشست حساب ناموفق بود. لطفاً دوباره تلاش کنید.');
-        setLoading(null);
-        return;
-      }
-
-      const account = await meRes.json();
-      if (account.subscriptionState !== 'verified' || account.awaitingFulfillment !== false) {
-        setError('وضعیت خرید قبلی روشن نیست. دوباره پرداخت نکنید و وضعیت را در حساب بررسی کنید.');
-        setLoading(null);
-        return;
-      }
-
-      const res = await fetch('/api/subscription/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          planId,
-          billingPeriod: period,
-          amountToman: plan.price,
-          periodDays: plan.periodDays,
-        }),
-      });
-
-      const data = await res.json();
-      const redirectUrl = data.payUrl ?? data.checkoutUrl;
-      if (data.ok && redirectUrl) {
-        window.location.href = redirectUrl;
-      } else {
-        setError(data.errors?.[0] || data.error || 'خطا در ایجاد درخواست پرداخت.');
-        setLoading(null);
-      }
-    } catch {
-      setError('خطا در اتصال به سرور پرداخت.');
-      setLoading(null);
-    }
-  };
-
-  if (!pack3) {
-    return null;
+  if (pricingLoading) {
+    return <p role="status">در حال دریافت قیمت‌ها…</p>;
+  }
+  if (pricingError) {
+    return <p role="alert">{pricingError}</p>;
   }
 
   const getCheckoutLabel = (planId: string, defaultLabel: string) => {
@@ -202,10 +138,12 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
             <span className="text-success" aria-hidden="true">
               ✓
             </span>
-            بسته ۳ اعتباری با قیمت {pricing.pack3PriceFormatted} تومان
+            {pack3
+              ? `${pack3.title} با قیمت ${formatPrice(pack3.price)} تومان`
+              : 'تعرفه‌های اشتراک'}
           </span>
         </div>
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        <CheckoutNotice notice={notice} />
       </section>
 
       <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-6 space-y-4">
@@ -244,57 +182,68 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
         </div>
       </section>
 
-      <section className="space-y-4">
-        <div className="text-center space-y-2">
-          <h2 className="text-2xl font-black text-(--text-primary)">خرید تکی</h2>
-          <p className="text-sm text-(--text-secondary)">بسته اعتباری بدون اشتراک ماهانه</p>
-        </div>
-        <div className="rounded-lg border-2 border-primary bg-(--surface-1) p-6 space-y-5 relative shadow-strong">
-          <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-sm font-bold text-(--text-inverted)">
-            بهترین شروع
+      {trial?.logged ? <CreditBalancePanel pricing={pricing} /> : null}
+      {pack3 ? (
+        <section className="space-y-4">
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl font-black text-(--text-primary)">خرید تکی</h2>
+            <p className="text-sm text-(--text-secondary)">بسته اعتباری بدون اشتراک ماهانه</p>
           </div>
-          <div className="space-y-2 text-center">
-            <h3 className="text-xl font-bold text-(--text-primary)">{pack3.title}</h3>
-            <div className="flex items-baseline justify-center gap-1">
-              <span className="text-3xl font-black text-primary">{formatPrice(pack3.price)}</span>
-              <span className="text-sm text-(--text-muted)">تومان</span>
+          <div className="rounded-lg border-2 border-primary bg-(--surface-1) p-6 space-y-5 relative shadow-strong">
+            <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-sm font-bold text-(--text-inverted)">
+              بهترین شروع
             </div>
-            <p className="text-xs text-success font-semibold">بدون اشتراک ماهانه • بدون تعهد</p>
+            <div className="space-y-2 text-center">
+              <h3 className="text-xl font-bold text-(--text-primary)">{pack3.title}</h3>
+              {selected === 'pack-3' && (
+                <p className="text-sm font-bold text-primary">انتخاب شما</p>
+              )}
+              <div className="flex items-baseline justify-center gap-1">
+                <span className="text-3xl font-black text-primary">{formatPrice(pack3.price)}</span>
+                <span className="text-sm text-(--text-muted)">تومان</span>
+              </div>
+              <p className="text-xs text-success font-semibold">بدون اشتراک ماهانه • بدون تعهد</p>
+            </div>
+            <ul className="space-y-2 text-sm">
+              <li className="flex items-start gap-2">
+                <span className="text-success">✓</span>
+                <span>۳ اعتبار برای خروجی حرفه‌ای PDF یا Word</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-success">✓</span>
+                <span>بدون واترمارک</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-success">✓</span>
+                <span>فاکتور، رزومه و گواهی هرکدام ۱ اعتبار و هر قرارداد ۲ اعتبار</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-success">✓</span>
+                <span>محتوای سند در مرورگر می‌ماند. مصرف اعتبار در حساب ثبت می‌شود.</span>
+              </li>
+            </ul>
+            <button
+              type="button"
+              onClick={() => {
+                select('monthly', pack3.id);
+                void handleCheckout(pack3, 'monthly');
+              }}
+              disabled={blocked}
+              className="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-bold text-(--text-inverted) transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {getCheckoutLabel(pack3.id, 'خرید بسته ۳ اعتباری')}
+            </button>
           </div>
-          <ul className="space-y-2 text-sm">
-            <li className="flex items-start gap-2">
-              <span className="text-success">✓</span>
-              <span>۳ اعتبار برای خروجی حرفه‌ای PDF یا Word</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-success">✓</span>
-              <span>بدون واترمارک</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-success">✓</span>
-              <span>فاکتور، رزومه و گواهی هرکدام ۱ اعتبار و هر قرارداد ۲ اعتبار</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-success">✓</span>
-              <span>محتوای سند در مرورگر می‌ماند. مصرف اعتبار در حساب ثبت می‌شود.</span>
-            </li>
-          </ul>
-          <button
-            type="button"
-            onClick={() => handleCheckout(pack3, 'monthly')}
-            disabled={!billingActive || loading !== null}
-            className="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-bold text-(--text-inverted) transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {getCheckoutLabel(pack3.id, 'خرید بسته ۳ اعتباری')}
-          </button>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       <section className="text-center">
         <div className="inline-flex rounded-md border border-(--border-light) bg-(--surface-1) p-1">
           <button
             type="button"
-            onClick={() => setBillingPeriod('monthly')}
+            disabled={loading !== null}
+            aria-pressed={billingPeriod === 'monthly'}
+            onClick={() => select('monthly')}
             className={`rounded-sm px-6 py-2 text-sm font-bold transition-all ${
               billingPeriod === 'monthly'
                 ? 'bg-primary text-(--text-inverted)'
@@ -305,7 +254,9 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
           </button>
           <button
             type="button"
-            onClick={() => setBillingPeriod('yearly')}
+            disabled={loading !== null}
+            aria-pressed={billingPeriod === 'yearly'}
+            onClick={() => select('yearly')}
             className={`rounded-sm px-6 py-2 text-sm font-bold transition-all ${
               billingPeriod === 'yearly'
                 ? 'bg-primary text-(--text-inverted)'
@@ -342,6 +293,9 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
               ) : null}
               <div className="space-y-2">
                 <h2 className="text-xl font-bold text-(--text-primary)">{plan.title}</h2>
+                {selected === plan.id && (
+                  <p className="text-sm font-bold text-primary">انتخاب شما</p>
+                )}
                 <div className="flex items-baseline gap-1">
                   <span className="text-2xl font-black text-(--text-primary)">
                     {plan.priceLabel}
@@ -362,11 +316,11 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
               <ul className="space-y-2 text-sm">
                 <li className="flex items-start gap-2">
                   <span className="text-success">✓</span>
-                  <span>{plan.monthlyCredits} اعتبار در ماه</span>
+                  <span>{plan.monthlyCredits.toLocaleString('fa-IR')} اعتبار در ماه</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-success">✓</span>
-                  <span>حداکثر {plan.dailyLimit} خروجی در روز</span>
+                  <span>حداکثر {plan.dailyLimit.toLocaleString('fa-IR')} خروجی در روز</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-success">✓</span>
@@ -375,11 +329,12 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
               </ul>
               <button
                 type="button"
-                onClick={() => handleCheckout(plan, billingPeriod)}
+                onClick={() => {
+                  select(billingPeriod, plan.id);
+                  void handleCheckout(plan, billingPeriod);
+                }}
                 disabled={
-                  !billingActive ||
-                  loading !== null ||
-                  (billingPeriod === 'yearly' && !annualActive)
+                  !billingActive || blocked || (billingPeriod === 'yearly' && !annualActive)
                 }
                 className={`inline-flex w-full items-center justify-center rounded-md px-4 py-2.5 text-sm font-bold transition-all border ${
                   plan.recommended
@@ -400,6 +355,16 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
         خرید اعتبار تکمیلی برای اشتراک فعال فعلاً در دسترس نیست.
       </p>
 
+      {trial?.status === 'error' && (
+        <p role="status" className="text-center text-sm text-(--text-muted)">
+          بررسی وضعیت هدیه ممکن نیست. مانده اعتبار را در حساب بررسی کنید.
+        </p>
+      )}
+      {trial?.status === 'pending' && (
+        <p role="status" className="text-center text-sm text-(--text-muted)">
+          برای بررسی اعتبار قابل استفاده، وضعیت خروجی قبلی را در حساب ببینید.
+        </p>
+      )}
       {trial?.status === 'logged-out' ? (
         <section className="rounded-lg border-2 border-success bg-success/5 p-6 text-center space-y-3">
           <h2 className="text-lg font-bold text-(--text-primary)">هدیه ثبت‌نام</h2>
@@ -408,10 +373,18 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
             دریافت می‌کنند. این هدیه به‌تنهایی برای قرارداد ۲ اعتباری کافی نیست.
           </p>
           <a
-            href="/account"
+            href={
+              selected !== undefined || billingPeriod === 'yearly'
+                ? purchasePath('/account', {
+                    fromPricing: true,
+                    yearlyPricing: billingPeriod === 'yearly',
+                    ...(selected ? { selectedPlanId: selected } : {}),
+                  })
+                : '/account'
+            }
             className="inline-flex items-center justify-center rounded-md bg-success px-6 py-3 text-sm font-bold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            ساخت حساب و دریافت هدیه
+            ساخت حساب و بررسی شرایط هدیه
           </a>
         </section>
       ) : null}
@@ -449,16 +422,18 @@ export default function PricingContent({ initialPricing }: PricingContentProps) 
               دارد.
             </p>
           </div>
-          <div>
-            <p className="font-bold text-(--text-primary)">
-              آیا بدون اشتراک هم می‌توانم خروجی حرفه‌ای بگیرم؟
-            </p>
-            <p>
-              بله، بسته ۳ اعتباری {pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه
-              ندارد. خروجی بدون واترمارک فاکتور، رزومه یا گواهی ۱ اعتبار و هر قرارداد ۲ اعتبار مصرف
-              می‌کند.
-            </p>
-          </div>
+          {pack3 ? (
+            <div>
+              <p className="font-bold text-(--text-primary)">
+                آیا بدون اشتراک هم می‌توانم خروجی حرفه‌ای بگیرم؟
+              </p>
+              <p>
+                بله، بسته ۳ اعتباری {pricing.pack3PriceFormatted} تومان است و نیازی به اشتراک ماهانه
+                ندارد. خروجی بدون واترمارک فاکتور، رزومه یا گواهی ۱ اعتبار و هر قرارداد ۲ اعتبار
+                مصرف می‌کند.
+              </p>
+            </div>
+          ) : null}
           <div>
             <p className="font-bold text-(--text-primary)">چه زمانی به اشتراک نیاز دارم؟</p>
             <p>

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
+import ExportTerms from '@/components/features/pricing/ExportTerms';
 import { useContractDownload } from '@/components/features/contract-tools/useContractDownload';
-import { getCleanExportCreditCost } from '@/lib/export-products';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type {
   EmploymentData,
@@ -197,6 +197,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
         </p>
       </div>
 
+      <ExportTerms product="employment-contract" />
       <div className="flex gap-2 border-b border-(--border-light) pb-2">
         {(['form', 'preview', 'export'] as const).map((tab) => (
           <button
@@ -249,10 +250,6 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
 
       {activeTab === 'export' && (
         <div className="space-y-2 text-sm text-(--text-secondary)">
-          <p>
-            هزینه خروجی تمیز PDF یا Word{' '}
-            {getCleanExportCreditCost('employment-contract').toLocaleString('fa-IR')} اعتبار است.
-          </p>
           {isExporting ? <p role="status">در حال آماده‌سازی فایل…</p> : null}
           {exportError ? (
             <p role="alert" className="text-danger">
@@ -647,14 +644,7 @@ export default function EmploymentContractForm({ isPremium: premiumOverride = fa
       </Card>
 
       {showUpgradeModal ? (
-        <UpgradeModal
-          product="employment-contract"
-          onClose={() => setShowUpgradeModal(false)}
-          onUpgradeSuccess={() => {
-            setShowUpgradeModal(false);
-            window.location.reload();
-          }}
-        />
+        <UpgradeModal product="employment-contract" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </div>
   );

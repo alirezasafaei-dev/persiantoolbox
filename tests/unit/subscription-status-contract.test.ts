@@ -1,3 +1,6 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { vi } from 'vitest';
+import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import { describe, expect, it } from 'vitest';
 import { normalizeSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 
@@ -62,4 +65,25 @@ describe('Subscription status contract', () => {
       expiresAt: null,
     });
   });
+});
+
+it('refreshes entitlement without reloading the document after a separate checkout tab returns', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ subscription: null }))
+    .mockResolvedValueOnce(Response.json({ subscription: { active: true, planId: 'pack-3' } }));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const { result } = renderHook(() => useSubscriptionStatus());
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(result.current.isPremium).toBe(false);
+    act(() => {
+      window.dispatchEvent(new Event('pt:purchase-return'));
+    });
+    await waitFor(() => expect(result.current.planId).toBe('pack-3'));
+    expect(result.current.isPremium).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

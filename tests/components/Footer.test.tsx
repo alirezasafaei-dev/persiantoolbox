@@ -45,19 +45,25 @@ vi.mock('@/lib/home-copy', () => ({
   }),
 }));
 
-vi.mock('@/lib/siteSettings', () => ({
-  DEFAULT_SITE_SETTINGS: {
-    companyName: 'تست',
-    contactAddress: 'آدرس',
-    contactPhone: '۰۲۱۱۲۳۴۵۶۷۸',
-    contactEmail: 'test@test.com',
-  },
-}));
+vi.mock(import('@/lib/siteSettings'), async (importOriginal) => {
+  const settings = await importOriginal();
+  return {
+    ...settings,
+    DEFAULT_SITE_SETTINGS: {
+      ...settings.DEFAULT_SITE_SETTINGS,
+      companyName: 'تست',
+      contactAddress: 'آدرس',
+      contactPhone: '۰۲۱۱۲۳۴۵۶۷۸',
+      contactEmail: 'test@test.com',
+    },
+  };
+});
 
 describe('Footer', () => {
   it('provides a crawlable services link in site exploration', async () => {
     const { default: Footer } = await import('@/components/ui/Footer');
     render(<Footer />);
+    expect(screen.getByText('۰۲۱۱۲۳۴۵۶۷۸').closest('a')).toHaveAttribute('href', 'tel:02112345678');
     expect(screen.getByRole('link', { name: /^خدمات$/ })).toHaveAttribute('href', '/services');
   });
 
