@@ -52,7 +52,8 @@ export default function PaymentHistoryTable(props: PaymentHistoryTableProps) {
   useEffect(() => {
     if (window.location.hash === '#payment-history' && section.current) {
       section.current.focus({ preventScroll: true });
-      section.current.scrollIntoView({ block: 'start' });
+      // Loading the ledger can interrupt a smooth scroll in WebKit.
+      section.current.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
   }, []);
 

@@ -67,6 +67,7 @@ it.each(['#payment-history', '#other'])(
       if (hash === '#payment-history') {
         expect(target).toHaveFocus();
         expect(scroll.mock.instances[0]).toBe(target);
+        expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
       } else {
         expect(target).not.toHaveFocus();
       }
