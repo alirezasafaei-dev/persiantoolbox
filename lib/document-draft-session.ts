@@ -60,7 +60,9 @@ export class DocumentDraftSession<T extends Row> {
     try {
       const raw = sessionStorage.getItem(this.key);
       if (raw === null) {
-        if (this.store.requireExplicitOpen) {
+        // Some stores are module namespaces. Only inspect the opt-in flag
+        // when it is actually exported by this store.
+        if (Object.hasOwn(this.store, 'requireExplicitOpen') && this.store.requireExplicitOpen) {
           return;
         }
         this.current = saved?.[0];
