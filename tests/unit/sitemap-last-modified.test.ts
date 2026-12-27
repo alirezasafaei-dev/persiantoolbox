@@ -50,7 +50,7 @@ describe('sitemap lastModified integrity', () => {
     ['/career-tools/work-certificate', '2026-11-27'],
     ['/date-tools/date-difference', '2026-12-25'],
     ['/date-tools/shamsi-gregorian', '2026-12-25'],
-    ['/date-tools/persian-calendar', '2026-12-25'],
+    ['/date-tools/persian-calendar', '2026-12-27'],
     ['/date-tools/days-until', '2026-12-25'],
     ['/date-tools/event-reminder', '2026-12-25'],
     ['/date-tools/age-calculator', '2026-12-25'],

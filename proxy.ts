@@ -224,7 +224,10 @@ export function proxy(request: NextRequest) {
 
   const isApiOrAdmin = pathname.startsWith('/api/') || pathname.startsWith('/admin/');
   const isPrivatePage = PRIVATE_PATHS.some((p) => pathname.startsWith(p));
-  if (isApiOrAdmin || isPrivatePage) {
+  // A shared HTML or RSC response could keep yesterday's answer past Tehran midnight.
+  const isCalendar =
+    pathname === '/date-tools/persian-calendar' || pathname === '/date-tools/persian-calendar/';
+  if (isApiOrAdmin || isPrivatePage || isCalendar) {
     response.headers.set('Cache-Control', PRIVATE_CACHE_CONTROL);
     response.headers.set('CDN-Cache-Control', 'no-store');
     response.headers.set('Surrogate-Control', 'no-store');

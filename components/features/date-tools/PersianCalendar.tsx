@@ -1,17 +1,27 @@
 'use client';
 
-import DateToolReady from './DateToolReady';
-
-import { useState, useMemo, useSyncExternalStore } from 'react';
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Card } from '@/components/ui';
 import {
   createUtcDate,
+  getUtcDateParts,
+  getWeekdayName,
+  type DateParts,
   gregorianToJalali,
   isLeapJalali,
   isValidJalaliDate,
   parseDatePartsInput,
   jalaliToGregorian,
 } from '@/features/date-tools/date-tools.logic';
+import DateToolReady from './DateToolReady';
+import { useTehranToday } from './useTehranToday';
+
+const gregorianDate = new Intl.DateTimeFormat('fa-IR-u-ca-gregory', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
 
 const PERSIAN_MONTHS = [
   'فروردین',
@@ -66,32 +76,53 @@ function subscribeToLocalDate(onChange: () => void) {
   }
   scheduleMidnight();
   document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('pageshow', refresh);
   return () => {
     window.clearTimeout(timer);
     document.removeEventListener('visibilitychange', refresh);
+    window.removeEventListener('pageshow', refresh);
   };
 }
 
 function getLocalDate(): string {
   const now = new Date();
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((value) => String(value).padStart(2, '0'))
+    .join('-');
+}
+
+function persianDate(date: DateParts) {
+  return `${date.day.toLocaleString('fa-IR')} ${PERSIAN_MONTHS[date.month - 1]} ${date.year.toLocaleString('fa-IR', { useGrouping: false })}`;
+}
+
+function asJalali(iso: string) {
+  const { year, month, day } = getUtcDateParts(new Date(`${iso}T00:00:00Z`));
+  return gregorianToJalali(year, month, day);
 }
 
 export default function PersianCalendarPage({ initialDate }: { initialDate: string }) {
-  const date = useSyncExternalStore(subscribeToLocalDate, getLocalDate, () => initialDate);
-  const today = useMemo(() => {
-    const [year = 0, month = 0, day = 0] = date.split('-').map(Number);
-    return gregorianToJalali(year, month, day);
-  }, [date]);
+  const tehran = useTehranToday() ?? initialDate;
+  const local = useSyncExternalStore(subscribeToLocalDate, getLocalDate, () => initialDate);
+  const [followTehran, setFollowTehran] = useState(false);
+  const tehranInstant = new Date(`${tehran}T00:00:00Z`);
+  const tehranDate = useMemo(() => asJalali(tehran), [tehran]);
+  const deviceDate = useMemo(() => asJalali(local), [local]);
+  const today = followTehran ? tehranDate : deviceDate;
   const [selected, setSelected] = useState<{ year: number; month: number } | null>(null);
   const { year: selectedYear, month: selectedMonth } = selected ?? today;
   const [jumpYear, setJumpYear] = useState<string | null>(null);
   const [jumpMonth, setJumpMonth] = useState<string | null>(null);
   const [jumpError, setJumpError] = useState(false);
+  const yearInput = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const clearJump = () => {
     setJumpYear(null);
     setJumpMonth(null);
     setJumpError(false);
+  };
+  const showToday = () => {
+    setSelected(null);
+    clearJump();
   };
   const showMonth = (year: number, month: number) => {
     if (!isValidJalaliDate({ year, month, day: 1 })) {
@@ -108,6 +139,7 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
     });
     if (!date || !isValidJalaliDate(date)) {
       setJumpError(true);
+      yearInput.current?.focus();
       return;
     }
     showMonth(date.year, date.month);
@@ -132,16 +164,36 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
 
   return (
     <DateToolReady className="space-y-8">
-      <section className="relative overflow-hidden section-surface p-6 md:p-10">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-success-rgb)/0.15),transparent_55%)]" />
-        <div className="relative space-y-4">
-          <h1 className="text-3xl md:text-4xl font-bold text-(--text-primary)">
-            تقویم فارسی {selectedYear}
-          </h1>
-          <p className="text-base md:text-lg text-(--text-muted) leading-relaxed">
-            امروز: {today.day} {PERSIAN_MONTHS[today.month - 1]} {today.year}
-          </p>
-        </div>
+      <section className="space-y-3">
+        <h1 className="text-2xl font-bold text-(--text-primary) md:text-3xl">
+          تقویم فارسی {selectedYear.toLocaleString('fa-IR', { useGrouping: false })}
+        </h1>
+        <p className="text-base leading-8 text-(--text-primary)" aria-live="polite">
+          امروز به وقت تهران،{' '}
+          <time dateTime={tehran} className="font-semibold">
+            {getWeekdayName(getUtcDateParts(tehranInstant))} {persianDate(tehranDate)}، برابر با{' '}
+            {gregorianDate.format(tehranInstant)}
+          </time>{' '}
+          است.
+        </p>
+        {local !== tehran ? (
+          <div className="flex flex-wrap items-center gap-x-4 rounded-xl border border-(--border-light) bg-(--surface-1) px-3 py-2 text-sm leading-7">
+            <p className="text-(--text-secondary)">
+              تاریخ دستگاه شما {persianDate(deviceDate)} است. مبنای تقویم{' '}
+              {followTehran ? 'تهران' : 'دستگاه شما'} است.
+            </p>
+            <button
+              type="button"
+              className="min-h-11 font-semibold text-primary"
+              onClick={() => {
+                setFollowTehran(!followTehran);
+                showToday();
+              }}
+            >
+              {followTehran ? 'نمایش امروز دستگاه' : 'نمایش امروز تهران'}
+            </button>
+          </div>
+        ) : null}
       </section>
 
       <div className="flex flex-wrap items-center gap-4">
@@ -176,10 +228,7 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
         </button>
         <button
           type="button"
-          onClick={() => {
-            setSelected(null);
-            clearJump();
-          }}
+          onClick={showToday}
           className="min-h-11 min-w-11 px-3 py-1 rounded-full bg-primary text-(--text-inverted) text-sm font-semibold"
         >
           امروز
@@ -198,7 +247,10 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
             سال تقویم
             <input
               type="text"
+              ref={yearInput}
               inputMode="numeric"
+              aria-invalid={jumpError || undefined}
+              aria-describedby={jumpError ? errorId : undefined}
               value={jumpYear ?? String(selectedYear)}
               onChange={(event) => {
                 setJumpYear(event.target.value);
@@ -229,7 +281,7 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
           </button>
         </form>
         {jumpError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p id={errorId} role="alert" className="text-sm text-danger">
             سال شمسی باید عدد صحیح بین ۱ و ۳۱۷۷ باشد.
           </p>
         ) : null}
@@ -249,6 +301,7 @@ export default function PersianCalendarPage({ initialDate }: { initialDate: stri
           {calendar.map((cell, i) => (
             <div
               key={i}
+              aria-current={cell.isToday ? 'date' : undefined}
               className={`text-center py-2 rounded-md text-sm ${(() => {
                 if (cell.isEmpty) {
                   return '';
