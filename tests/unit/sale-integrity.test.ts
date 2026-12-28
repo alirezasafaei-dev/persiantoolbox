@@ -6,7 +6,8 @@ import { renderSalonContract } from '@/lib/contract-salon/render';
 import { validateSalon } from '@/lib/contract-salon/types';
 import { renderVehicleContract } from '@/lib/contract-vehicle/render';
 import { validateVehicle } from '@/lib/contract-vehicle/types';
-import { saleSample, salonSample, vehicleSample } from '../fixtures/contract-samples';
+import { renderLease } from '@/lib/contract-lease/render';
+import { leaseSample, saleSample, salonSample, vehicleSample } from '../fixtures/contract-samples';
 
 describe('salon compensation in the document used for all exports', () => {
   it.each(['ثابت', 'حقوق ثابت'])(
@@ -134,4 +135,20 @@ describe('sale agreement consistency checks in exported documents', () => {
       'پیش‌پرداخت عودت',
     );
   });
+});
+
+it('isolates phone fields from Persian labels while preserving the original grouping', () => {
+  const phone = '+98 900 000 0001';
+  const documents = [
+    renderSalonContract({ ...salonSample, workerPhone: phone }),
+    renderVehicleContract({ ...vehicleSample, buyerPhone: phone }),
+    renderSaleAgreement({ ...saleSample, buyerPhone: phone }, {}),
+    renderLease({ ...leaseSample, tenantPhone: phone }, {}),
+  ];
+  for (const html of documents) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(
+      Array.from(doc.querySelectorAll('[dir="ltr"]')).some((node) => node.textContent === phone),
+    ).toBe(true);
+  }
 });

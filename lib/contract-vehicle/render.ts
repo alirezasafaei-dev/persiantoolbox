@@ -77,8 +77,8 @@ export function renderVehicleContract(
     )
     .join('');
 
-  const field = (label: string, value: string) =>
-    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value">${escapeHtml(value)}</span></div>`;
+  const field = (label: string, value: string, ltr = false) =>
+    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value"${ltr ? ' dir="ltr"' : ''}>${escapeHtml(value)}</span></div>`;
 
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -95,13 +95,13 @@ export function renderVehicleContract(
   <div class="section-title">فروشنده</div>
   ${field('نام', data.sellerName)}
   ${field('کد ملی', data.sellerNationalId)}
-  ${field('تلفن', data.sellerPhone)}
+  ${field('تلفن', data.sellerPhone, true)}
   ${data.sellerAddress ? field('آدرس', data.sellerAddress) : ''}
 
   <div class="section-title">خریدار</div>
   ${field('نام', data.buyerName)}
   ${field('کد ملی', data.buyerNationalId)}
-  ${field('تلفن', data.buyerPhone)}
+  ${field('تلفن', data.buyerPhone, true)}
   ${data.buyerAddress ? field('آدرس', data.buyerAddress) : ''}
 
   <div class="section-title">مشخصات خودرو</div>

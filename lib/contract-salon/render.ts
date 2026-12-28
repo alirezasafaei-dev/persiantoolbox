@@ -128,8 +128,8 @@ export function renderSalonContract(
     )
     .join('');
 
-  const field = (label: string, value: string) =>
-    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value">${escapeHtml(value)}</span></div>`;
+  const field = (label: string, value: string, ltr = false) =>
+    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value"${ltr ? ' dir="ltr"' : ''}>${escapeHtml(value)}</span></div>`;
 
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -147,12 +147,12 @@ export function renderSalonContract(
   ${field('سالن زیبایی', data.salonName)}
   ${field('مالک سالن', data.salonOwnerName)}
   ${field('کد ملی مالک', data.salonOwnerNationalId)}
-  ${field('تلفن مالک', data.salonOwnerPhone)}
+  ${field('تلفن مالک', data.salonOwnerPhone, true)}
   ${field('آدرس سالن', data.salonAddress)}
   <br/>
   ${field('کارمند/متخصص', data.workerName)}
   ${field('کد ملی کارمند', data.workerNationalId)}
-  ${field('تلفن کارمند', data.workerPhone)}
+  ${field('تلفن کارمند', data.workerPhone, true)}
   ${data.workerAddress ? field('آدرس کارمند', data.workerAddress) : ''}
 
   <div class="section-title">شرایط کاری</div>

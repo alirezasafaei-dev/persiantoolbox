@@ -33,9 +33,22 @@ const hexId = (id: number) => id.toString(16).padStart(4, '0');
 // three separate runs. Use a numeric separator only for direction resolution.
 // The original glyphs and Unicode mapping remain unchanged.
 function bidiInput(text: string) {
-  return text.replace(
+  const dates = text.replace(
     /(?<![0-9۰-۹٠-٩])[0-9۰-۹٠-٩]{4}-[0-9۰-۹٠-٩]{2}-[0-9۰-۹٠-٩]{2}(?![0-9۰-۹٠-٩])/gu,
     (date) => date.replaceAll('-', '/'),
+  );
+  // A phone may be an entire line, a field value or part of a contact list.
+  // Resolve its separators and country prefix in one LTR run. Substitute only
+  // for bidi levels, preserving both the glyphs and their original Unicode.
+  return dates.replace(
+    /(^|[:|][ \t]*)(\+?[0-9۰-۹٠-٩][0-9۰-۹٠-٩ ()-]{5,30}[0-9۰-۹٠-٩])(?=[ \t]*(?:\||$))/gu,
+    (match, prefix: string, value: string) => {
+      const digits = value.replace(/[^0-9۰-۹٠-٩]/gu, '');
+      if (digits.length < 7 || digits.length > 17 || digits === value) {
+        return match;
+      }
+      return prefix + 'L'.repeat(value.length);
+    },
   );
 }
 

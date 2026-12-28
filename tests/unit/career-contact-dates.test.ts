@@ -78,6 +78,18 @@ describe('career timeline', () => {
   });
 });
 
+it('isolates a phone-only contact from adjacent Persian address text in a resume', () => {
+  const html = renderDocument(
+    {
+      ...draft,
+      profile: { fullName: 'نمونه', phone: '+1 202 555 0100', address: 'نشانی آزمایشی' },
+    },
+    { rtl: true },
+  );
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  expect(doc.querySelector('.contact [dir="ltr"]')?.textContent).toBe('+۱ ۲۰۲ ۵۵۵ ۰۱۰۰');
+});
+
 describe('contact fields, cover letters and document language', () => {
   it.each([
     { phone: 'NOT-A-PHONE' },

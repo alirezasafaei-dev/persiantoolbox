@@ -235,12 +235,12 @@ ${watermarkOverlay}
     <h2>طرفین قرارداد</h2>
     <div class="field-row"><span class="field-label">فروشنده:</span><span class="field-value">${escapeHtml(data.sellerName)}</span></div>
     <div class="field-row"><span class="field-label">کد ملی:</span><span class="field-value">${escapeHtml(data.sellerNationalId)}</span></div>
-    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value">${escapeHtml(data.sellerPhone)}</span></div>
+    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value" dir="ltr">${escapeHtml(data.sellerPhone)}</span></div>
     <div class="field-row"><span class="field-label">آدرس:</span><span class="field-value">${escapeHtml(data.sellerAddress)}</span></div>
     <div style="margin-top:12px;"></div>
     <div class="field-row"><span class="field-label">خریدار:</span><span class="field-value">${escapeHtml(data.buyerName)}</span></div>
     <div class="field-row"><span class="field-label">کد ملی:</span><span class="field-value">${escapeHtml(data.buyerNationalId)}</span></div>
-    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value">${escapeHtml(data.buyerPhone)}</span></div>
+    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value" dir="ltr">${escapeHtml(data.buyerPhone)}</span></div>
     <div class="field-row"><span class="field-label">آدرس:</span><span class="field-value">${escapeHtml(data.buyerAddress)}</span></div>
   </div>
 

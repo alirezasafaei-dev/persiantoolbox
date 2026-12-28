@@ -51,7 +51,7 @@ function contacts(profile: ResumeDraft['profile'], isRtl: boolean) {
     parts.push(escapeHtml(email));
   }
   if (phone) {
-    parts.push(escapeHtml(isRtl ? toPersianDigits(phone) : phone));
+    parts.push(`<bdi dir="ltr">${escapeHtml(isRtl ? toPersianDigits(phone) : phone)}</bdi>`);
   }
   return parts;
 }

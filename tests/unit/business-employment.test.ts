@@ -203,6 +203,15 @@ describe('Business Employment - Types & Validation', () => {
   });
 });
 
+it('isolates employer and employee phone fields in Persian documents', () => {
+  const phone = '+98 900 000 0001';
+  const html = renderEmployment(makeValidData({ employerPhone: phone, employeePhone: phone }), {});
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  expect(
+    Array.from(doc.querySelectorAll('[dir="ltr"]')).filter((node) => node.textContent === phone),
+  ).toHaveLength(2);
+});
+
 describe('Business Employment - Schemas', () => {
   it('has 2 employment templates', () => {
     expect(EMPLOYMENT_TEMPLATES).toHaveLength(2);

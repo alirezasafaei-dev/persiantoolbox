@@ -216,3 +216,39 @@ it('writing Word contains the exact text, XML-escaped, in RTL paragraphs', async
   expect(xml).toContain('متن دوم');
   expect(xml?.match(/<w:bidi(?:\s[^>]*)?\/>/g)?.length).toBe(3);
 });
+
+it.each(['+98 900 000 0001', '+۱ (۲۰۲) ۵۵۵-۰۱۰۰', '۰۲۱-۲۲۲۲۲۲۲۲'])(
+  'keeps the submitted phone groups in left-to-right reading order in an RTL PDF: %s',
+  async (phone) => {
+    const bytes = await createDocumentPdf(contractTextToHtml(`قرارداد\nتلفن: ${phone}`, false), {
+      contract: true,
+    });
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdf = await getDocument({ data: bytes, useSystemFonts: false }).promise;
+    try {
+      const text = await (await pdf.getPage(1)).getTextContent();
+      const visual = text.items
+        .flatMap((item) => ('str' in item && /[+()0-9۰-۹-]/u.test(item.str) ? [item] : []))
+        .sort((a, b) => a.transform[4] - b.transform[4])
+        .map((item) => item.str)
+        .join('');
+      expect(visual.replace(/\s/g, '')).toContain(phone.replace(/\s/g, ''));
+    } finally {
+      await pdf.destroy();
+    }
+  },
+);
+
+it('keeps grouped phone numbers and Latin phrases together in RTL Word runs', async () => {
+  const values = ['+98 900 000 0001', '+۱ (۲۰۲) ۵۵۵-۰۱۰۰', 'QA Sample', 'Example College'];
+  const source = values.map((value) => `نمونه: ${value} و متن`).join('\n');
+  const doc = await createContractDocx(contractTextToHtml(source, false));
+  const xml = await (await JSZip.loadAsync(await doc.arrayBuffer()))
+    .file('word/document.xml')
+    ?.async('string');
+  const root = new DOMParser().parseFromString(xml ?? '', 'application/xml');
+  for (const value of values) {
+    const run = Array.from(root.querySelectorAll('r')).find((entry) => entry.textContent === value);
+    expect(run?.querySelector('rtl')?.getAttribute('w:val'), value).toBe('false');
+  }
+});
