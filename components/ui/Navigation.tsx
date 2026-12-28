@@ -221,17 +221,17 @@ export default function Navigation() {
   }, []);
 
   useEffect(() => {
-    if (!isMobileMenuOpen) {
-      return;
-    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // The native panel is already visible before its queued toggle updates React.
+      const disclosure = mobileDisclosureRef.current;
+      if (event.key === 'Escape' && !event.defaultPrevented && disclosure?.open) {
         setIsMobileMenuOpen(false);
+        disclosure.querySelector('summary')?.focus({ preventScroll: true });
       }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isMobileMenuOpen, setIsMobileMenuOpen]);
+  }, [setIsMobileMenuOpen]);
 
   useEffect(() => {
     if (isMobileMenuOpen) {
