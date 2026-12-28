@@ -119,11 +119,26 @@ async function enterContract(page: Page, variant: Variant) {
     variant[2].fields.filter((f) => !partyGroups.includes(f.group)),
   );
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  const heading = page.getByRole('heading', { name: 'بندهای قرارداد', exact: true });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      heading.evaluate((node) => {
+        const { top } = node.getBoundingClientRect();
+        const header = document.querySelector('header[role="banner"]');
+        return top >= (header?.getBoundingClientRect().bottom ?? 0);
+      }),
+    )
+    .toBe(true);
   const rental = variant[0] === 'rental-lease';
   const clause = rental ? 'optional-storage' : 'construction-warranty';
   const title = variant[2].optionalClauses.find((item) => item.id === clause)?.title;
   if (!title) throw new Error('Expected optional clause');
-  await page.getByRole('checkbox', { name: title, exact: true }).check();
+  const option = page.getByRole('checkbox', { name: title, exact: true });
+  await option.check();
+  await expect(option).toBeChecked();
+  await expect(option).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
   const detail = page.locator(rental ? '#storageArea' : '#warrantyMonths');
   await expect(detail).toBeFocused();
