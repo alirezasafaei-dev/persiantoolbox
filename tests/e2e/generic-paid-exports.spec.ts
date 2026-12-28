@@ -70,7 +70,13 @@ async function fillFields(page: Page, fields: ContractField[]) {
   for (const field of fields.filter((f) => f.required)) {
     const input = page.locator(`[id="${field.id}"]`);
     if ((await input.count()) !== 1) throw new Error(`Missing fixture field ${field.id}`);
-    if (field.type === 'select') {
+    if (field.id === 'paymentStructure') {
+      await expect(input).toHaveAccessibleName('ساختار پرداخت');
+      await input.getByRole('button', { name: 'افزودن قسط' }).click();
+      await input.getByLabel('مرحله قسط ۱').fill('اجرای سازه');
+      await input.getByLabel('مبلغ قسط ۱ (تومان)').fill('۳۴۵۶');
+      await input.getByLabel('موعد پرداخت مانده').fill('تحویل نهایی');
+    } else if (field.type === 'select') {
       expect(field.options?.length).toBeGreaterThan(0);
       await input.selectOption(field.options?.[0] ?? '');
     } else await input.fill(valueFor(field));
@@ -124,6 +130,10 @@ async function enterContract(page: Page, variant: Variant) {
   await detail.fill(rental ? '۱۲٫۵' : '۱۸');
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
   await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText(MARKER);
+  if (!rental) {
+    await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText('اجرای سازه: ۳۴۵۶ تومان');
+    await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText('تحویل نهایی: ۱۲۰۰۰۰ تومان');
+  }
   await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText(
     rental ? '۱۲٫۵ متر مربع' : '۱۸ ماه',
   );

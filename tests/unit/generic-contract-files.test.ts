@@ -106,6 +106,25 @@ it('keeps a short numbered clause and its mixed-script identifier on one A4 page
   }
 });
 
+it('keeps formatted phone text searchable beside both short and long Persian labels', async () => {
+  const values = ['+98 900 000 0001', '+۱ (۲۰۲) ۵۵۵-۰۱۰۰', '۰۲۱-۲۲۲۲۲۲۲۲'];
+  const labels = ['تلفن', 'تلفن کارمند', 'تلفن مالک', 'شماره تلفن خریدار', 'تلفن موجر'];
+  const rows = labels.flatMap((label) => values.map((value) => `${label}: ${value}`));
+  const html = contractTextToHtml(['قرارداد', ...rows].join('\n'), false);
+  const bytes = await createDocumentPdf(html, { contract: true });
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await getDocument({ data: bytes, useSystemFonts: false }).promise;
+  try {
+    const content = await (await doc.getPage(1)).getTextContent();
+    const text = content.items.flatMap((item) => ('str' in item ? [item.str] : [])).join('');
+    for (const phone of values) {
+      expect(text.split(phone)).toHaveLength(labels.length + 1);
+    }
+  } finally {
+    await doc.destroy();
+  }
+});
+
 it.each(cases)(
   'keeps both role-specific signature and date lines in the %s Word export',
   async (id, template, input) => {
