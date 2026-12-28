@@ -87,10 +87,31 @@ it.each(['invoice', 'proforma', 'receipt'] as const)(
       }),
     );
     const logoDataUrl = `data:image/png;base64,${readFileSync('public/favicon-32.png').toString('base64')}`;
-    const pdf = await PDFDocument.load(
-      await createBusinessPdfBytes({ ...draft, documentType, logoDataUrl }, totals),
-    );
+    const result = await createBusinessPdfBytes({ ...draft, documentType, logoDataUrl }, totals);
+    const pdf = await PDFDocument.load(result);
     expect(pdf.getPages()[0]?.node.Resources()?.has(PDFName.of('XObject'))).toBe(true);
+
+    const { getDocument, OPS, Util } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const reader = await getDocument({ data: result, useSystemFonts: false }).promise;
+    try {
+      const first = await reader.getPage(1);
+      const { fnArray, argsArray } = await first.getOperatorList();
+      const logo = fnArray.indexOf(OPS.paintImageXObject);
+      expect(logo).toBeGreaterThan(0);
+      let matrix = [1, 0, 0, 1, 0, 0];
+      for (let i = 0; i < logo; i++) {
+        if (fnArray[i] === OPS.transform) matrix = Util.transform(matrix, argsArray[i]);
+      }
+      const title = (await first.getTextContent()).items.find(
+        (item) => 'str' in item && item.str.trim(),
+      );
+      if (!title || !('str' in title)) throw new Error('Missing document title');
+      // PDF text is positioned by baseline. Keep the whole title em below the logo.
+      const logoBottom = matrix[5] ?? 0;
+      expect(logoBottom - title.transform[5]).toBeGreaterThanOrEqual(title.height + 4);
+    } finally {
+      await reader.destroy();
+    }
   },
 );
 

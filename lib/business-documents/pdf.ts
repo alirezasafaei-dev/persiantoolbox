@@ -59,6 +59,7 @@ export async function createBusinessPdfBytes(
       y -= size + 7;
     }
   };
+  const titleSize = 20;
   if (draft.logoDataUrl) {
     // Only embedded image data is accepted; never fetch a user document/logo URL.
     if (!/^data:image\/(?:png|jpe?g);base64,/i.test(draft.logoDataUrl)) {
@@ -74,9 +75,10 @@ export async function createBusinessPdfBytes(
       width: logo.width * scale,
       height: logo.height * scale,
     });
-    y -= logo.height * scale + 15;
+    // draw() takes a baseline. Reserve the title height plus clear space below the image.
+    y -= logo.height * scale + titleSize + 6;
   }
-  text(getDocumentTitle(draft.documentType), 20, true);
+  text(getDocumentTitle(draft.documentType), titleSize, true);
   if (draft.documentNumber) {
     text(`شماره: ${draft.documentNumber}`);
   }
