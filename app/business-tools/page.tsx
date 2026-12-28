@@ -24,7 +24,7 @@ const businessTools = [
   {
     id: 'invoice',
     title: 'فاکتور فروش',
-    description: 'سند رسمی فروش کالا یا خدمات با اطلاعات فروشنده و خریدار',
+    description: 'پیش‌نویس فاکتور فروش کالا یا خدمات با اطلاعات فروشنده و خریدار',
     icon: '🧾',
     path: '/business-tools/document-studio?type=invoice',
   },

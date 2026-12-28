@@ -3,7 +3,8 @@ import { forwardRef, useId } from 'react';
 
 type Props = InputHTMLAttributes<HTMLInputElement> & {
   label?: string;
-  error?: string;
+  error?: string | undefined;
+  announceError?: boolean;
   helperText?: string;
   startIcon?: ReactNode;
   endIcon?: ReactNode;
@@ -11,7 +12,21 @@ type Props = InputHTMLAttributes<HTMLInputElement> & {
 };
 
 const Input = forwardRef<HTMLInputElement, Props>(
-  ({ label, error, helperText, startIcon, endIcon, endAction, className, id, ...rest }, ref) => {
+  (
+    {
+      label,
+      error,
+      announceError,
+      helperText,
+      startIcon,
+      endIcon,
+      endAction,
+      className,
+      id,
+      ...rest
+    },
+    ref,
+  ) => {
     const autoId = useId();
     const inputId = id ?? `input-${autoId}`;
     const helperId = helperText ? `${inputId}-helper` : undefined;
@@ -66,7 +81,11 @@ const Input = forwardRef<HTMLInputElement, Props>(
         </div>
 
         {error ? (
-          <p id={errorId} className="text-sm text-danger rtl-fix">
+          <p
+            id={errorId}
+            role={announceError ? 'alert' : undefined}
+            className="text-sm text-danger rtl-fix"
+          >
             {error}
           </p>
         ) : null}

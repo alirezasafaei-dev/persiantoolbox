@@ -1,4 +1,4 @@
-import { additionalDetails, displayDate, embeddedLogo, totalLabel } from './details';
+import { additionalDetails, displayDate, embeddedLogo, partyFields } from './details';
 import { wordTextRuns } from '@/lib/document-docx/text-runs';
 import {
   Document,
@@ -18,7 +18,7 @@ import {
 } from 'docx';
 import type { BusinessDocumentDraft, BusinessDocumentTotals } from './types';
 import { DISCLAIMER } from './types';
-import { formatCurrency, toPersianDigits, getDocumentTitle } from './calculations';
+import { checkedAmounts, toPersianDigits, getDocumentTitle } from './calculations';
 
 function rtlParagraph(options: IParagraphOptions): Paragraph {
   return new Paragraph({ bidirectional: true, alignment: AlignmentType.START, ...options });
@@ -96,22 +96,12 @@ function makeDocxPartyInfo(party: BusinessDocumentDraft['seller'], label: string
     }),
     rtlParagraph({ children: wordTextRuns(party.name, { size: 20 }), spacing: { after: 40 } }),
   ];
-  for (const [field, title] of [
-    ['nationalId', 'کد ملی'],
-    ['registrationNo', 'شماره ثبت'],
-    ['economicCode', 'کد اقتصادی'],
-    ['phone', 'تلفن'],
-    ['email', 'ایمیل'],
-    ['address', 'آدرس'],
-  ] as const) {
+  for (const [field, title] of partyFields) {
     const value = party[field];
     if (value) {
       rows.push(
         rtlParagraph({
-          children: wordTextRuns(
-            `${title}: ${field === 'email' || field === 'address' ? value : toPersianDigits(value)}`,
-            { size: 18 },
-          ),
+          children: wordTextRuns(`${title}: ${value}`, { size: 18 }),
           spacing: { after: 40 },
         }),
       );
@@ -125,6 +115,7 @@ export async function downloadDocx(
   totals: BusinessDocumentTotals,
   filename: string,
 ): Promise<void> {
+  const { lines, summary } = checkedAmounts(draft, totals);
   const docTitle = getDocumentTitle(draft.documentType);
   const docNumber = draft.documentNumber ?? '';
   const docDate = displayDate(draft.documentDate);
@@ -166,7 +157,7 @@ export async function downloadDocx(
 
   sectionChildren.push(
     rtlParagraph({
-      children: wordTextRuns(`شماره: ${toPersianDigits(docNumber)}  |  تاریخ: ${docDate}`, {
+      children: wordTextRuns(`شماره: ${docNumber}  |  تاریخ: ${docDate}`, {
         size: 18,
         color: '666666',
       }),
@@ -212,8 +203,8 @@ export async function downloadDocx(
         }),
     ),
   });
-  const itemRows = draft.items.map(
-    (item, idx) =>
+  const itemRows = lines.map(
+    ({ item, quantity, unitPrice, amount }, idx) =>
       new TableRow({
         children: [
           new TableCell({
@@ -241,7 +232,7 @@ export async function downloadDocx(
           new TableCell({
             children: [
               rtlParagraph({
-                children: [new TextRun({ text: toPersianDigits(String(item.quantity)), size: 18 })],
+                children: wordTextRuns(quantity, { size: 18 }),
                 alignment: AlignmentType.CENTER,
               }),
             ],
@@ -250,7 +241,7 @@ export async function downloadDocx(
           new TableCell({
             children: [
               rtlParagraph({
-                children: [new TextRun({ text: formatCurrency(item.unitPrice), size: 18 })],
+                children: wordTextRuns(unitPrice, { size: 18 }),
                 alignment: AlignmentType.CENTER,
               }),
             ],
@@ -259,9 +250,7 @@ export async function downloadDocx(
           new TableCell({
             children: [
               rtlParagraph({
-                children: [
-                  new TextRun({ text: formatCurrency(item.quantity * item.unitPrice), size: 18 }),
-                ],
+                children: wordTextRuns(amount, { size: 18 }),
                 alignment: AlignmentType.CENTER,
               }),
             ],
@@ -296,17 +285,8 @@ export async function downloadDocx(
     }),
   );
 
-  const summaryItems: Array<[string, string]> = [['جمع کل', formatCurrency(totals.subtotal)]];
-  if (totals.discountAmount > 0) {
-    summaryItems.push(['تخفیف', `-${formatCurrency(totals.discountAmount)}`]);
-  }
-  if (totals.taxAmount > 0) {
-    summaryItems.push(['مالیات', formatCurrency(totals.taxAmount)]);
-  }
-  summaryItems.push([totalLabel(draft.documentType), formatCurrency(totals.grandTotal)]);
-
-  for (const [label, value] of summaryItems) {
-    const isGrand = label === totalLabel(draft.documentType);
+  for (const { key, label, value } of summary) {
+    const isGrand = key === 'grandTotal';
     sectionChildren.push(
       rtlParagraph({
         children: [

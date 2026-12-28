@@ -23,6 +23,7 @@ function makeDraft(overrides?: Partial<BusinessDocumentDraft>): BusinessDocument
       { id: 'i2', description: 'پشتیبانی ماهانه', quantity: 3, unitPrice: 1000000, unit: 'ماه' },
     ],
     documentNumber: 'INV-001',
+    discountPercent: 6.25,
     documentDate: '2026-06-15',
     notes: 'توضیحات تکمیلی',
     footer: 'با تشکر از همکاری شما',
@@ -68,12 +69,18 @@ describe('renderDocument', () => {
   });
 
   it('hides discount row when discount is zero', () => {
-    const html = renderDocument(makeDraft(), makeTotals({ discountAmount: 0 }));
+    const html = renderDocument(
+      makeDraft({ discountPercent: 0 }),
+      makeTotals({ discountAmount: 0, grandTotal: 8000000 }),
+    );
     expect(html).not.toContain('تخفیف');
   });
 
   it('shows tax row when tax exists', () => {
-    const html = renderDocument(makeDraft(), makeTotals({ taxAmount: 900000 }));
+    const html = renderDocument(
+      makeDraft({ taxPercent: 12 }),
+      makeTotals({ taxAmount: 900000, grandTotal: 8400000 }),
+    );
     expect(html).toContain('مالیات');
     expect(html).toContain('۹۰۰,۰۰۰');
   });

@@ -1,4 +1,4 @@
-import { calculateTotals } from './calculations';
+import { businessAmounts } from './calculations';
 import { toEnglishDigits } from '@/shared/utils/numbers';
 import { isValidNationalId } from '@/shared/utils/validation/iran';
 
@@ -14,11 +14,13 @@ export interface BusinessParty {
   economicCode?: string;
 }
 
+export type BusinessNumber = number | string;
+
 export interface BusinessLineItem {
   id: string;
   description: string;
-  quantity: number;
-  unitPrice: number;
+  quantity: BusinessNumber;
+  unitPrice: BusinessNumber;
   unit?: string;
 }
 
@@ -39,8 +41,8 @@ export interface BusinessDocumentDraft {
   paymentMethod?: string;
   trackingNumber?: string;
   invoiceReference?: string;
-  discountPercent?: number;
-  taxPercent?: number;
+  discountPercent?: BusinessNumber;
+  taxPercent?: BusinessNumber;
   footer?: string;
   logoDataUrl?: string;
   templateId: string;
@@ -90,63 +92,35 @@ export const PRIVACY_TEXT =
 
 export const WATERMARK_TEXT = 'ساخته‌شده با PersianToolbox';
 
-export function validateParty(party: BusinessParty, role: string): string[] {
-  const errors: string[] = [];
+export function partyErrors(party: BusinessParty, role: string, prefix = role) {
+  const errors: Record<string, string> = {};
   if (!party.name?.trim()) {
-    errors.push(`نام ${role} الزامی است`);
+    errors[`${prefix}-name`] = `نام ${role} الزامی است`;
   }
   const nationalId = toEnglishDigits(party.nationalId?.trim() ?? '');
   if (nationalId && !/^\d{10}$/.test(nationalId)) {
-    errors.push(`کد ملی ${role} باید ۱۰ رقمی باشد`);
+    errors[`${prefix}-nationalId`] = `کد ملی ${role} باید ۱۰ رقمی باشد`;
   } else if (nationalId && !isValidNationalId(nationalId)) {
-    errors.push(`کد ملی ${role} نامعتبر است`);
+    errors[`${prefix}-nationalId`] = `کد ملی ${role} نامعتبر است`;
   }
   if (party.phone && !/^0\d{10}$/.test(toEnglishDigits(party.phone.trim()))) {
-    errors.push(`شماره تلفن ${role} نامعتبر است`);
+    errors[`${prefix}-phone`] = `شماره تلفن ${role} نامعتبر است`;
   }
   if (party.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(party.email)) {
-    errors.push(`ایمیل ${role} نامعتبر است`);
+    errors[`${prefix}-email`] = `ایمیل ${role} نامعتبر است`;
   }
   return errors;
 }
 
+export function validateParty(party: BusinessParty, role: string): string[] {
+  return Object.values(partyErrors(party, role));
+}
+
 export function validateItems(
   items: BusinessLineItem[],
-  discountPercent = 0,
-  taxPercent = 0,
+  discountPercent: BusinessNumber = 0,
+  taxPercent: BusinessNumber = 0,
+  type: BusinessDocumentType = 'invoice',
 ): string[] {
-  const errors: string[] = [];
-  if (items.length === 0) {
-    errors.push('حداقل یک ردیف کالا/خدمت الزامی است');
-  }
-  if (items.length > 1000) {
-    errors.push('حداکثر ۱۰۰۰ ردیف در هر سند قابل ثبت است');
-  }
-  if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
-    errors.push('درصد تخفیف باید بین صفر و ۱۰۰ باشد');
-  }
-  if (!Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100) {
-    errors.push('درصد مالیات باید بین صفر و ۱۰۰ باشد');
-  }
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (!item?.description?.trim()) {
-      errors.push(`شرح ردیف ${i + 1} الزامی است`);
-    }
-    if (!Number.isFinite(item?.quantity) || (item?.quantity ?? 0) <= 0) {
-      errors.push(`تعداد ردیف ${i + 1} باید بیشتر از صفر باشد`);
-    }
-    if (!Number.isFinite(item?.unitPrice) || (item?.unitPrice ?? 0) <= 0) {
-      errors.push(`قیمت واحد ردیف ${i + 1} باید بیشتر از صفر باشد`);
-    }
-  }
-  if (
-    !errors.length &&
-    Object.values(calculateTotals(items, discountPercent, taxPercent)).some(
-      (value) => !Number.isFinite(value) || value > Number.MAX_SAFE_INTEGER,
-    )
-  ) {
-    errors.push('جمع مبلغ سند خارج از محدوده مجاز است');
-  }
-  return errors;
+  return Object.values(businessAmounts(items, discountPercent, taxPercent, type).errors);
 }

@@ -36,6 +36,8 @@ it('creates actual PDF bytes locally and paginates long tables', async () => {
     {
       ...draft,
       documentNumber: 'INV-TEST',
+      discountPercent: 10,
+      taxPercent: 9,
       seller: { ...draft.seller, address: 'نشانی آزمایشی' },
       items: Array.from({ length: 65 }, (_, i) => ({
         ...draft.items[0]!,
@@ -44,7 +46,7 @@ it('creates actual PDF bytes locally and paginates long tables', async () => {
         description: 'طراحی سایت (React 19) و پشتیبانی؛ متن طولانی برای آزمون صفحه‌بندی',
       })),
     },
-    { ...totals, taxAmount: 15000, discountAmount: 5000, grandTotal: 110000 },
+    { subtotal: 9750000, taxAmount: 789750, discountAmount: 975000, grandTotal: 9564750 },
     { watermark: true },
   );
   expect(new TextDecoder().decode(result.slice(0, 5))).toBe('%PDF-');
@@ -62,6 +64,7 @@ it('creates actual PDF bytes locally and paginates long tables', async () => {
     expect(pages.join(' ')).toContain('React 19');
     const totalsPage = pages.find((page) => page.includes('مبلغ قابل پرداخت'));
     expect(totalsPage).toContain('جمع کل');
+    expect(totalsPage?.replace(/\s/g, '')).toContain('۹,۵۶۴,۷۵۰');
     expect(pages.join(' ')).toContain('seller@example.test');
     expect(pages.join(' ')).toContain(draft.notes);
     expect(pages.join(' ')).toContain(draft.footer);
@@ -90,3 +93,45 @@ it.each(['invoice', 'proforma', 'receipt'] as const)(
     expect(pdf.getPages()[0]?.node.Resources()?.has(PDFName.of('XObject'))).toBe(true);
   },
 );
+
+it('keeps exact amounts and unverified identifiers in PDF text', async () => {
+  vi.stubGlobal('fetch', async (path: string) => {
+    const bytes = readFileSync(`public${path}`);
+    return {
+      ok: true,
+      arrayBuffer: async () =>
+        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    };
+  });
+  const result = await createBusinessPdfBytes(
+    {
+      ...draft,
+      documentNumber: 'QA-INV-001',
+      seller: { ...draft.seller, registrationNo: 'QA-000', economicCode: 'abc' },
+      items: ['a', 'b'].map((id) => ({
+        id,
+        description: 'خدمات نمونه',
+        quantity: 1.5,
+        unitPrice: 33333,
+      })),
+    },
+    { subtotal: 99999, discountAmount: 0, taxAmount: 0, grandTotal: 99999 },
+  );
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const reader = await getDocument({ data: result, useSystemFonts: false }).promise;
+  try {
+    expect(reader.numPages).toBe(1);
+    const page = await reader.getPage(1);
+    const content = await page.getTextContent();
+    const text = content.items
+      .flatMap((item) => ('str' in item ? [item.str] : []))
+      .join('')
+      .replace(/\s/g, '');
+    expect(text.match(/۴۹,۹۹۹٫۵/g)).toHaveLength(2);
+    expect(text.match(/۹۹,۹۹۹/g)).toHaveLength(2);
+    expect(text.match(/بدوناستعلام/g)).toHaveLength(2);
+    for (const id of ['QA-INV-001', 'QA-000', 'abc']) expect(text).toContain(id);
+  } finally {
+    await reader.destroy();
+  }
+}, 30000);

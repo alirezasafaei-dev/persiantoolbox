@@ -13,25 +13,16 @@ import type {
   BusinessDocumentType,
   BusinessParty,
   BusinessLineItem,
+  BusinessNumber,
 } from '@/lib/business-documents/types';
-import {
-  DISCLAIMER,
-  PRIVACY_TEXT,
-  validateParty,
-  validateItems,
-} from '@/lib/business-documents/types';
-import {
-  calculateTotals,
-  generateDocumentNumber,
-  formatCurrency,
-} from '@/lib/business-documents/calculations';
+import { DISCLAIMER, PRIVACY_TEXT, partyErrors } from '@/lib/business-documents/types';
+import { businessAmounts, generateDocumentNumber } from '@/lib/business-documents/calculations';
 import { DOCUMENT_TYPES, FEATURE_GATES } from '@/lib/business-documents/schemas';
 import * as draftStore from '@/lib/business-documents/draft-storage';
 import {
   embeddedLogo,
   extraFields,
-  totalLabel,
-  validateDocumentSettings,
+  documentSettingsErrors,
 } from '@/lib/business-documents/details';
 import { tehranToday } from '@/features/date-tools/days-until';
 import DocumentSteps from '@/components/features/DocumentSteps';
@@ -54,7 +45,8 @@ import {
 import { renderDocument } from '@/lib/business-documents/render';
 import DocumentTypeSelector from './DocumentTypeSelector';
 import PartyForm from './PartyForm';
-import LineItemsEditor from './LineItemsEditor';
+import LineItemsEditor, { AmountSummary } from './LineItemsEditor';
+import Input from '@/shared/ui/Input';
 import DocumentPreview from './DocumentPreview';
 import Link from 'next/link';
 
@@ -109,7 +101,7 @@ function createEmptyItem(): BusinessLineItem {
     id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     description: '',
     quantity: 1,
-    unitPrice: 0,
+    unitPrice: '',
     unit: 'عدد',
   };
 }
@@ -134,8 +126,8 @@ export default function DocumentStudio({
   const [seller, setSeller] = useState<BusinessParty>(createEmptyParty);
   const [buyer, setBuyer] = useState<BusinessParty>(createEmptyParty);
   const [items, setItems] = useState<BusinessLineItem[]>([createEmptyItem()]);
-  const [discountPercent, setDiscountPercent] = useState(0);
-  const [taxPercent, setTaxPercent] = useState(0);
+  const [discountPercent, setDiscountPercent] = useState<BusinessNumber>('');
+  const [taxPercent, setTaxPercent] = useState<BusinessNumber>('');
   const [notes, setNotes] = useState('');
   const [footer, setFooter] = useState('');
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
@@ -169,10 +161,11 @@ export default function DocumentStudio({
       })()
     : null;
 
-  const totals = useMemo(
-    () => calculateTotals(items, discountPercent, taxPercent),
-    [items, discountPercent, taxPercent],
+  const amounts = useMemo(
+    () => businessAmounts(items, discountPercent, taxPercent, documentType ?? 'invoice'),
+    [items, discountPercent, taxPercent, documentType],
   );
+  const { totals } = amounts;
 
   const stepIndex = STEP_ORDER.indexOf(step);
 
@@ -196,8 +189,8 @@ export default function DocumentStudio({
       setSeller(saved?.seller ?? createEmptyParty());
       setBuyer(saved?.buyer ?? createEmptyParty());
       setItems(saved?.items.length ? saved.items : [createEmptyItem()]);
-      setTaxPercent(saved?.taxPercent ?? 0);
-      setDiscountPercent(saved?.discountPercent ?? 0);
+      setTaxPercent(saved?.taxPercent ?? '');
+      setDiscountPercent(saved?.discountPercent ?? '');
       setNotes(saved?.notes ?? '');
       setFooter(saved?.footer ?? '');
       setDocumentNumber(saved?.documentNumber ?? generateDocumentNumber(documentType));
@@ -235,8 +228,8 @@ export default function DocumentStudio({
       ...(notes ? { notes } : {}),
       ...(documentNumber ? { documentNumber } : {}),
       ...(documentDate ? { documentDate } : {}),
-      ...(discountPercent ? { discountPercent } : {}),
-      ...(taxPercent ? { taxPercent } : {}),
+      ...(discountPercent !== '' ? { discountPercent } : {}),
+      ...(taxPercent !== '' ? { taxPercent } : {}),
       ...(footer ? { footer } : {}),
     };
   }, [
@@ -262,47 +255,50 @@ export default function DocumentStudio({
     setStepErrors([]);
   }, []);
 
-  const validateCurrentStep = useCallback((): string[] => {
+  function currentErrors(): Record<string, string> {
     switch (step) {
       case 'seller-info':
-        return validateParty(seller, sellerTitle);
+        return partyErrors(seller, sellerTitle, 'فروشنده');
       case 'buyer-info':
-        return validateParty(buyer, buyerTitle);
+        return partyErrors(buyer, buyerTitle, 'خریدار');
       case 'items':
-        return validateItems(items, discountPercent, taxPercent);
+        return amounts.errors;
       case 'settings':
-        return draft ? validateDocumentSettings(draft) : ['اطلاعات سند تکمیل نشده است.'];
+        return draft ? documentSettingsErrors(draft) : { general: 'اطلاعات سند تکمیل نشده است.' };
       case 'type-select':
-        return documentType ? [] : ['نوع سند را انتخاب کنید.'];
+        return documentType ? {} : { general: 'نوع سند را انتخاب کنید.' };
       default:
-        return [];
+        return {};
     }
-  }, [
-    step,
-    seller,
-    buyer,
-    items,
-    discountPercent,
-    taxPercent,
-    draft,
-    documentType,
-    sellerTitle,
-    buyerTitle,
-  ]);
+  }
 
-  const displayedErrors = validateNow ? validateCurrentStep() : stepErrors;
-  const goNext = useCallback(() => {
-    const errors = validateCurrentStep();
+  const fieldErrors = validateNow ? currentErrors() : {};
+  const displayedErrors = fieldErrors['general'] ? [fieldErrors['general']] : stepErrors;
+  function validateStep() {
+    const [first] = Object.keys(currentErrors());
     setStepErrors([]);
-    setValidateNow(errors.length > 0);
-    if (errors.length) {
+    setValidateNow(!!first);
+    if (!first) {
+      return true;
+    }
+    // Wait for the field error to be associated and included in the layout.
+    requestAnimationFrame(() => {
+      const field = document.getElementById(first);
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView?.({ behavior: 'instant', block: 'center' });
+    });
+    return false;
+  }
+
+  function goNext() {
+    if (!validateStep()) {
       return;
     }
-    const idx = STEP_ORDER.indexOf(step);
-    if (idx < STEP_ORDER.length - 1) {
-      setStep(STEP_ORDER[idx + 1] as (typeof STEP_ORDER)[number]);
+    const next = STEP_ORDER[STEP_ORDER.indexOf(step) + 1];
+    if (next) {
+      setStep(next);
     }
-  }, [step, validateCurrentStep]);
+  }
 
   const goBack = useCallback(() => {
     setValidateNow(false);
@@ -348,6 +344,11 @@ export default function DocumentStudio({
       !disclaimerAccepted ||
       !(format === 'pdf' ? featureGate?.canExportPdf : featureGate?.canExportDocx)
     ) {
+      return;
+    }
+    const [amountError] = Object.values(amounts.errors);
+    if (amountError) {
+      setStepErrors([amountError]);
       return;
     }
     exportPending.current = true;
@@ -512,7 +513,7 @@ export default function DocumentStudio({
               label="فروشنده"
               title={sellerTitle}
               party={seller}
-              errors={[]}
+              errors={fieldErrors}
               onChange={setSeller}
             />
 
@@ -607,12 +608,7 @@ export default function DocumentStudio({
             <button
               type="button"
               onClick={() => {
-                const errors = validateParty(seller, sellerTitle);
-                if (errors.length) {
-                  setStepErrors(errors);
-                  return;
-                }
-                if (readingLogo) {
+                if (readingLogo || !validateStep()) {
                   return;
                 }
                 const profile = partyToProfile(seller, logoDataUrl);
@@ -643,7 +639,7 @@ export default function DocumentStudio({
               label="خریدار"
               title={buyerTitle}
               party={buyer}
-              errors={[]}
+              errors={fieldErrors}
               onChange={setBuyer}
             />
           </div>
@@ -653,11 +649,11 @@ export default function DocumentStudio({
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-(--text-primary)">اقلام سند</h2>
             <LineItemsEditor
-              amountLabel={totalLabel(documentType ?? 'invoice')}
+              amounts={amounts}
               items={items}
               discountPercent={discountPercent}
               taxPercent={taxPercent}
-              errors={[]}
+              errors={fieldErrors}
               onUpdate={setItems}
               onDiscountChange={setDiscountPercent}
               onTaxChange={setTaxPercent}
@@ -669,60 +665,38 @@ export default function DocumentStudio({
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-(--text-primary)">تنظیمات سند</h2>
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <label
-                  htmlFor="doc-number"
-                  className="block text-sm font-medium text-(--text-primary)"
-                >
-                  شماره سند
-                </label>
-                <input
-                  id="doc-number"
-                  type="text"
-                  value={documentNumber}
-                  onChange={(e) => setDocumentNumber(e.target.value)}
-                  className="w-full rounded-md border border-(--border-medium) bg-(--surface-1) px-4 py-3 text-sm text-(--text-primary) focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-primary"
-                  aria-label="شماره سند"
-                />
-              </div>
-              <div className="space-y-2">
-                <label
-                  htmlFor="doc-date"
-                  className="block text-sm font-medium text-(--text-primary)"
-                >
-                  تاریخ سند
-                </label>
-                <input
-                  id="doc-date"
-                  type="date"
-                  value={documentDate}
-                  onChange={(e) => setDocumentDate(e.target.value)}
-                  className="w-full rounded-md border border-(--border-medium) bg-(--surface-1) px-4 py-3 text-sm text-(--text-primary) focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-primary"
-                  aria-label="تاریخ سند"
-                />
-              </div>
-              {documentType
-                ? extraFields(documentType).map(([field, label]) => (
-                    <div key={field} className="min-w-0 space-y-2">
-                      <label
-                        htmlFor={`doc-${field}`}
-                        className="block text-sm font-medium text-(--text-primary)"
-                      >
-                        {label}
-                      </label>
-                      <input
-                        id={`doc-${field}`}
-                        type={field === 'validUntil' ? 'date' : 'text'}
-                        dir="auto"
-                        value={details[field] ?? ''}
-                        onChange={(event) =>
-                          setDetails({ ...details, [field]: event.target.value })
-                        }
-                        className="min-w-0 w-full rounded-md border border-(--border-medium) bg-(--surface-1) px-4 py-3 text-sm text-(--text-primary)"
-                      />
-                    </div>
-                  ))
-                : null}
+              <Input
+                id="doc-number"
+                label="شماره سند"
+                value={documentNumber}
+                onChange={(e) => setDocumentNumber(e.target.value)}
+                error={fieldErrors['doc-number']}
+                announceError
+                dir="auto"
+              />
+              <Input
+                id="doc-date"
+                label="تاریخ سند"
+                type="date"
+                value={documentDate}
+                onChange={(e) => setDocumentDate(e.target.value)}
+                error={fieldErrors['doc-date']}
+                announceError
+              />
+              {!!documentType &&
+                extraFields(documentType).map(([field, label]) => (
+                  <Input
+                    key={field}
+                    id={`doc-${field}`}
+                    label={label}
+                    type={field === 'validUntil' ? 'date' : 'text'}
+                    dir="auto"
+                    value={details[field] ?? ''}
+                    onChange={(e) => setDetails({ ...details, [field]: e.target.value })}
+                    error={fieldErrors[`doc-${field}`]}
+                    announceError
+                  />
+                ))}
             </div>
             <div className="space-y-2">
               <label
@@ -759,28 +733,7 @@ export default function DocumentStudio({
               />
             </div>
 
-            <div className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 space-y-2">
-              <div className="flex justify-between text-sm text-(--text-secondary)">
-                <span>جمع کل</span>
-                <span>{formatCurrency(totals.subtotal)}</span>
-              </div>
-              {totals.discountAmount > 0 && (
-                <div className="flex justify-between text-sm text-danger">
-                  <span>تخفیف</span>
-                  <span>-{formatCurrency(totals.discountAmount)}</span>
-                </div>
-              )}
-              {totals.taxAmount > 0 && (
-                <div className="flex justify-between text-sm text-(--text-secondary)">
-                  <span>مالیات</span>
-                  <span>{formatCurrency(totals.taxAmount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-sm font-bold text-(--text-primary) border-t border-(--border-light) pt-2">
-                <span>{totalLabel(documentType ?? 'invoice')}</span>
-                <span>{formatCurrency(totals.grandTotal)}</span>
-              </div>
-            </div>
+            <AmountSummary rows={amounts.summary} />
           </div>
         )}
 

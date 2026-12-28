@@ -30,9 +30,17 @@ export function additionalDetails(draft: BusinessDocumentDraft) {
   });
 }
 
-export function totalLabel(type: BusinessDocumentType) {
-  return type === 'receipt' ? 'مبلغ دریافت‌شده' : 'مبلغ قابل پرداخت';
-}
+export const registrationLabel = 'شماره ثبت (اعلامی، بدون استعلام)';
+export const economicLabel = 'کد اقتصادی (اعلامی، بدون استعلام)';
+
+export const partyFields = [
+  ['nationalId', 'کد ملی'],
+  ['registrationNo', registrationLabel],
+  ['economicCode', economicLabel],
+  ['phone', 'تلفن'],
+  ['email', 'ایمیل'],
+  ['address', 'آدرس'],
+] as const;
 
 export function displayDate(value?: string) {
   const date = civilDay(value ?? '');
@@ -45,22 +53,26 @@ export function displayDate(value?: string) {
     : '';
 }
 
-export function validateDocumentSettings(draft: BusinessDocumentDraft): string[] {
-  const errors: string[] = [];
+export function documentSettingsErrors(draft: BusinessDocumentDraft) {
+  const errors: Record<string, string> = {};
   if (!draft.documentNumber?.trim()) {
-    errors.push('شماره سند الزامی است');
+    errors['doc-number'] = 'شماره سند الزامی است';
   }
   const start = civilDay(draft.documentDate ?? '');
   if (!start) {
-    errors.push('تاریخ سند را به‌درستی وارد کنید');
+    errors['doc-date'] = 'تاریخ سند را به‌درستی وارد کنید';
   }
   if (draft.documentType === 'proforma' && draft.validUntil) {
     const end = civilDay(draft.validUntil);
     if (!end || (start && end.order < start.order)) {
-      errors.push('پایان اعتبار پیش‌فاکتور نباید قبل از تاریخ سند باشد');
+      errors['doc-validUntil'] = 'پایان اعتبار پیش‌فاکتور نباید قبل از تاریخ سند باشد';
     }
   }
   return errors;
+}
+
+export function validateDocumentSettings(draft: BusinessDocumentDraft): string[] {
+  return Object.values(documentSettingsErrors(draft));
 }
 
 export function embeddedLogo(value: string | undefined) {

@@ -2,19 +2,19 @@
 
 import { useCallback } from 'react';
 import { Button } from '@/components/ui';
-import type { BusinessLineItem } from '@/lib/business-documents/types';
-import { calculateTotals, formatCurrency } from '@/lib/business-documents/calculations';
+import type { BusinessLineItem, BusinessNumber } from '@/lib/business-documents/types';
+import { editedAmount, type businessAmounts } from '@/lib/business-documents/calculations';
 import Input from '@/shared/ui/Input';
 
 type Props = {
-  amountLabel: string;
+  amounts: ReturnType<typeof businessAmounts>;
   items: BusinessLineItem[];
-  discountPercent: number;
-  taxPercent: number;
-  errors: string[];
+  discountPercent: BusinessNumber;
+  taxPercent: BusinessNumber;
+  errors: Record<string, string>;
   onUpdate: (items: BusinessLineItem[]) => void;
-  onDiscountChange: (pct: number) => void;
-  onTaxChange: (pct: number) => void;
+  onDiscountChange: (pct: BusinessNumber) => void;
+  onTaxChange: (pct: BusinessNumber) => void;
 };
 
 const UNITS = ['عدد', 'ساعت', 'روز', 'متر', 'کیلوگرم', 'بسته'];
@@ -24,14 +24,14 @@ function createEmptyItem(): BusinessLineItem {
     id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     description: '',
     quantity: 1,
-    unitPrice: 0,
+    unitPrice: '',
     unit: 'عدد',
   };
 }
 
 export default function LineItemsEditor({
   items,
-  amountLabel,
+  amounts,
   discountPercent,
   taxPercent,
   errors,
@@ -60,22 +60,12 @@ export default function LineItemsEditor({
     [items, onUpdate],
   );
 
-  const { subtotal, discountAmount, taxAmount, grandTotal } = calculateTotals(
-    items,
-    discountPercent,
-    taxPercent,
-  );
-
   return (
     <div className="space-y-4">
-      {errors.length > 0 && (
-        <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
-          {errors.map((e, i) => (
-            <p key={i} className="text-xs text-danger" role="alert">
-              {e}
-            </p>
-          ))}
-        </div>
+      {!!errors['items'] && (
+        <p className="text-sm text-danger" role="alert">
+          {errors['items']}
+        </p>
       )}
 
       <div className="min-w-0">
@@ -104,7 +94,7 @@ export default function LineItemsEditor({
             </tr>
           </thead>
           <tbody className="grid gap-3 md:table-row-group">
-            {items.map((item, idx) => (
+            {amounts.lines.map(({ item, amount }, idx) => (
               <tr
                 key={item.id}
                 className="grid min-w-0 grid-cols-2 gap-2 rounded-lg border border-(--border-light) p-2 md:table-row md:rounded-none md:border-x-0 md:border-t-0 md:p-0"
@@ -120,13 +110,15 @@ export default function LineItemsEditor({
                   >
                     شرح کالا یا خدمت
                   </span>
-                  <input
-                    type="text"
+                  <Input
+                    id={`item-${idx}-description`}
+                    error={errors[`item-${idx}-description`]}
+                    announceError
+                    placeholder="شرح کالا/خدمت"
                     value={item.description}
                     onChange={(e) => updateItem(item.id, 'description', e.target.value)}
-                    placeholder="شرح کالا/خدمت"
                     aria-label="شرح کالا یا خدمت"
-                    className="w-full rounded-md border border-(--border-light) bg-(--surface-1) px-3 py-1.5 text-sm text-(--text-primary) focus:outline-hidden focus:ring-2 focus:ring-primary/50"
+                    className="min-w-0 px-2! py-1.5! text-sm"
                   />
                 </td>
                 <td className="min-w-0 md:py-2 md:px-2">
@@ -156,13 +148,16 @@ export default function LineItemsEditor({
                   >
                     تعداد
                   </span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={item.quantity || ''}
-                    onChange={(e) => updateItem(item.id, 'quantity', Number(e.target.value))}
+                  <Input
+                    id={`item-${idx}-quantity`}
+                    error={errors[`item-${idx}-quantity`]}
+                    announceError
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={item.quantity}
+                    onChange={(e) => updateItem(item.id, 'quantity', editedAmount(e.target.value))}
                     aria-label="تعداد"
-                    className="w-full rounded-md border border-(--border-light) bg-(--surface-1) px-2 py-1.5 text-sm text-(--text-primary) text-center focus:outline-hidden focus:ring-2 focus:ring-primary/50"
+                    className="min-w-0 px-2! py-1.5! text-sm text-center"
                   />
                 </td>
                 <td className="col-span-2 min-w-0 md:py-2 md:px-2">
@@ -172,18 +167,21 @@ export default function LineItemsEditor({
                   >
                     قیمت واحد (تومان)
                   </span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={item.unitPrice || ''}
-                    onChange={(e) => updateItem(item.id, 'unitPrice', Number(e.target.value))}
+                  <Input
+                    id={`item-${idx}-unitPrice`}
+                    error={errors[`item-${idx}-unitPrice`]}
+                    announceError
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={item.unitPrice}
+                    onChange={(e) => updateItem(item.id, 'unitPrice', editedAmount(e.target.value))}
                     aria-label="قیمت واحد"
-                    className="w-full rounded-md border border-(--border-light) bg-(--surface-1) px-2 py-1.5 text-sm text-(--text-primary) text-center focus:outline-hidden focus:ring-2 focus:ring-primary/50"
+                    className="min-w-0 px-2! py-1.5! text-sm text-center"
                   />
                 </td>
-                <td className="col-span-2 break-words py-2 text-sm text-(--text-secondary) md:px-2 md:text-center md:text-xs">
+                <td className="col-span-2 [overflow-wrap:anywhere] py-2 text-sm text-(--text-secondary) md:px-2 md:text-center md:text-xs">
                   <span className="md:hidden">جمع ردیف </span>
-                  {formatCurrency(item.quantity * item.unitPrice)}
+                  {amount}
                 </td>
                 <td className="col-start-2 row-start-1 text-left md:py-2 md:px-2 md:text-center">
                   {items.length > 1 && (
@@ -214,11 +212,11 @@ export default function LineItemsEditor({
           <Input
             id="discount-percent"
             label="درصد تخفیف"
-            type="number"
-            min={0}
-            max={100}
-            value={discountPercent || ''}
-            onChange={(e) => onDiscountChange(Number(e.target.value))}
+            inputMode="decimal"
+            announceError
+            error={errors['discount-percent']}
+            value={discountPercent}
+            onChange={(e) => onDiscountChange(editedAmount(e.target.value))}
             placeholder="۰"
             dir="ltr"
           />
@@ -227,39 +225,44 @@ export default function LineItemsEditor({
           <Input
             id="tax-percent"
             label="درصد مالیات"
-            type="number"
-            min={0}
-            max={100}
-            value={taxPercent || ''}
-            onChange={(e) => onTaxChange(Number(e.target.value))}
+            inputMode="decimal"
+            announceError
+            error={errors['tax-percent']}
+            value={taxPercent}
+            onChange={(e) => onTaxChange(editedAmount(e.target.value))}
             placeholder="۰"
             dir="ltr"
           />
         </div>
       </div>
 
-      <div className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 space-y-2">
-        <div className="flex justify-between text-sm text-(--text-secondary)">
-          <span>جمع کل</span>
-          <span>{formatCurrency(subtotal)}</span>
+      <AmountSummary rows={amounts.summary} />
+    </div>
+  );
+}
+
+const summaryClasses = {
+  subtotal: 'text-(--text-secondary)',
+  discountAmount: 'text-danger',
+  taxAmount: 'text-(--text-secondary)',
+  grandTotal: 'font-bold text-(--text-primary) border-t border-(--border-light) pt-2',
+};
+
+export function AmountSummary({ rows }: { rows: ReturnType<typeof businessAmounts>['summary'] }) {
+  if (!rows.length) {
+    return null;
+  }
+  return (
+    <div className="rounded-md border border-(--border-light) bg-(--surface-1) p-4 space-y-2">
+      {rows.map(({ key, label, value }) => (
+        <div
+          key={key}
+          className={`flex flex-wrap justify-between gap-1 text-sm ${summaryClasses[key]}`}
+        >
+          <span>{label}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{value}</span>
         </div>
-        {discountAmount > 0 && (
-          <div className="flex justify-between text-sm text-danger">
-            <span>تخفیف</span>
-            <span>-{formatCurrency(discountAmount)}</span>
-          </div>
-        )}
-        {taxAmount > 0 && (
-          <div className="flex justify-between text-sm text-(--text-secondary)">
-            <span>مالیات</span>
-            <span>{formatCurrency(taxAmount)}</span>
-          </div>
-        )}
-        <div className="flex justify-between text-sm font-bold text-(--text-primary) border-t border-(--border-light) pt-2">
-          <span>{amountLabel}</span>
-          <span>{formatCurrency(grandTotal)}</span>
-        </div>
-      </div>
+      ))}
     </div>
   );
 }

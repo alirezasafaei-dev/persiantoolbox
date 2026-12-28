@@ -2,6 +2,11 @@ import type { BusinessDocumentType, BusinessDocumentDraft } from './types';
 import { FREE_MAX_DRAFTS } from './schemas';
 import { createDraftStorage } from '@/lib/draft-storage';
 
+// Editing text (including an incomplete fraction) must survive a refresh.
+// Business validation runs again before preview or export.
+const amountField = (value: unknown) =>
+  typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
+
 export function isDocument(input: unknown): input is BusinessDocumentDraft {
   if (!input || typeof input !== 'object') {
     return false;
@@ -25,8 +30,8 @@ export function isDocument(input: unknown): input is BusinessDocumentDraft {
         typeof row.id === 'string' &&
         typeof row.description === 'string' &&
         (row.unit === undefined || typeof row.unit === 'string') &&
-        typeof row.quantity === 'number' &&
-        typeof row.unitPrice === 'number',
+        amountField(row.quantity) &&
+        amountField(row.unitPrice),
     ) &&
     [
       draft.notes,
@@ -41,7 +46,7 @@ export function isDocument(input: unknown): input is BusinessDocumentDraft {
       draft.invoiceReference,
       draft.paymentMethod,
     ].every((val) => val === undefined || typeof val === 'string') &&
-    [draft.taxPercent, draft.discountPercent].every((v) => v === undefined || typeof v === 'number')
+    [draft.taxPercent, draft.discountPercent].every((v) => v === undefined || amountField(v))
   );
 }
 

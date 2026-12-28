@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 const key = 'persian-tools.business-drafts.v1';
@@ -255,4 +255,233 @@ test('small screens keep the active step, fields and corrected validation in vie
   await end.fill('2026-03-28');
   await expect(error).toHaveCount(0, { timeout: 1500 });
   await expect(summary).toContainText('تنظیمات');
+});
+
+async function invalidField(field: Locator) {
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveAccessibleDescription(/[آ-ی]/);
+  await expect
+    .poll(() =>
+      field.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return (
+          target === el &&
+          rect.top >= (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0)
+        );
+      }),
+    )
+    .toBe(true);
+}
+
+test('business fields keep local feedback, fractional quantities and grouped numbers across recovery', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  await open(page);
+  const seller = page.locator('#فروشنده-name');
+  await page.locator('#فروشنده-nationalId').fill('۱۲۳');
+  await page.locator('#فروشنده-phone').fill('ABC');
+  await page.locator('#فروشنده-email').fill('no-mail');
+  await next(page);
+  await invalidField(seller);
+  for (const id of ['nationalId', 'phone', 'email']) {
+    const field = page.locator(`#فروشنده-${id}`);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toHaveAccessibleDescription(/[آ-ی]/);
+    await field.fill('');
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  }
+  await seller.fill('نمونه');
+  await next(page);
+  await page.locator('#خریدار-name').fill('دریافت کننده نمونه');
+  await next(page);
+  const quantity = page.getByLabel('تعداد', { exact: true });
+  const price = page.getByLabel('قیمت واحد', { exact: true });
+  await page.getByLabel('شرح کالا یا خدمت', { exact: true }).fill('خدمات آزمایشی');
+  await quantity.fill('٢٫٥');
+  await price.fill('۱۰٬۰۰۰');
+  expect(
+    await quantity.evaluate(
+      (node: HTMLInputElement) => node.checkValidity() && !node.validity.stepMismatch,
+    ),
+  ).toBe(true);
+  await expect(page.locator('tbody')).toContainText('۲۵,۰۰۰ تومان');
+  for (const invalid of ['-2', '۱٬۲۳', '۲.۵.۲', 'NaN']) {
+    await price.fill(invalid);
+    await next(page);
+    await invalidField(price);
+    await expect(page.locator('tbody')).not.toContainText('۲۵,۰۰۰ تومان');
+  }
+  await price.fill('۱۰۰۰۰');
+  await page.locator('#discount-percent').fill('۷');
+  await page.locator('#tax-percent').fill('۳');
+  await next(page);
+  await page.locator('#doc-date').fill('2026-03-21');
+  const end = page.locator('#doc-validUntil');
+  await end.fill('2026-03-20');
+  await next(page);
+  await invalidField(end);
+  await end.fill('2026-03-21');
+  await next(page);
+  const frame = page.frameLocator('iframe[title="پیش‌نمایش سند"]');
+  await expect(frame.locator('.grand-total')).toContainText('۲۳,۹۴۷٫۵ تومان');
+  await expect
+    .poll(() =>
+      frame.locator('.totals-box tr').evaluateAll((rows) => {
+        if (rows.length !== 4) throw new Error('Expected four summary rows');
+        return new Set(
+          rows.map((r) => {
+            if (r.children.length !== 2 || !r.lastElementChild)
+              throw new Error('Expected two cells per total');
+            return r.lastElementChild.getBoundingClientRect().x;
+          }),
+        ).size;
+      }),
+    )
+    .toBe(1);
+});
+
+test('a full discount cannot reserve a credit or issue a zero receipt', async ({ page }) => {
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/export/token') calls.push(req.method());
+  });
+  const downloads: string[] = [];
+  page.on('download', (d) => downloads.push(d.suggestedFilename()));
+  await open(page, 'receipt');
+  await page.locator('#فروشنده-name').fill('دریافت کننده آزمایشی');
+  await next(page);
+  await page.locator('#خریدار-name').fill('پرداخت کننده آزمایشی');
+  await next(page);
+  await page.getByLabel('شرح کالا یا خدمت', { exact: true }).fill('پرداخت آزمایشی');
+  await page.getByLabel('قیمت واحد', { exact: true }).fill('10000');
+  const discount = page.locator('#discount-percent');
+  await discount.fill('100');
+  await page.locator('#tax-percent').fill('9');
+  await next(page);
+  await invalidField(discount);
+  await expect(discount).toHaveAccessibleDescription(/رسید.*(?:صفر|مثبت)/);
+  await expect(page.locator('#doc-number')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'تأیید و دانلود' })).toHaveCount(0);
+  expect(calls).toEqual([]);
+  expect(downloads).toEqual([]);
+  await discount.fill('99.5');
+  await next(page);
+  await expect(page.locator('#doc-number')).toBeVisible();
+  await next(page);
+  await expect(
+    page.frameLocator('iframe[title="پیش‌نمایش سند"]').locator('.grand-total'),
+  ).toContainText('۵۴٫۵ تومان');
+});
+
+test('the category describes the invoice as a draft', async ({ page }) => {
+  await page.goto('/business-tools');
+  const card = page
+    .locator('a[href*="document-studio?type=invoice"]')
+    .filter({ hasText: 'فاکتور فروش' })
+    .first();
+  await expect(card).toContainText('پیش‌نویس');
+  await expect(card).not.toContainText('سند رسمی فروش');
+});
+
+test('a legacy discounted receipt requires correction and a new preview after going back', async ({
+  page,
+}, info) => {
+  await open(page, 'receipt');
+  const old = {
+    ...fixture('old-receipt', 3),
+    documentType: 'receipt',
+    templateId: 'receipt',
+    documentNumber: 'RC-0001',
+    invoiceReference: 'QA-INV-001',
+    trackingNumber: '000019A',
+    discountPercent: 100,
+    taxPercent: 0,
+    items: [{ id: 'one', description: 'خدمات نمونه', quantity: 1.5, unitPrice: 33333 }],
+  };
+  await page.evaluate(({ name, row }) => localStorage.setItem(name, JSON.stringify([row])), {
+    name: key,
+    row: old,
+  });
+  await page.reload();
+  await expect(page.locator('#فروشنده-name')).toHaveValue(old.seller.name);
+  await next(page);
+  await next(page);
+  await expect(page.locator('tbody')).toContainText('۴۹,۹۹۹٫۵ تومان');
+  const discount = page.locator('#discount-percent');
+  await next(page);
+  await invalidField(discount);
+  await expect(page.locator('iframe[title="پیش‌نمایش سند"]')).toHaveCount(0);
+  await discount.fill('۰');
+  await next(page);
+  await next(page);
+  const frame = page.frameLocator('iframe[title="پیش‌نمایش سند"]');
+  await expect(frame.locator('.grand-total')).toContainText('۴۹,۹۹۹٫۵ تومان');
+  const back = page.getByRole('button', { name: 'بازگشت', exact: true });
+  await back.click();
+  await back.click();
+  const price = page.getByLabel('قیمت واحد', { exact: true });
+  await price.fill('۱٬۲۳');
+  await page.reload();
+  await expect(page.locator('#فروشنده-name')).toHaveValue(old.seller.name);
+  await next(page);
+  await next(page);
+  await expect(price).toHaveValue('۱٬۲۳');
+  await next(page);
+  await invalidField(price);
+  await price.fill('۱٬۲۳۴٫۵');
+  await next(page);
+  await next(page);
+  await expect(frame.locator('.grand-total')).toContainText('۱,۸۵۱٫۷۵ تومان');
+  await page.getByRole('button', { name: 'تأیید و دانلود', exact: true }).click();
+  await page.getByLabel('تأیید سلب مسئولیت').check();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'دانلود HTML', exact: true }).click(),
+  ]);
+  const path = info.outputPath('corrected-receipt.html');
+  await file.saveAs(path);
+  const html = readFileSync(path, 'utf8');
+  for (const s of ['۱,۸۵۱٫۷۵ تومان', 'RC-0001', 'QA-INV-001', '000019A']) expect(html).toContain(s);
+  expect(html).not.toContain('۴۹,۹۹۹٫۵ تومان');
+  await expect.poll(async () => (await persisted(page)).map((r) => r.id)).toEqual(['old-receipt']);
+});
+
+test('an overlong national identifier is never silently shortened to a valid party id', async ({
+  page,
+}) => {
+  await open(page, 'invoice');
+  await page.locator('#فروشنده-name').fill('فروشنده آزمایشی');
+  const id = page.locator('#فروشنده-nationalId');
+  const valid = '۰۰۱۲۳۴۵۶۷۹';
+  await id.fill(`${valid}۸`);
+  await expect(id).toHaveValue(`${valid}۸`);
+  await next(page);
+  await invalidField(id);
+  await expect(id).toHaveAccessibleDescription(/۱۰ رقمی/);
+  await id.fill(valid);
+  await next(page);
+  await page.locator('#خریدار-name').fill('خریدار آزمایشی');
+  await next(page);
+  await page.getByLabel('شرح کالا یا خدمت', { exact: true }).fill('خدمات نمونه');
+  await page.getByLabel('قیمت واحد', { exact: true }).fill('۱۰۰');
+  const discount = page.locator('#discount-percent');
+  const tax = page.locator('#tax-percent');
+  await discount.fill('۱۰۰٫۰۰۰۰۰۰۰۰۰۰۰۰۰۰۰۰۰۰۱');
+  await tax.fill('۱٬۲۳');
+  await next(page);
+  await invalidField(discount);
+  await expect(tax).toHaveAttribute('aria-invalid', 'true');
+  await discount.fill('۱۰۰');
+  await next(page);
+  await invalidField(tax);
+  await tax.fill('۹');
+  await next(page);
+  await next(page);
+  const frame = page.frameLocator('iframe[title="پیش‌نمایش سند"]');
+  await expect(frame.locator('.party-box').first()).toContainText(valid);
+  await expect(frame.locator('.grand-total')).toContainText('۰ تومان');
 });

@@ -33,6 +33,8 @@ function makeDraft(overrides?: Partial<BusinessDocumentDraft>): BusinessDocument
     updatedAt: '2025-01-01T00:00:00Z',
     seller: { name: 'فروشنده تست', nationalId: '1234567890' },
     buyer: { name: 'خریدار تست', nationalId: '0987654321' },
+    discountPercent: 10,
+    taxPercent: 10,
     items: [{ id: '1', description: 'کالای تست', quantity: 2, unitPrice: 100000 }],
     templateId: 'invoice',
     ...overrides,
@@ -131,10 +133,11 @@ describe('Business Documents - Calculations', () => {
       expect(formatCurrency(0)).toBe('۰ تومان');
     });
 
-    it('rounds fractional amounts', () => {
+    it('preserves fractional amounts without rounding', () => {
       const result = formatCurrency(99999.5);
       expect(result).toContain('تومان');
-      expect(result).toContain('۱۰۰');
+      expect(result).toBe('۹۹,۹۹۹٫۵ تومان');
+      expect(result).not.toContain('۱۰۰,۰۰۰');
     });
   });
 

@@ -20,8 +20,8 @@ test.describe('Business Document Studio - Full User Flow', () => {
 
     await expect(page.locator('h2').filter({ hasText: 'اقلام سند' }).first()).toBeVisible();
     await page.getByPlaceholder('شرح کالا/خدمت').first().fill('کالای تستی');
-    await page.locator('table input[type="number"]').first().fill('2');
-    await page.locator('table input[type="number"]').nth(1).fill('100000');
+    await page.getByLabel('تعداد', { exact: true }).first().fill('2');
+    await page.getByLabel('قیمت واحد', { exact: true }).first().fill('100000');
     await expect(page.getByText('جمع کل')).toBeVisible();
     await expect(page.getByText('۲۰۰,۰۰۰ تومان').first()).toBeVisible();
 
@@ -38,8 +38,8 @@ test.describe('Business Document Studio - Full User Flow', () => {
     await page.locator('#خریدار-name').fill('خریدار تست');
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
     await page.getByPlaceholder('شرح کالا/خدمت').first().fill('تست');
-    await page.locator('table input[type="number"]').first().fill('1');
-    await page.locator('table input[type="number"]').nth(1).fill('1000');
+    await page.getByLabel('تعداد', { exact: true }).first().fill('1');
+    await page.getByLabel('قیمت واحد', { exact: true }).first().fill('1000');
 
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
@@ -108,8 +108,8 @@ test.describe('Business Document Studio - Full User Flow', () => {
     await page.locator('#خریدار-name').fill('خریدار تست');
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
     await page.getByPlaceholder('شرح کالا/خدمت').first().fill('تست');
-    await page.locator('table input[type="number"]').first().fill('1');
-    await page.locator('table input[type="number"]').nth(1).fill('1000');
+    await page.getByLabel('تعداد', { exact: true }).first().fill('1');
+    await page.getByLabel('قیمت واحد', { exact: true }).first().fill('1000');
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
 
     expect(externalRequests).toHaveLength(0);
@@ -134,8 +134,8 @@ test.describe('Business Document Studio - Full User Flow', () => {
     await page.locator('#خریدار-name').fill('خریدار تست');
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
     await page.getByPlaceholder('شرح کالا/خدمت').first().fill('تست');
-    await page.locator('table input[type="number"]').first().fill('1');
-    await page.locator('table input[type="number"]').nth(1).fill('1000');
+    await page.getByLabel('تعداد', { exact: true }).first().fill('1');
+    await page.getByLabel('قیمت واحد', { exact: true }).first().fill('1000');
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
     await page.getByRole('button', { name: 'مرحله بعد' }).click();
     await page.getByRole('button', { name: 'تأیید و دانلود' }).click();
