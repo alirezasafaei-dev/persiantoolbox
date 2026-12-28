@@ -485,3 +485,51 @@ test('an overlong national identifier is never silently shortened to a valid par
   await expect(frame.locator('.party-box').first()).toContainText(valid);
   await expect(frame.locator('.grand-total')).toContainText('۰ تومان');
 });
+
+test('a late validation callback cannot move the next edit into another field', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('#فروشنده-name').fill('فروشنده نمونه');
+  await next(page);
+  await page.locator('#خریدار-name').fill('خریدار نمونه');
+  await next(page);
+  await page.getByPlaceholder('شرح کالا/خدمت').first().fill('آزمون');
+  await page.getByLabel('قیمت واحد', { exact: true }).first().fill('750000');
+  await next(page);
+  await page.locator('#doc-date').fill('2026-03-21');
+  const end = page.locator('#doc-validUntil');
+  const delivery = page.getByLabel('شرایط تحویل', { exact: true });
+  await end.fill('2026-03-20');
+  // Simulate moving to the delivery field immediately after the error appears,
+  // before the next animation frame. Keep the browser's real focus and events.
+  await delivery.evaluate((input) => {
+    const expiry = document.getElementById('doc-validUntil');
+    if (!expiry) throw new Error('Missing validity date');
+    const observer = new MutationObserver(() => {
+      if (expiry.getAttribute('aria-invalid') !== 'true') return;
+      observer.disconnect();
+      input.focus();
+    });
+    observer.observe(expiry, { attributes: true, attributeFilter: ['aria-invalid'] });
+  });
+  await next(page);
+  await expect(end).toHaveAttribute('aria-invalid', 'true');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  await page.keyboard.insertText('دفتر فروش');
+  await expect.soft(delivery).toBeFocused({ timeout: 1500 });
+  await expect.soft(delivery).toHaveValue('دفتر فروش', { timeout: 1500 });
+  await next(page);
+  await expect(end).toBeFocused();
+  await end.fill('2026-03-28');
+  await page.getByLabel('شرایط پرداخت', { exact: true }).fill('در محل');
+  await next(page);
+  const preview = page.frameLocator('iframe[title="پیش‌نمایش سند"]').locator('body');
+  await expect(preview).toContainText('دفتر فروش', { timeout: 3000 });
+  await expect(preview).toContainText('در محل');
+});

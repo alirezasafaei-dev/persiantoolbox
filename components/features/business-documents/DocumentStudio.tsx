@@ -1,7 +1,7 @@
 'use client';
 
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import UpgradeModal from '@/components/features/pricing/UpgradeModal';
@@ -133,7 +133,7 @@ export default function DocumentStudio({
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [identity, setIdentity] = useState<DocumentIdentity | null>(null);
   const [stepErrors, setStepErrors] = useState<string[]>([]);
-  const [validateNow, setValidateNow] = useState(false);
+  const [invalidAttempt, setInvalidAttempt] = useState<{ field: string } | null>(null);
   const [selectedProfile, setSelectedProfile] = useState('');
   const [profileMessage, setProfileMessage] = useState('');
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -182,7 +182,7 @@ export default function DocumentStudio({
         return;
       }
       setIdentity(next);
-      setValidateNow(false);
+      setInvalidAttempt(null);
       setProfiles(loadProfiles());
       setSelectedProfile('');
       setProfileMessage('');
@@ -249,7 +249,7 @@ export default function DocumentStudio({
   ]);
 
   const handleTypeSelect = useCallback((type: BusinessDocumentType) => {
-    setValidateNow(false);
+    setInvalidAttempt(null);
     setDocumentType(type);
     setIdentity(null);
     setStepErrors([]);
@@ -272,22 +272,24 @@ export default function DocumentStudio({
     }
   }
 
-  const fieldErrors = validateNow ? currentErrors() : {};
+  const fieldErrors = invalidAttempt ? currentErrors() : {};
   const displayedErrors = fieldErrors['general'] ? [fieldErrors['general']] : stepErrors;
+  // Focus after the error is associated, before the next edit can take focus.
+  // Repeated submissions should refocus even if the same field is still invalid.
+  useLayoutEffect(() => {
+    if (!invalidAttempt) {
+      return;
+    }
+    const field = document.getElementById(invalidAttempt.field);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ behavior: 'instant', block: 'center' });
+  }, [invalidAttempt]);
+
   function validateStep() {
     const [first] = Object.keys(currentErrors());
     setStepErrors([]);
-    setValidateNow(!!first);
-    if (!first) {
-      return true;
-    }
-    // Wait for the field error to be associated and included in the layout.
-    requestAnimationFrame(() => {
-      const field = document.getElementById(first);
-      field?.focus({ preventScroll: true });
-      field?.scrollIntoView?.({ behavior: 'instant', block: 'center' });
-    });
-    return false;
+    setInvalidAttempt(first ? { field: first } : null);
+    return !first;
   }
 
   function goNext() {
@@ -301,7 +303,7 @@ export default function DocumentStudio({
   }
 
   const goBack = useCallback(() => {
-    setValidateNow(false);
+    setInvalidAttempt(null);
     setDisclaimerAccepted(false);
     setStepErrors([]);
     const idx = STEP_ORDER.indexOf(step);
