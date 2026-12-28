@@ -1,28 +1,16 @@
 import { toEnglishDigits } from '@/shared/utils/numbers';
 
-const stripSeparators = (value: string) => value.replace(/[\s-]+/g, '');
+// Never turn a sign, repeated separator or foreign letter into a valid identifier.
+const stripSeparators = (value: string) => {
+  const clean = value.trim();
+  return /^-|-$|[\s-]{2}/.test(clean) ? clean : clean.replace(/[\s-]/g, '');
+};
 
 export function normalizeIranianMobile(input: string): string | null {
-  const normalized = stripSeparators(toEnglishDigits(input));
-  if (normalized.startsWith('+98')) {
-    const rest = normalized.slice(3);
-    if (/^9\d{9}$/.test(rest)) {
-      return `0${rest}`;
-    }
-  }
-  if (normalized.startsWith('0098')) {
-    const rest = normalized.slice(4);
-    if (/^9\d{9}$/.test(rest)) {
-      return `0${rest}`;
-    }
-  }
-  if (/^9\d{9}$/.test(normalized)) {
-    return `0${normalized}`;
-  }
-  if (/^09\d{9}$/.test(normalized)) {
-    return normalized;
-  }
-  return null;
+  const match = /^(?:(?:\+|00)?98[\s-]?|0)?(9\d{2})[\s-]?(\d{3})[\s-]?(\d{4})$/.exec(
+    toEnglishDigits(input).trim(),
+  );
+  return match ? `0${match.slice(1).join('')}` : null;
 }
 
 export function isValidIranianMobile(input: string): boolean {
@@ -47,7 +35,7 @@ export function isValidNationalId(input: string): boolean {
 
 export function isValidCardNumber(input: string): boolean {
   const normalized = stripSeparators(toEnglishDigits(input));
-  if (!/^\d{16}$/.test(normalized)) {
+  if (!/^\d{16}$/.test(normalized) || /^0+$/.test(normalized)) {
     return false;
   }
   let sum = 0;
@@ -67,7 +55,10 @@ export function isValidCardNumber(input: string): boolean {
 }
 
 export function isValidIranianSheba(input: string): boolean {
-  const normalized = stripSeparators(input).toUpperCase();
+  if (!/^ir/i.test(input.trim())) {
+    return false;
+  }
+  const normalized = stripSeparators(toEnglishDigits(input)).toUpperCase();
   if (!/^IR\d{24}$/.test(normalized)) {
     return false;
   }
@@ -88,15 +79,17 @@ export function isValidIranianSheba(input: string): boolean {
   return remainder === 1;
 }
 
+export function normalizeIranianPostalCode(input: string): string | null {
+  const value = toEnglishDigits(input).trim();
+  if (!/^\d{5}[\s-]?\d{5}$/.test(value)) {
+    return null;
+  }
+  const code = stripSeparators(value);
+  return /^(\d)\1{9}$/.test(code) ? null : code;
+}
+
 export function isValidIranianPostalCode(input: string): boolean {
-  const normalized = stripSeparators(toEnglishDigits(input));
-  if (!/^\d{10}$/.test(normalized)) {
-    return false;
-  }
-  if (/^(\d)\1{9}$/.test(normalized)) {
-    return false;
-  }
-  return true;
+  return normalizeIranianPostalCode(input) !== null;
 }
 
 const plateLetters = new Set([
@@ -125,13 +118,11 @@ const plateLetters = new Set([
 ]);
 
 export function isValidIranianPlate(input: string): boolean {
-  const normalized = stripSeparators(toEnglishDigits(input))
-    .replace(/ایران/gi, '')
-    .replace(/IR/gi, '');
-  const match = normalized.match(/^(\d{2})([^\d])(\d{3})(\d{2})$/);
+  const normalized = stripSeparators(toEnglishDigits(input));
+  const match = /^(\d{2})(الف|[^\d])(\d{3})(?:ایران|IR)?(\d{2})$/i.exec(normalized);
   if (!match) {
     return false;
   }
-  const letter = match[2] as string;
-  return plateLetters.has(letter);
+  const [, serial, letter, digits, region] = match;
+  return serial !== '00' && digits !== '000' && region !== '00' && plateLetters.has(letter ?? '');
 }

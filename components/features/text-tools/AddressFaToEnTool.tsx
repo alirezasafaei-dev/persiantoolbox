@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
+import { normalizeIranianPostalCode } from '@/shared/utils/validation';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 import { useToast } from '@/shared/ui/toast-context';
 import {
   convertPersianAddressToEnglish,
@@ -78,21 +80,27 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
     setForm((prev) => ({ ...prev, ...fields }));
   };
 
+  const postalCode = nonEmpty(form.postalCode)
+    ? normalizeIranianPostalCode(form.postalCode ?? '')
+    : '';
+  const plaque = toEnglishDigits(form.plaqueNo).trim();
+  const invalidPlaque = !!plaque && (!/^\d+$/.test(plaque) || !/[1-9]/.test(plaque));
   const canGenerate =
+    !invalidPlaque &&
     nonEmpty(form.province) &&
     nonEmpty(form.city) &&
     nonEmpty(form.street) &&
     nonEmpty(form.plaqueNo);
 
   const output = useMemo(() => {
-    if (!canGenerate) {
+    if (!canGenerate || postalCode === null) {
       return null;
     }
     return applyAddressCorrections(
-      convertPersianAddressToEnglish(form, { mode }),
+      convertPersianAddressToEnglish({ ...form, postalCode }, { mode }),
       corrections?.source === form ? corrections.fields : {},
     );
-  }, [canGenerate, form, mode, corrections]);
+  }, [canGenerate, form, mode, corrections, postalCode]);
 
   useEffect(() => {
     if (output && !addressGeneratedRef.current) {
@@ -284,6 +292,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             placeholder="12"
             inputMode="numeric"
             aria-label="پلاک"
+            error={invalidPlaque ? 'پلاک باید یک عدد صحیح بزرگ‌تر از صفر باشد.' : undefined}
           />
           <Input
             label="واحد"
@@ -308,6 +317,11 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             placeholder="1234567890"
             inputMode="numeric"
             aria-label="کدپستی"
+            error={
+              postalCode === null
+                ? 'کد پستی باید ۱۰ رقم باشد. حرف و ۱۰ رقم یکسان پذیرفته نمی‌شود.'
+                : undefined
+            }
           />
           <Input
             label="نشانه تکمیلی"

@@ -134,7 +134,7 @@ export function validateVehicle(data: VehicleData): string[] {
   const validPlate =
     data.vehicleType === 'موتورسیکلت'
       ? /^\d{3}[ -]?\d{5}$/.test(plate)
-      : isValidIranianPlate(plate.replace('الف', 'ب'));
+      : isValidIranianPlate(plate);
   if (plate && !validPlate) {
     errors.push('شماره پلاک را به همراه کد منطقه و مطابق نوع وسیله وارد کنید');
   }

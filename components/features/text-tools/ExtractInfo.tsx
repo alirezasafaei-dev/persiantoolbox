@@ -3,31 +3,28 @@
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
 
-type ExtractResult = {
-  emails: string[];
-  phones: string[];
-  urls: string[];
-  numbers: string[];
-};
+import { useToast } from '@/shared/ui/toast-context';
+import { writeClipboardText } from '@/shared/utils/clipboard';
+import { extractInfo } from '@/features/text-tools/extract-info';
 
-function extractInfo(text: string): ExtractResult {
-  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
-  const phoneRegex = /(?:0[0-9]{10}|0098[0-9]{10}|\+98[0-9]{10}|09[0-9]{9})/g;
-  const urlRegex = /https?:\/\/[^\s<>{}|\\^`[\]]+/g;
-  const numberRegex = /\b\d[\d,.\d]*\b/g;
-
-  return {
-    emails: [...new Set(text.match(emailRegex) ?? [])],
-    phones: [...new Set(text.match(phoneRegex) ?? [])],
-    urls: [...new Set(text.match(urlRegex) ?? [])],
-    numbers: [...new Set(text.match(numberRegex) ?? [])].slice(0, 20),
-  };
-}
+const PAGE_SIZE = 20;
 
 export default function ExtractInfoPage() {
+  const { showToast } = useToast();
   const [text, setText] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const result = useMemo(() => extractInfo(text), [text]);
-  const totalFound = result.emails.length + result.phones.length + result.urls.length;
+  const numbers = result.numbers.slice(0, limit);
+  const totalFound =
+    result.emails.length + result.phones.length + result.urls.length + numbers.length;
+  const copy = async (item: string) => {
+    try {
+      await writeClipboardText(item);
+      showToast('کپی شد', 'success');
+    } catch {
+      showToast('کپی انجام نشد', 'error');
+    }
+  };
 
   const Section = ({ title, items, icon }: { title: string; items: string[]; icon: string }) => (
     <Card className="p-4 space-y-3">
@@ -44,10 +41,15 @@ export default function ExtractInfoPage() {
               key={item}
               className="flex items-center justify-between rounded-md bg-(--bg-subtle) px-3 py-2 text-sm font-mono"
             >
-              <span className="text-(--text-primary) truncate">{item}</span>
+              <span
+                dir="ltr"
+                className="min-w-0 text-(--text-primary) wrap-anywhere whitespace-pre-wrap"
+              >
+                {item}
+              </span>
               <button
                 type="button"
-                onClick={() => navigator.clipboard.writeText(item)}
+                onClick={() => copy(item)}
                 className="text-xs text-primary hover:underline shrink-0 ms-2"
               >
                 کپی
@@ -83,12 +85,19 @@ export default function ExtractInfoPage() {
           id="extract-input"
           rows={8}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setLimit(PAGE_SIZE);
+            setText(e.target.value);
+          }}
           placeholder="متن خود را اینجا بنویسید یا paste کنید..."
           className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) placeholder:text-(--text-muted) focus:border-primary focus:outline-hidden resize-y"
           aria-label="متن ورودی"
         />
-        {text ? <div className="text-xs text-(--text-muted)">{totalFound} مورد یافت شد</div> : null}
+        {text ? (
+          <div role="status" className="text-xs text-(--text-muted)">
+            {totalFound} مورد یافت شد
+          </div>
+        ) : null}
       </Card>
 
       {text ? (
@@ -96,7 +105,16 @@ export default function ExtractInfoPage() {
           <Section title="ایمیل‌ها" items={result.emails} icon="📧" />
           <Section title="شماره تلفن‌ها" items={result.phones} icon="📱" />
           <Section title="لینک‌ها" items={result.urls} icon="🔗" />
-          <Section title="اعداد" items={result.numbers} icon="🔢" />
+          <Section title="اعداد" items={numbers} icon="🔢" />
+          {numbers.length < result.numbers.length ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setLimit((n) => n + PAGE_SIZE)}
+            >
+              نمایش اعداد بیشتر
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

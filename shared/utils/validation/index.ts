@@ -5,5 +5,6 @@ export {
   isValidCardNumber,
   isValidIranianSheba,
   isValidIranianPostalCode,
+  normalizeIranianPostalCode,
   isValidIranianPlate,
 } from './iran';
