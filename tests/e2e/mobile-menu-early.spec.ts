@@ -76,6 +76,39 @@ test('opens mobile navigation before scripts load and retains it through hydrati
   }
 });
 
+test('Escape closes the native panel before the queued toggle, then restores focus on ordinary close', async ({
+  page,
+}) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const toggle = page.getByTestId('mobile-menu');
+  const menu = page.getByRole('dialog', { name: 'منوی ناوبری', exact: true });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.focus();
+  // Native details opens synchronously. Its toggle event is a later task.
+  const opened = await toggle.evaluate((summary: HTMLElement) => {
+    summary.click();
+    const open = summary.closest('details')?.open;
+    summary.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    return open;
+  });
+  expect(opened).toBe(true);
+  await expect(menu).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+  await toggle.press('Enter');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('a[href="/search"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await expect(page.locator('body')).not.toHaveCSS('position', 'fixed');
+  await page.getByRole('combobox', { name: 'جستجوی ابزار' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(toggle).not.toBeFocused();
+});
+
 test.describe('native mobile navigation', () => {
   test.use({ javaScriptEnabled: false });
   test('navigation and nested links work without JavaScript', async ({ page }) => {
