@@ -58,9 +58,12 @@ for (const type of ['invoice', 'receipt', 'proforma'] as const) {
       }
       await next();
       const label = type === 'receipt' ? 'مبلغ دریافت‌شده' : 'مبلغ قابل پرداخت';
-      await expect(
-        page.frameLocator('iframe[title="پیش‌نمایش سند"]').locator('body'),
-      ).toContainText(label);
+      const preview = page.frameLocator('iframe[title="پیش‌نمایش سند"]').locator('body');
+      await expect(preview).toContainText(label);
+      if (type === 'proforma') {
+        await expect(preview).toContainText('دفتر فروش');
+        await expect(preview).toContainText('در محل');
+      }
       await page.getByRole('button', { name: 'تأیید و دانلود', exact: true }).click();
       await page.getByLabel('تأیید سلب مسئولیت').check();
       for (const width of [320, 360, 390, 1440]) {
@@ -101,6 +104,10 @@ for (const type of ['invoice', 'receipt', 'proforma'] as const) {
             expect(result).not.toContain('text rendering skipped');
             expect(result).toContain('۷۵۰,۰۰۰');
             if (type === 'receipt') expect(result).toContain('REF-381');
+            if (type === 'proforma') {
+              expect(result).toContain('دفتر فروش');
+              expect(result).toContain('در محل');
+            }
           } finally {
             await pdf.destroy();
           }

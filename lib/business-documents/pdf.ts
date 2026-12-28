@@ -1,9 +1,9 @@
-import { additionalDetails, displayDate, totalLabel } from './details';
+import { additionalDetails, displayDate, partyFields } from './details';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { createInvoiceFont, finishInvoiceFonts } from '@/lib/invoice-tools/rtl-pdf';
 import type { BusinessDocumentDraft, BusinessDocumentTotals, BusinessParty } from './types';
 import { DISCLAIMER, WATERMARK_TEXT } from './types';
-import { formatCurrency, getDocumentTitle, toPersianDigits } from './calculations';
+import { checkedAmounts, getDocumentTitle, toPersianDigits } from './calculations';
 
 export async function createBusinessPdfBytes(
   draft: BusinessDocumentDraft,
@@ -13,6 +13,7 @@ export async function createBusinessPdfBytes(
   if (draft.items.length > 1000) {
     throw new Error('Too many document items');
   }
+  const { lines, summary } = checkedAmounts(draft, totals);
   const doc = await PDFDocument.create();
   const load = async (weight: string) => {
     const response = await fetch(`/fonts/Vazirmatn-${weight}.ttf`);
@@ -58,6 +59,7 @@ export async function createBusinessPdfBytes(
       y -= size + 7;
     }
   };
+  const titleSize = 20;
   if (draft.logoDataUrl) {
     // Only embedded image data is accepted; never fetch a user document/logo URL.
     if (!/^data:image\/(?:png|jpe?g);base64,/i.test(draft.logoDataUrl)) {
@@ -73,11 +75,12 @@ export async function createBusinessPdfBytes(
       width: logo.width * scale,
       height: logo.height * scale,
     });
-    y -= logo.height * scale + 15;
+    // draw() takes a baseline. Reserve the title height plus clear space below the image.
+    y -= logo.height * scale + titleSize + 6;
   }
-  text(getDocumentTitle(draft.documentType), 20, true);
+  text(getDocumentTitle(draft.documentType), titleSize, true);
   if (draft.documentNumber) {
-    text(`شماره: ${toPersianDigits(draft.documentNumber)}`);
+    text(`شماره: ${draft.documentNumber}`);
   }
   const date = displayDate(draft.documentDate);
   if (date) {
@@ -87,14 +90,7 @@ export async function createBusinessPdfBytes(
     y -= 10;
     text(label, 13, true);
     text(value.name);
-    for (const [key, title] of [
-      ['nationalId', 'کد ملی'],
-      ['registrationNo', 'شماره ثبت'],
-      ['economicCode', 'کد اقتصادی'],
-      ['phone', 'تلفن'],
-      ['email', 'ایمیل'],
-      ['address', 'آدرس'],
-    ] as const) {
+    for (const [key, title] of partyFields) {
       if (value[key]) {
         text(`${title}: ${value[key]}`);
       }
@@ -126,14 +122,14 @@ export async function createBusinessPdfBytes(
     });
   };
   header();
-  for (const [index, item] of draft.items.entries()) {
+  for (const [index, { item, quantity, unitPrice, amount }] of lines.entries()) {
     const values = [
       toPersianDigits(String(index + 1)),
       item.description,
       item.unit ?? '-',
-      toPersianDigits(String(item.quantity)),
-      formatCurrency(item.unitPrice),
-      formatCurrency(item.quantity * item.unitPrice),
+      quantity,
+      unitPrice,
+      amount,
     ];
     const cells = columns.map((col, i) => regular.wrap(values[i] ?? '', col.width, 9));
     const count = Math.max(1, ...cells.map((lines) => lines.length));
@@ -157,27 +153,22 @@ export async function createBusinessPdfBytes(
     y -= 5;
   }
   y -= 12;
-  const summaryHeight =
-    bold.wrap(`جمع کل: ${formatCurrency(totals.subtotal)}`, 495, 12).length * 19 +
-    (totals.discountAmount > 0
-      ? regular.wrap(`تخفیف: ${formatCurrency(totals.discountAmount)}`, 495, 11).length * 18
-      : 0) +
-    (totals.taxAmount > 0
-      ? regular.wrap(`مالیات: ${formatCurrency(totals.taxAmount)}`, 495, 11).length * 18
-      : 0) +
-    bold.wrap(`${totalLabel(draft.documentType)}: ${formatCurrency(totals.grandTotal)}`, 495, 14)
-      .length *
-      21;
-  // Ordinary totals remain together; oversized blocks still use per-line pagination.
+  const sizes = { subtotal: 12, grandTotal: 14, discountAmount: 11, taxAmount: 11 };
+  const rows = summary.map(({ key, label, value }) => ({
+    content: `${label}: ${value}`,
+    size: sizes[key],
+    strong: key === 'grandTotal' || key === 'subtotal',
+  }));
+  const summaryHeight = rows.reduce(
+    (height, { content, size, strong }) =>
+      height + (strong ? bold : regular).wrap(content, 495, size).length * (size + 7),
+    0,
+  );
+  // Ordinary totals remain together. Oversized blocks still use per-line pagination.
   ensure(Math.min(summaryHeight, 725));
-  text(`جمع کل: ${formatCurrency(totals.subtotal)}`, 12, true);
-  if (totals.discountAmount > 0) {
-    text(`تخفیف: ${formatCurrency(totals.discountAmount)}`);
+  for (const { content, size, strong } of rows) {
+    text(content, size, strong);
   }
-  if (totals.taxAmount > 0) {
-    text(`مالیات: ${formatCurrency(totals.taxAmount)}`);
-  }
-  text(`${totalLabel(draft.documentType)}: ${formatCurrency(totals.grandTotal)}`, 14, true);
   for (const { label, value } of additionalDetails(draft)) {
     text(`${label}: ${value}`);
   }

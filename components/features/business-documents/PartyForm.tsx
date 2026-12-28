@@ -1,13 +1,14 @@
 'use client';
 
 import type { BusinessParty } from '@/lib/business-documents/types';
+import { registrationLabel, economicLabel } from '@/lib/business-documents/details';
 import Input from '@/shared/ui/Input';
 
 type Props = {
   label: string;
   title?: string;
   party: BusinessParty;
-  errors: string[];
+  errors: Record<string, string>;
   onChange: (party: BusinessParty) => void;
 };
 
@@ -22,19 +23,11 @@ export default function PartyForm({ label, title, party, errors, onChange }: Pro
         {title ?? label}
       </h3>
 
-      {errors.length > 0 && (
-        <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
-          {errors.map((e, i) => (
-            <p key={i} className="text-xs text-danger" role="alert">
-              {e}
-            </p>
-          ))}
-        </div>
-      )}
-
       <div className="grid gap-4 md:grid-cols-2">
         <Input
           id={`${label}-name`}
+          announceError
+          error={errors[`${label}-name`]}
           label="نام *"
           value={party.name ?? ''}
           onChange={(e) => update('name', e.target.value)}
@@ -42,28 +35,32 @@ export default function PartyForm({ label, title, party, errors, onChange }: Pro
         />
         <Input
           id={`${label}-nationalId`}
+          announceError
+          error={errors[`${label}-nationalId`]}
           label="کد ملی"
           value={party.nationalId ?? ''}
           onChange={(e) => update('nationalId', e.target.value)}
           placeholder="۱۰ رقم"
-          maxLength={10}
+          inputMode="numeric"
         />
         <Input
           id={`${label}-registrationNo`}
-          label="شماره ثبت"
+          label={registrationLabel}
           value={party.registrationNo ?? ''}
           onChange={(e) => update('registrationNo', e.target.value)}
           placeholder="شماره ثبت شرکت"
         />
         <Input
           id={`${label}-economicCode`}
-          label="کد اقتصادی"
+          label={economicLabel}
           value={party.economicCode ?? ''}
           onChange={(e) => update('economicCode', e.target.value)}
           placeholder="کد اقتصادی"
         />
         <Input
           id={`${label}-phone`}
+          announceError
+          error={errors[`${label}-phone`]}
           label="تلفن"
           value={party.phone ?? ''}
           onChange={(e) => update('phone', e.target.value)}
@@ -72,6 +69,8 @@ export default function PartyForm({ label, title, party, errors, onChange }: Pro
         />
         <Input
           id={`${label}-email`}
+          announceError
+          error={errors[`${label}-email`]}
           label="ایمیل"
           value={party.email ?? ''}
           onChange={(e) => update('email', e.target.value)}

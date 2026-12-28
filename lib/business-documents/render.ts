@@ -1,7 +1,7 @@
-import { additionalDetails, displayDate, embeddedLogo, totalLabel } from './details';
-import type { BusinessDocumentDraft, BusinessDocumentTotals } from './types';
+import { additionalDetails, displayDate, embeddedLogo, partyFields } from './details';
+import type { BusinessDocumentDraft, BusinessDocumentTotals, BusinessParty } from './types';
 import { DISCLAIMER, WATERMARK_TEXT } from './types';
-import { toPersianDigits, formatCurrency, getDocumentTitle } from './calculations';
+import { toPersianDigits, checkedAmounts, getDocumentTitle } from './calculations';
 import { getThemeById } from './themes';
 
 function escapeHtml(text: string): string {
@@ -12,37 +12,14 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function partyBlock(
-  party: {
-    name: string;
-    address?: string;
-    phone?: string;
-    email?: string;
-    nationalId?: string;
-    registrationNo?: string;
-    economicCode?: string;
-  },
-  label: string,
-): string {
+function partyBlock(party: BusinessParty, label: string): string {
   const lines: string[] = [escapeHtml(label)];
   lines.push(`<strong>${escapeHtml(party.name)}</strong>`);
-  if (party.nationalId) {
-    lines.push(`کد ملی: ${escapeHtml(toPersianDigits(party.nationalId))}`);
-  }
-  if (party.registrationNo) {
-    lines.push(`شماره ثبت: ${escapeHtml(toPersianDigits(party.registrationNo))}`);
-  }
-  if (party.economicCode) {
-    lines.push(`کد اقتصادی: ${escapeHtml(toPersianDigits(party.economicCode))}`);
-  }
-  if (party.phone) {
-    lines.push(`تلفن: ${escapeHtml(toPersianDigits(party.phone))}`);
-  }
-  if (party.email) {
-    lines.push(`ایمیل: ${escapeHtml(party.email)}`);
-  }
-  if (party.address) {
-    lines.push(`آدرس: ${escapeHtml(party.address)}`);
+  for (const [field, title] of partyFields) {
+    const value = party[field];
+    if (value) {
+      lines.push(`${title}: <bdi>${escapeHtml(value)}</bdi>`);
+    }
   }
   return lines.join('<br/>');
 }
@@ -52,40 +29,34 @@ export function renderDocument(
   totals: BusinessDocumentTotals,
   options: { watermark?: boolean; rtl?: boolean; theme?: string } = {},
 ): string {
+  const { lines, summary } = checkedAmounts(draft, totals);
   const theme = getThemeById(options.theme ?? 'classic');
   const docTitle = getDocumentTitle(draft.documentType);
   const docNumber = draft.documentNumber ?? '';
   const docDate = displayDate(draft.documentDate);
 
-  const itemRows = draft.items
-    .map((item, idx) => {
-      const total = item.quantity * item.unitPrice;
+  const itemRows = lines
+    .map(({ item, quantity, unitPrice, amount }, idx) => {
       return `<tr>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${toPersianDigits(String(idx + 1))}</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};">${escapeHtml(item.description)}</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${item.unit ? escapeHtml(item.unit) : '-'}</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${escapeHtml(toPersianDigits(String(item.quantity)))}</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${formatCurrency(item.unitPrice)}</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${formatCurrency(total)}</td>
+        <td data-label="ردیف" style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${toPersianDigits(String(idx + 1))}</td>
+        <td data-label="شرح" style="padding:8px 12px;border:1px solid ${theme.colors.border};">${escapeHtml(item.description)}</td>
+        <td data-label="واحد" style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${item.unit ? escapeHtml(item.unit) : '-'}</td>
+        <td data-label="تعداد" style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${quantity}</td>
+        <td data-label="قیمت واحد" style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${unitPrice}</td>
+        <td data-label="جمع" style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${amount}</td>
       </tr>`;
     })
     .join('\n');
 
-  const discountRow =
-    totals.discountAmount > 0
-      ? `<tr>
-        <td colspan="5" style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:left;font-weight:bold;">تخفیف</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;color:${theme.colors.discount};">-${formatCurrency(totals.discountAmount)}</td>
-      </tr>`
-      : '';
-
-  const taxRow =
-    totals.taxAmount > 0
-      ? `<tr>
-        <td colspan="5" style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:left;font-weight:bold;">مالیات</td>
-        <td style="padding:8px 12px;border:1px solid ${theme.colors.border};text-align:center;">${formatCurrency(totals.taxAmount)}</td>
-      </tr>`
-      : '';
+  const summaryRows = summary
+    .map(
+      ({ key, label, value }) =>
+        `<tr${key === 'grandTotal' ? ' class="grand-total"' : ''}>
+       <td>${label}</td>
+       <td${key === 'discountAmount' ? ' class="discount"' : ''}>${value}</td>
+     </tr>`,
+    )
+    .join('\n');
 
   const notesSection = draft.notes
     ? `<div style="margin-top:24px;">
@@ -116,7 +87,7 @@ export function renderDocument(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${escapeHtml(docTitle)} ${escapeHtml(toPersianDigits(docNumber))}</title>
+<title>${escapeHtml(docTitle)} ${escapeHtml(docNumber)}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -197,6 +168,9 @@ export function renderDocument(
     padding: 8px 12px;
     border: 1px solid ${theme.colors.border};
   }
+  .totals-box td:first-child { font-weight: 600; }
+  .totals-box td:last-child { text-align: center; }
+  .totals-box .discount { color: ${theme.colors.discount}; }
   .totals-box .grand-total td {
     background: ${theme.colors.headerBg};
     color: ${theme.colors.headerText};
@@ -218,11 +192,16 @@ export function renderDocument(
   @media screen and (max-width: 620px) {
     .container { padding: 10px; }
     .parties { flex-direction: column; gap: 8px; }
-    .items-table { table-layout: fixed; font-size: 11px; }
-    .items-table th, .items-table td { width: auto !important; padding: 5px 2px !important; }
+    .items-table, .items-table tbody { display: block; }
+    .items-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .items-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 10px; }
+    .items-table td { padding: 5px !important; min-width: 0; }
+    .items-table td:nth-child(5), .items-table td:nth-child(6) { grid-column: span 2; }
+    .items-table td::before { content: attr(data-label); display: block; font-size: 11px; color: ${theme.colors.textSecondary}; }
     .totals-box table { max-width: 100%; }
   }
   @media print {
+    .totals-box, .items-table tr { break-inside: avoid; }
     body { background: ${theme.colors.surface}; }
     .container { box-shadow: none; margin: 0; padding: 20px; max-width: 100%; }
   }
@@ -235,7 +214,7 @@ ${watermarkOverlay}
     ${logoSection}
     <h1>${escapeHtml(docTitle)}</h1>
     <div class="meta">
-      شماره: ${escapeHtml(toPersianDigits(docNumber))}${docDate ? ` | تاریخ: ${docDate}` : ''}
+      شماره: <bdi>${escapeHtml(docNumber)}</bdi>${docDate ? ` | تاریخ: ${docDate}` : ''}
     </div>
   </div>
 
@@ -265,18 +244,7 @@ ${watermarkOverlay}
   </table>
 
   <div class="totals-box">
-    <table>
-      <tr>
-        <td style="font-weight:600;">جمع کل</td>
-        <td style="text-align:center;">${formatCurrency(totals.subtotal)}</td>
-      </tr>
-      ${discountRow}
-      ${taxRow}
-      <tr class="grand-total">
-        <td>${totalLabel(draft.documentType)}</td>
-        <td style="text-align:center;">${formatCurrency(totals.grandTotal)}</td>
-      </tr>
-    </table>
+    <table>${summaryRows}</table>
   </div>
 
   ${additionalDetails(draft)

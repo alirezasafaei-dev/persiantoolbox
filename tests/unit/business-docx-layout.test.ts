@@ -73,3 +73,52 @@ it('serializes RTL defaults and matching header/body widths in the Word archive'
   );
   expect(latinRun?.querySelector('rtl')?.getAttribute('w:val')).toBe('false');
 });
+
+it('keeps exact amounts and unverified identifiers in the generated Word file', async () => {
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:test', revokeObjectURL: vi.fn() });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const draft: BusinessDocumentDraft = {
+    id: 'test',
+    documentType: 'receipt',
+    documentNumber: 'R-0001',
+    trackingNumber: '000019A',
+    invoiceReference: 'QA-INV-001',
+    createdAt: '2026-03-21',
+    updatedAt: '2026-03-21',
+    documentDate: '2026-03-21',
+    templateId: 'receipt',
+    seller: { name: 'دریافت‌کننده نمونه', registrationNo: 'QA-000', economicCode: 'abc' },
+    buyer: { name: 'پرداخت‌کننده نمونه' },
+    items: ['a', 'b'].map((id) => ({
+      id,
+      description: 'خدمات نمونه',
+      quantity: 1.5,
+      unitPrice: 33333,
+    })),
+  };
+  await downloadDocx(
+    draft,
+    { subtotal: 99999, discountAmount: 0, taxAmount: 0, grandTotal: 99999 },
+    'receipt.docx',
+  );
+  const xml = (await JSZip.loadAsync(captured.archive)).file('word/document.xml');
+  if (!xml) throw new Error('Missing receipt XML');
+  const doc = new DOMParser().parseFromString(await xml.async('string'), 'application/xml');
+  expect(doc.querySelector('parsererror')).toBeNull();
+  const values = Array.from(
+    doc.querySelectorAll('tr'),
+    (row) => row.querySelector('tc:last-of-type')?.textContent,
+  );
+  expect(values.slice(1)).toEqual(['۴۹,۹۹۹٫۵ تومان', '۴۹,۹۹۹٫۵ تومان']);
+  const text = doc.documentElement.textContent ?? '';
+  expect(text.match(/بدون استعلام/g)).toHaveLength(2);
+  for (const s of [
+    'مبلغ دریافت‌شده: ۹۹,۹۹۹ تومان',
+    'R-0001',
+    '000019A',
+    'QA-INV-001',
+    'QA-000',
+    'abc',
+  ])
+    expect(text).toContain(s);
+});
