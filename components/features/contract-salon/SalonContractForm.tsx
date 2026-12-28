@@ -1,5 +1,9 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
@@ -9,7 +13,13 @@ import { useContractDownload } from '@/components/features/contract-tools/useCon
 import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type { SalonData } from '@/lib/contract-salon/types';
-import { DISCLAIMER, PRIVACY_TEXT, validateSalon } from '@/lib/contract-salon/types';
+import {
+  activeSalary,
+  salaryFields,
+  DISCLAIMER,
+  PRIVACY_TEXT,
+  validateSalon,
+} from '@/lib/contract-salon/types';
 import { FEATURE_GATES } from '@/lib/contract-salon/schemas';
 import { renderSalonContract } from '@/lib/contract-salon/render';
 import * as draftStorage from '@/lib/contract-salon/draft-storage';
@@ -68,6 +78,7 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<SalonData>(INITIAL_DATA);
+  const salary = salaryFields(data.salaryType);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -81,7 +92,7 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
     }
   }, [errors]);
   const restore = useCallback((saved: SalonData, selected: string[]) => {
-    setData(saved);
+    setData(activeSalary(saved));
     setSelectedPremiumClauses(selected);
 
     setErrors([]);
@@ -157,21 +168,19 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
     placeholder?: string,
     type = 'text',
   ) => (
-    <div className="space-y-1">
-      <label className={labelClass}>{label}</label>
-      <input
-        type={type}
-        value={String(data[field] ?? '')}
-        onChange={(e) => updateField(field, e.target.value)}
-        placeholder={placeholder ?? label}
-        className={inputClass}
-        aria-label={label}
-      />
-    </div>
+    <FormField
+      label={label}
+      value={String(data[field] ?? '')}
+      type={type}
+      onChange={(value) => updateField(field, value)}
+      placeholder={placeholder ?? label}
+      inputClass={inputClass}
+      labelClass={labelClass}
+    />
   );
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">
           قرارداد خدمات زیبایی
@@ -267,10 +276,10 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
 
       {activeTab === 'form' && (
         <Card className="p-3 sm:p-6 space-y-8">
-          <div className="space-y-4">
-            <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
+          <fieldset className="min-w-0 space-y-4">
+            <legend className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
               اطلاعات سالن زیبایی
-            </h2>
+            </legend>
             <div className="grid gap-4 md:grid-cols-2">
               {renderField('نام سالن', 'salonName', 'سالن زیبایی...')}
               {renderField('نام مالک', 'salonOwnerName')}
@@ -278,19 +287,19 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
               {renderField('تلفن مالک', 'salonOwnerPhone', '۰۹۱۲۱۲۳۴۵۶۷')}
             </div>
             {renderField('آدرس سالن', 'salonAddress')}
-          </div>
+          </fieldset>
 
-          <div className="space-y-4">
-            <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
+          <fieldset className="min-w-0 space-y-4">
+            <legend className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
               اطلاعات کارمند/متخصص
-            </h2>
+            </legend>
             <div className="grid gap-4 md:grid-cols-2">
               {renderField('نام کامل', 'workerName')}
               {renderField('کد ملی', 'workerNationalId', '۱۲۳۴۵۶۷۸۹۰')}
               {renderField('تلفن', 'workerPhone', '۰۹۱۲۱۲۳۴۵۶۷')}
             </div>
             {renderField('آدرس', 'workerAddress')}
-          </div>
+          </fieldset>
 
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
@@ -316,6 +325,9 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
                   <option value="خدمات ترکیبی">خدمات ترکیبی</option>
                 </select>
               </div>
+              <p className="text-sm text-(--text-secondary) md:col-span-2">
+                تاریخ‌های شروع و پایان را میلادی وارد کنید. خروجی به تاریخ شمسی است.
+              </p>
               {renderField('تاریخ شروع', 'startDate', '', 'date')}
               {renderField('تاریخ پایان', 'endDate', '', 'date')}
               {renderField('ساعت کاری', 'workingHours', '۸ صبح تا ۸ شب')}
@@ -338,12 +350,22 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
             <h2 className="text-lg font-bold text-(--text-primary) border-b border-(--border-light) pb-2">
               شرایط مالی
             </h2>
+            <p className="text-sm leading-7 text-(--text-secondary)">
+              نوع پرداخت به‌تنهایی تعیین نمی‌کند که رابطه مشمول قانون کار است یا خیر. اگر رابطه
+              مشمول قانون کار باشد، کارفرما مکلف به بیمه کردن کارگر و رعایت حقوق قانونی اوست.
+            </p>
+            <p className="text-xs text-(--text-muted)">
+              با تغییر نوع حقوق، مبلغ یا درصدی که دیگر کاربرد ندارد پاک می‌شود.
+            </p>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1">
                 <label className={labelClass}>نوع حقوق</label>
                 <select
-                  value={data.salaryType}
-                  onChange={(e) => updateField('salaryType', e.target.value)}
+                  value={salary.type}
+                  onChange={(e) => {
+                    const salaryType = e.target.value;
+                    setData((prev) => activeSalary({ ...prev, salaryType }));
+                  }}
                   className={inputClass}
                   aria-label="نوع حقوق"
                 >
@@ -353,8 +375,8 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
                   <option value="ترکیبی (حقوق + کمیسیون)">ترکیبی (حقوق + کمیسیون)</option>
                 </select>
               </div>
-              {renderField('حقوق پایه (تومان)', 'baseSalary', '۵,۰۰۰,۰۰۰')}
-              {renderField('درصد کمیسیون', 'commissionPercent', '۲۰')}
+              {salary.base ? renderField('حقوق پایه (تومان)', 'baseSalary', '۵,۰۰۰,۰۰۰') : null}
+              {salary.commission ? renderField('درصد کمیسیون', 'commissionPercent', '۲۰') : null}
               {renderField('روز پرداخت', 'paymentDay', 'پایان هر ماه')}
               {renderField('روش پرداخت', 'paymentMethod', 'نقدی / کارت به کارت')}
             </div>
@@ -541,6 +563,6 @@ export default function SalonContractForm({ isPremium: premiumOverride = false }
       {showUpgradeModal ? (
         <UpgradeModal product="salon-contract" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
-    </div>
+    </ClientReadyForm>
   );
 }

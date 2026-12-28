@@ -70,7 +70,13 @@ async function fillFields(page: Page, fields: ContractField[]) {
   for (const field of fields.filter((f) => f.required)) {
     const input = page.locator(`[id="${field.id}"]`);
     if ((await input.count()) !== 1) throw new Error(`Missing fixture field ${field.id}`);
-    if (field.type === 'select') {
+    if (field.id === 'paymentStructure') {
+      await expect(input).toHaveAccessibleName('ساختار پرداخت');
+      await input.getByRole('button', { name: 'افزودن قسط' }).click();
+      await input.getByLabel('مرحله قسط ۱').fill('اجرای سازه');
+      await input.getByLabel('مبلغ قسط ۱ (تومان)').fill('۳۴۵۶');
+      await input.getByLabel('موعد پرداخت مانده').fill('تحویل نهایی');
+    } else if (field.type === 'select') {
       expect(field.options?.length).toBeGreaterThan(0);
       await input.selectOption(field.options?.[0] ?? '');
     } else await input.fill(valueFor(field));
@@ -113,17 +119,36 @@ async function enterContract(page: Page, variant: Variant) {
     variant[2].fields.filter((f) => !partyGroups.includes(f.group)),
   );
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
+  const heading = page.getByRole('heading', { name: 'بندهای قرارداد', exact: true });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      heading.evaluate((node) => {
+        const { top } = node.getBoundingClientRect();
+        const header = document.querySelector('header[role="banner"]');
+        return top >= (header?.getBoundingClientRect().bottom ?? 0);
+      }),
+    )
+    .toBe(true);
   const rental = variant[0] === 'rental-lease';
   const clause = rental ? 'optional-storage' : 'construction-warranty';
   const title = variant[2].optionalClauses.find((item) => item.id === clause)?.title;
   if (!title) throw new Error('Expected optional clause');
-  await page.getByRole('checkbox', { name: title, exact: true }).check();
+  const option = page.getByRole('checkbox', { name: title, exact: true });
+  await option.check();
+  await expect(option).toBeChecked();
+  await expect(option).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
   const detail = page.locator(rental ? '#storageArea' : '#warrantyMonths');
   await expect(detail).toBeFocused();
   await detail.fill(rental ? '۱۲٫۵' : '۱۸');
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
   await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText(MARKER);
+  if (!rental) {
+    await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText('اجرای سازه: ۳۴۵۶ تومان');
+    await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText('تحویل نهایی: ۱۲۰۰۰۰ تومان');
+  }
   await expect(page.getByLabel('پیش‌نمایش قرارداد')).toContainText(
     rental ? '۱۲٫۵ متر مربع' : '۱۸ ماه',
   );

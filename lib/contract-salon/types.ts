@@ -71,6 +71,26 @@ export const PRIVACY_TEXT =
 
 export const WATERMARK_TEXT = 'پیش‌نویس — ساخته‌شده با PersianToolbox';
 
+export function salaryFields(value: string) {
+  const type = value.trim() === 'ثابت' ? 'حقوق ثابت' : value.trim();
+  const mixed = type === 'ترکیبی (حقوق + کمیسیون)';
+  return {
+    type,
+    base: mixed || type === 'حقوق ثابت',
+    commission: mixed || type === 'کمیسیون',
+  };
+}
+
+export function activeSalary(data: SalonData): SalonData {
+  const fields = salaryFields(data.salaryType);
+  return {
+    ...data,
+    salaryType: fields.type,
+    baseSalary: fields.base ? data.baseSalary : '',
+    commissionPercent: fields.commission ? data.commissionPercent : '',
+  };
+}
+
 export function validateSalon(data: SalonData): string[] {
   const errors: string[] = [];
   if (!data.salonName.trim()) {
@@ -109,11 +129,15 @@ export function validateSalon(data: SalonData): string[] {
   if (!data.workingHours.trim()) {
     errors.push('ساعت کاری الزامی است');
   }
-  if (!data.salaryType.trim()) {
-    errors.push('نوع حقوق الزامی است');
+  const salary = salaryFields(data.salaryType);
+  if (!salary.base && !salary.commission) {
+    errors.push('نوع حقوق را از فهرست انتخاب کنید');
   }
-  if (!data.baseSalary.trim()) {
-    errors.push('حقوق پایه الزامی است');
+  if (salary.base) {
+    if (!data.baseSalary.trim()) {
+      errors.push('حقوق پایه الزامی است');
+    }
+    checkAmount(errors, 'حقوق پایه', data.baseSalary, { positive: true });
   }
   checkParty(errors, 'مالک', data.salonOwnerNationalId, data.salonOwnerPhone);
   checkParty(errors, 'کارمند', data.workerNationalId, data.workerPhone);
@@ -129,18 +153,17 @@ export function validateSalon(data: SalonData): string[] {
       errors.push('ساعت کاری روزانه نمی‌تواند بیشتر از ۲۴ ساعت باشد');
     }
   }
-  const commissionOnly = data.salaryType === 'کمیسیون';
-  const commissionRequired = data.salaryType.includes('کمیسیون');
-  checkAmount(errors, 'حقوق پایه', data.baseSalary, { positive: !commissionOnly });
-  const rate = checkAmount(errors, 'درصد کمیسیون', data.commissionPercent, {
-    decimal: true,
-    positive: commissionRequired,
-  });
-  if (commissionRequired && !data.commissionPercent.trim()) {
-    errors.push('درصد کمیسیون الزامی است');
-  }
-  if (rate !== null && rate > 100) {
-    errors.push('درصد کمیسیون نمی‌تواند بیشتر از ۱۰۰ باشد');
+  if (salary.commission) {
+    if (!data.commissionPercent.trim()) {
+      errors.push('درصد کمیسیون الزامی است');
+    }
+    const rate = checkAmount(errors, 'درصد کمیسیون', data.commissionPercent, {
+      decimal: true,
+      positive: true,
+    });
+    if (rate !== null && rate > 100) {
+      errors.push('درصد کمیسیون نمی‌تواند بیشتر از ۱۰۰ باشد');
+    }
   }
   return errors;
 }

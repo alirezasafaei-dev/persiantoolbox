@@ -1,7 +1,8 @@
 import type { VehicleData } from './types';
-import { DISCLAIMER, WATERMARK_TEXT } from './types';
+import { paymentBalance } from '@/lib/contract-tools/field-values';
+import { DISCLAIMER, WATERMARK_TEXT, vehicleDraftNotice } from './types';
 import { formatDate, toPersianDigits } from './calculations';
-import { STANDARD_CLAUSES, PREMIUM_CLAUSES } from './clauses';
+import { vehicleClauses, PREMIUM_CLAUSES } from './clauses';
 
 function escapeHtml(text: string): string {
   return text
@@ -52,15 +53,9 @@ export function renderVehicleContract(
 ): string {
   const { watermark, selectedClauses = [] } = options;
 
-  const standardClausesHtml = STANDARD_CLAUSES.map(
-    (c) => `
-    <div class="clause">
-      <div class="clause-title">${escapeHtml(c.title)}</div>
-      <div class="clause-text">${escapeHtml(c.text)}</div>
-    </div>`,
-  ).join('');
-
-  const premiumClausesHtml = PREMIUM_CLAUSES.filter((c) => selectedClauses.includes(c.id))
+  const balance = paymentBalance(data.salePrice, data.advancePayment ?? '');
+  const notice = vehicleDraftNotice(data);
+  const standardClausesHtml = vehicleClauses(data, balance?.paid ?? 0)
     .map(
       (c) => `
     <div class="clause">
@@ -70,8 +65,20 @@ export function renderVehicleContract(
     )
     .join('');
 
-  const field = (label: string, value: string) =>
-    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value">${escapeHtml(value)}</span></div>`;
+  const premiumClausesHtml = PREMIUM_CLAUSES.filter(
+    (c) => selectedClauses.includes(c.id) && (c.id !== 'late-delivery' || data.deliveryDate.trim()),
+  )
+    .map(
+      (c) => `
+    <div class="clause">
+      <div class="clause-title">${escapeHtml(c.title)}</div>
+      <div class="clause-text">${escapeHtml(c.text)}</div>
+    </div>`,
+    )
+    .join('');
+
+  const field = (label: string, value: string, ltr = false) =>
+    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value"${ltr ? ' dir="ltr"' : ''}>${escapeHtml(value)}</span></div>`;
 
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -83,17 +90,18 @@ export function renderVehicleContract(
 <body>
 <div class="container">
   <div class="title">مبایعه‌نامه خودرو</div>
+  ${notice ? `<div class="clause"><div class="clause-title">${escapeHtml(notice)}</div></div>` : ''}
 
   <div class="section-title">فروشنده</div>
   ${field('نام', data.sellerName)}
   ${field('کد ملی', data.sellerNationalId)}
-  ${field('تلفن', data.sellerPhone)}
+  ${field('تلفن', data.sellerPhone, true)}
   ${data.sellerAddress ? field('آدرس', data.sellerAddress) : ''}
 
   <div class="section-title">خریدار</div>
   ${field('نام', data.buyerName)}
   ${field('کد ملی', data.buyerNationalId)}
-  ${field('تلفن', data.buyerPhone)}
+  ${field('تلفن', data.buyerPhone, true)}
   ${data.buyerAddress ? field('آدرس', data.buyerAddress) : ''}
 
   <div class="section-title">مشخصات خودرو</div>
@@ -110,9 +118,10 @@ export function renderVehicleContract(
 
   <div class="section-title">شرایط مالی</div>
   ${field('مبلغ فروش', `${toPersianDigits(data.salePrice)} تومان`)}
+  ${balance && data.advancePayment?.trim() ? field('پیش‌پرداخت', `${toPersianDigits(balance.paid)} تومان`) + field('مانده', `${toPersianDigits(balance.remaining)} تومان`) : ''}
   ${field('روش پرداخت', data.paymentMethod)}
   ${data.paymentDate ? field('تاریخ پرداخت', formatDate(data.paymentDate)) : ''}
-  ${field('تاریخ تحویل', formatDate(data.deliveryDate))}
+  ${data.deliveryDate.trim() ? field('تاریخ تحویل', formatDate(data.deliveryDate)) : ''}
 
   ${data.insuranceStatus ? `<div class="section-title">بیمه</div>${field('وضعیت بیمه', data.insuranceStatus)}` : ''}
   ${data.inspectionStatus ? `<div class="section-title">معاینه فنی</div>${field('وضعیت معاینه', data.inspectionStatus)}` : ''}

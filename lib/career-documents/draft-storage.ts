@@ -1,4 +1,5 @@
 import type { CareerDocumentType, ResumeDraft } from './types';
+import { localPhoto } from './types';
 import { FREE_MAX_DRAFTS } from './schemas';
 import { createDraftStorage } from '@/lib/draft-storage';
 
@@ -7,11 +8,16 @@ export function isDocument(input: unknown): input is ResumeDraft {
     return false;
   }
   const draft = input as ResumeDraft;
-  const strings = (value: unknown) =>
+  const strings = (value: unknown, currentJob = false) =>
     !!value &&
     typeof value === 'object' &&
-    Object.values(value).every(
-      (field) => field === undefined || typeof field === 'string' || typeof field === 'boolean',
+    !Array.isArray(value) &&
+    Object.entries(value).every(
+      ([key, field]) =>
+        field === undefined ||
+        (currentJob && key === 'isCurrent'
+          ? typeof field === 'boolean'
+          : typeof field === 'string'),
     );
   return (
     typeof draft.id === 'string' &&
@@ -21,14 +27,13 @@ export function isDocument(input: unknown): input is ResumeDraft {
     ['resume-fa', 'resume-en', 'cover-letter'].includes(draft.documentType) &&
     strings(draft.profile) &&
     typeof draft.profile.fullName === 'string' &&
-    [
-      draft.experiences,
-      draft.education,
-      draft.skills,
-      draft.languages,
-      draft.projects,
-      draft.certifications,
-    ].every((rows) => Array.isArray(rows) && rows.every(strings)) &&
+    (!draft.profile.photoDataUrl || localPhoto(draft.profile.photoDataUrl)) &&
+    (draft.includeContact === undefined || typeof draft.includeContact === 'boolean') &&
+    Array.isArray(draft.experiences) &&
+    draft.experiences.every((row) => strings(row, true)) &&
+    [draft.education, draft.skills, draft.languages, draft.projects, draft.certifications].every(
+      (rows) => Array.isArray(rows) && rows.every((row) => strings(row)),
+    ) &&
     [
       draft.coverLetterRecipient,
       draft.coverLetterCompany,

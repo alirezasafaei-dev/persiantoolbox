@@ -234,12 +234,12 @@ ${watermarkOverlay}
     <h2>طرفین قرارداد</h2>
     <div class="field-row"><span class="field-label">موجر (مالک):</span><span class="field-value">${escapeHtml(data.landlordName)}</span></div>
     <div class="field-row"><span class="field-label">کد ملی:</span><span class="field-value">${escapeHtml(data.landlordNationalId)}</span></div>
-    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value">${escapeHtml(data.landlordPhone)}</span></div>
+    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value" dir="ltr">${escapeHtml(data.landlordPhone)}</span></div>
     <div class="field-row"><span class="field-label">آدرس:</span><span class="field-value">${escapeHtml(data.landlordAddress)}</span></div>
     <div style="margin-top:12px;"></div>
     <div class="field-row"><span class="field-label">مستأجر:</span><span class="field-value">${escapeHtml(data.tenantName)}</span></div>
     <div class="field-row"><span class="field-label">کد ملی:</span><span class="field-value">${escapeHtml(data.tenantNationalId)}</span></div>
-    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value">${escapeHtml(data.tenantPhone)}</span></div>
+    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value" dir="ltr">${escapeHtml(data.tenantPhone)}</span></div>
     <div class="field-row"><span class="field-label">آدرس:</span><span class="field-value">${escapeHtml(data.tenantAddress)}</span></div>
   </div>
 

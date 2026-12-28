@@ -2,8 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import FormalLetterForm from '@/components/features/formal-letter/FormalLetterForm';
 import WorkCertificateForm from '@/components/features/work-certificate/WorkCertificateForm';
-import type * as CertificateDraftStorage from '@/lib/work-certificate/draft-storage';
-import type * as LetterDraftStorage from '@/lib/formal-letter/draft-storage';
 
 vi.mock('@/shared/hooks/useSubscriptionStatus', () => ({
   useSubscriptionStatus: () => ({ isPremium: true }),
@@ -25,46 +23,45 @@ vi.mock('@/shared/hooks/useExportToken', () => ({
   }),
 }));
 vi.mock('@/lib/document-pdf/download', () => ({ downloadDocumentPdf: state.download }));
-vi.mock('@/lib/work-certificate/draft-storage', async (original) => ({
-  ...(await original<typeof CertificateDraftStorage>()),
-  loadDrafts: () => [
-    {
-      data: {
-        employeeName: 'Synthetic Employee',
-        employerName: 'Synthetic Employer',
-        position: 'Engineer',
-        startDate: '2025-01-01',
-        isCurrent: true,
-        issuerName: 'Synthetic Issuer',
-        issuerPosition: 'HR Manager',
-        certificateDate: '2026-11-13',
-        templateId: 'formal',
-      },
-    },
-  ],
-}));
-vi.mock('@/lib/formal-letter/draft-storage', async (original) => ({
-  ...(await original<typeof LetterDraftStorage>()),
-  loadDrafts: () => [
-    {
-      data: {
-        senderName: 'Synthetic Sender',
-        recipientName: 'Synthetic Recipient',
-        letterType: 'request',
-        subject: 'Synthetic subject',
-        salutation: 'Greetings',
-        body: 'Synthetic body',
-        closing: 'Thank you',
-        letterDate: '2026-11-13',
-        additionalParagraphs: [],
-        templateId: 'formal',
-      },
-    },
-  ],
-}));
+function seedDraft(type: string, data: object) {
+  const identity = { id: 'synthetic', createdAt: '2026-11-13', updatedAt: '2026-11-13' };
+  localStorage.setItem(
+    `persian-tools.${type}.v1`,
+    JSON.stringify([{ ...identity, data, selectedPremiumParagraphs: [] }]),
+  );
+  sessionStorage.setItem(
+    `persian-tools.document-tab.v1.${type}`,
+    JSON.stringify({ mode: 'device', id: identity.id }),
+  );
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  seedDraft('work-certificate', {
+    employeeName: 'Synthetic Employee',
+    employerName: 'Synthetic Employer',
+    position: 'Engineer',
+    startDate: '2025-01-01',
+    isCurrent: true,
+    issuerName: 'Synthetic Issuer',
+    issuerPosition: 'HR Manager',
+    certificateDate: '2026-11-13',
+    templateId: 'formal',
+  });
+  seedDraft('formal-letter', {
+    senderName: 'Synthetic Sender',
+    recipientName: 'Synthetic Recipient',
+    letterType: 'request',
+    subject: 'Synthetic subject',
+    salutation: 'Greetings',
+    body: 'Synthetic body',
+    closing: 'Thank you',
+    letterDate: '2026-11-13',
+    additionalParagraphs: [],
+    templateId: 'formal',
+  });
   state.reserve.mockResolvedValue({ reservationId: 'synthetic-reservation' });
   state.confirm.mockResolvedValue(true);
   state.cancel.mockResolvedValue(true);

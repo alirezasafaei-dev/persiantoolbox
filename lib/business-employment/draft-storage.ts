@@ -1,3 +1,4 @@
+import { formDraftStore } from '@/lib/form-draft-store';
 import type { EmploymentData } from './types';
 import { FREE_MAX_DRAFTS } from './schemas';
 import { createDraftStorage } from '@/lib/draft-storage';
@@ -25,3 +26,5 @@ export const {
   canSaveDraft,
   createDraftId,
 } = storage;
+
+export const documentStore = formDraftStore(storage, 'business-employment');

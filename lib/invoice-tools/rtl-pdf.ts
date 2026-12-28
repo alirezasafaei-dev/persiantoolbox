@@ -29,13 +29,34 @@ export const invoiceText = (text: string) =>
   text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
 const hexId = (id: number) => id.toString(16).padStart(4, '0');
 
+// Grouped phones may include a country prefix, spaces, parentheses and hyphens.
+// Keep plain digit strings on the existing per-character selection path.
+function isGroupedPhone(value: string) {
+  if (
+    !/^\+?[0-9۰-۹٠-٩][0-9۰-۹٠-٩ ()-]{5,30}[0-9۰-۹٠-٩]$/u.test(value) ||
+    /^[0-9۰-۹٠-٩]{4}-[0-9۰-۹٠-٩]{2}-[0-9۰-۹٠-٩]{2}$/u.test(value)
+  ) {
+    return false;
+  }
+  const digits = value.replace(/[^0-9۰-۹٠-٩]/gu, '');
+  return digits.length >= 7 && digits.length <= 17 && digits !== value;
+}
+
 // In RTL paragraphs the bidi class of a hyphen can split an ISO date into
 // three separate runs. Use a numeric separator only for direction resolution.
 // The original glyphs and Unicode mapping remain unchanged.
 function bidiInput(text: string) {
-  return text.replace(
+  const dates = text.replace(
     /(?<![0-9۰-۹٠-٩])[0-9۰-۹٠-٩]{4}-[0-9۰-۹٠-٩]{2}-[0-9۰-۹٠-٩]{2}(?![0-9۰-۹٠-٩])/gu,
     (date) => date.replaceAll('-', '/'),
+  );
+  // A phone may be an entire line, a field value or part of a contact list.
+  // Resolve its separators and country prefix in one LTR run. Substitute only
+  // for bidi levels, preserving both the glyphs and their original Unicode.
+  return dates.replace(
+    /(^|[:|][ \t]*)(\+?[0-9۰-۹٠-٩][0-9۰-۹٠-٩ ()-]{5,30}[0-9۰-۹٠-٩])(?=[ \t]*(?:\||$))/gu,
+    (match, prefix: string, value: string) =>
+      isGroupedPhone(value) ? prefix + 'L'.repeat(value.length) : match,
   );
 }
 
@@ -380,9 +401,10 @@ export async function createInvoiceFont(
           "'": "'",
         };
         const closing = pairs[token[0] ?? ''];
-        // Preserve ordinary URL/identifier character selection. Only affected
-        // Persian numbers and bracket/quote-leading semantic runs need a ligature.
+        // A separate searchable run prevents readers from merging the phone
+        // with a long RTL label and reversing its groups during text extraction.
         const affected =
+          isGroupedPhone(unicode) ||
           /[\u0660-\u0669\u06f0-\u06f9]/u.test(unicode) ||
           (direction.ltr && closing !== undefined && token.indexOf(closing, 1) > 0);
         if (

@@ -1,3 +1,4 @@
+import { reconcileSchedule } from './payment-schedule';
 import { toEnglishDigits } from '@/shared/utils/numbers';
 import { isValidIranianPostalCode } from '@/shared/utils/validation/iran';
 import { contractDate, contractNationalId, contractNumber, contractPhone } from './field-values';
@@ -36,6 +37,11 @@ export interface ContractClause {
   required: boolean;
   defaultEnabled: boolean;
   detail?: ContractField;
+  details?: ContractField[];
+}
+
+export function clauseDetails(clause: ContractClause) {
+  return clause.details ?? (clause.detail ? [clause.detail] : []);
 }
 
 export interface ContractTemplate {
@@ -183,7 +189,6 @@ export function validateConstructionContractor(
     ['startDate', 'تاریخ شروع الزامی است'],
     ['endDate', 'تاریخ پایان الزامی است'],
     ['contractAmount', 'مبلغ قرارداد الزامی است'],
-    ['paymentStructure', 'ساختار پرداخت الزامی است'],
   ];
   for (const [field, msg] of required) {
     if (!inputs[field]?.trim()) {
@@ -202,6 +207,10 @@ export function validateConstructionContractor(
   ) {
     errors['advancePayment'] = 'پیش‌پرداخت را با عدد صحیح بین صفر و مبلغ قرارداد وارد کنید.';
   }
+  const schedule = reconcileSchedule(inputs);
+  if (schedule.error) {
+    errors['paymentStructure'] = schedule.error;
+  }
   return errors;
 }
 
@@ -211,6 +220,10 @@ export function validateClauseDetails(fields: ContractField[], values: Record<st
     const value = values[id]?.trim() ?? '';
     if (!value || /^[.\s…_-]+$/.test(value)) {
       errors[id] = `${label} الزامی است.`;
+    } else if (id === 'guarantorNationalId' && !contractNationalId(value)) {
+      errors[id] = 'کد ملی ضامن معتبر نیست.';
+    } else if (id === 'guarantorName' && !/\p{L}/u.test(value)) {
+      errors[id] = 'نام ضامن را وارد کنید.';
     } else if (id === 'storageArea' && (contractNumber(value, true) ?? 0) <= 0) {
       errors[id] = 'مساحت انباری باید عددی بزرگ‌تر از صفر باشد.';
     } else if (id === 'warrantyMonths' && (contractNumber(value) ?? 0) <= 0) {

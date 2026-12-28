@@ -17,6 +17,16 @@ export function contractNumber(value: string, decimal = false): number | null {
   return Number.isFinite(parsed) && parsed <= Number.MAX_SAFE_INTEGER ? parsed : null;
 }
 
+/** Subtract validated integer amounts in the caller's unit. Never round or coerce an invalid price. */
+export function paymentBalance(price: string, advance: string) {
+  const total = contractNumber(price);
+  const paid = advance.trim() ? contractNumber(advance) : 0;
+  if (total === null || total === 0 || paid === null || paid > total) {
+    return null;
+  }
+  return { total, paid, remaining: total - paid };
+}
+
 export function contractPhone(value: string): boolean {
   const raw = toEnglishDigits(value.trim());
   if (!/^(?:\+98|\d)\d*(?:[ -]\d+)*$/.test(raw)) {

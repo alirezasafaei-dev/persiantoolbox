@@ -1,3 +1,6 @@
+import { civilDay } from '@/lib/contract-tools/civil-date';
+import { contractNationalId } from '@/lib/contract-tools/field-values';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 import { checkAmount, checkDate, checkParty } from '@/lib/contract-tools/standalone-validation';
 
 export type SaleTemplateId = 'standard' | 'detailed' | 'apartment';
@@ -53,6 +56,26 @@ export const PRIVACY_TEXT =
   'اطلاعات قرارداد در مرورگر شما پردازش می‌شود و برای ساخت خروجی نیازی به ارسال اطلاعات به سرور نیست.';
 
 export const WATERMARK_TEXT = 'پیش‌نویس — ساخته‌شده با PersianToolbox';
+
+export function saleWarnings(data: SaleAgreementData) {
+  const warnings: string[] = [];
+  if (
+    contractNationalId(data.sellerNationalId) &&
+    toEnglishDigits(data.sellerNationalId.trim()) === toEnglishDigits(data.buyerNationalId.trim())
+  ) {
+    warnings.push(
+      'کد ملی فروشنده و خریدار یکسان است. مشخصات طرفین و در صورت وجود نمایندگی، سمت و مدارک آن را بررسی کنید.',
+    );
+  }
+  const possession = civilDay(data.possessionDate);
+  const delivery = civilDay(data.deliveryDate);
+  if (possession && delivery && possession.order < delivery.order) {
+    warnings.push(
+      'تاریخ تصرف پیش از تاریخ تحویل است. ترتیب تاریخ‌ها را با توافق طرفین تطبیق دهید.',
+    );
+  }
+  return warnings;
+}
 
 export function validateSaleAgreement(data: SaleAgreementData): string[] {
   const errors: string[] = [];

@@ -1,5 +1,9 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
@@ -150,7 +154,7 @@ export default function LeaseAgreementForm({ isPremium: premiumOverride = false 
   const isTemplateLocked = (id: LeaseTemplateId) => !featureGate.availableTemplates.includes(id);
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">اجاره‌نامه</h1>
         <p className="text-sm text-(--text-muted)">
@@ -246,8 +250,8 @@ export default function LeaseAgreementForm({ isPremium: premiumOverride = false 
       <Card className="p-3 sm:p-6">
         {activeTab === 'form' && (
           <div className="space-y-6">
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">موجر (مالک)</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">موجر (مالک)</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام و نام خانوادگی *"
@@ -272,12 +276,12 @@ export default function LeaseAgreementForm({ isPremium: premiumOverride = false 
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">مستأجر</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">مستأجر</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام و نام خانوادگی *"
@@ -302,7 +306,7 @@ export default function LeaseAgreementForm({ isPremium: premiumOverride = false 
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
@@ -358,6 +362,9 @@ export default function LeaseAgreementForm({ isPremium: premiumOverride = false 
 
             <div className="space-y-4">
               <h2 className="text-lg font-bold text-(--text-primary)">مدت و زمان‌بندی</h2>
+              <p className="text-sm text-(--text-secondary)">
+                تاریخ‌ها را میلادی وارد کنید. در پیش‌نمایش و قرارداد تاریخ شمسی نمایش داده می‌شود.
+              </p>
               <div className="grid gap-4 md:grid-cols-3">
                 <FormField
                   label="تاریخ شروع *"
@@ -632,38 +639,7 @@ export default function LeaseAgreementForm({ isPremium: premiumOverride = false 
       {showUpgradeModal ? (
         <UpgradeModal product="lease-agreement" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
-    </div>
-  );
-}
-
-function FormField({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  placeholder,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  placeholder?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <div>
-      <label className="block text-sm text-(--text-secondary) mb-1">{label}</label>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        aria-label={label}
-        className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2.5 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:outline-hidden focus:ring-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
-      />
-    </div>
+    </ClientReadyForm>
   );
 }
 

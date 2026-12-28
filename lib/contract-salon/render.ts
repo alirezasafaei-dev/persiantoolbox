@@ -1,5 +1,5 @@
 import type { SalonData } from './types';
-import { DISCLAIMER, WATERMARK_TEXT } from './types';
+import { activeSalary, DISCLAIMER, WATERMARK_TEXT } from './types';
 import { formatDate, toPersianDigits } from './calculations';
 import { STANDARD_CLAUSES, PREMIUM_CLAUSES } from './clauses';
 
@@ -104,9 +104,10 @@ function getBaseStyles(): string {
 }
 
 export function renderSalonContract(
-  data: SalonData,
+  input: SalonData,
   options: { watermark: boolean; selectedClauses?: string[] } = { watermark: true },
 ): string {
+  const data = activeSalary(input);
   const { watermark, selectedClauses = [] } = options;
 
   const standardClausesHtml = STANDARD_CLAUSES.map(
@@ -127,8 +128,8 @@ export function renderSalonContract(
     )
     .join('');
 
-  const field = (label: string, value: string) =>
-    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value">${escapeHtml(value)}</span></div>`;
+  const field = (label: string, value: string, ltr = false) =>
+    `<div class="field"><span class="field-label">${escapeHtml(label)}:</span><span class="field-value"${ltr ? ' dir="ltr"' : ''}>${escapeHtml(value)}</span></div>`;
 
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -146,12 +147,12 @@ export function renderSalonContract(
   ${field('سالن زیبایی', data.salonName)}
   ${field('مالک سالن', data.salonOwnerName)}
   ${field('کد ملی مالک', data.salonOwnerNationalId)}
-  ${field('تلفن مالک', data.salonOwnerPhone)}
+  ${field('تلفن مالک', data.salonOwnerPhone, true)}
   ${field('آدرس سالن', data.salonAddress)}
   <br/>
   ${field('کارمند/متخصص', data.workerName)}
   ${field('کد ملی کارمند', data.workerNationalId)}
-  ${field('تلفن کارمند', data.workerPhone)}
+  ${field('تلفن کارمند', data.workerPhone, true)}
   ${data.workerAddress ? field('آدرس کارمند', data.workerAddress) : ''}
 
   <div class="section-title">شرایط کاری</div>
@@ -164,8 +165,8 @@ export function renderSalonContract(
 
   <div class="section-title">شرایط مالی</div>
   ${field('نوع حقوق', data.salaryType)}
-  ${field('حقوق پایه', `${toPersianDigits(data.baseSalary)} تومان`)}
-  ${data.commissionPercent ? field('درصد کمیسیون', `${data.commissionPercent}٪`) : ''}
+  ${data.baseSalary ? field('حقوق پایه', `${toPersianDigits(data.baseSalary)} تومان`) : ''}
+  ${data.commissionPercent ? field('درصد کمیسیون', `${toPersianDigits(data.commissionPercent)}٪`) : ''}
   ${field('روز پرداخت', data.paymentDay)}
   ${field('روش پرداخت', data.paymentMethod)}
 

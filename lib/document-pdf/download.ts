@@ -52,9 +52,13 @@ export async function createDocumentPdf(
       y = height - margin;
     }
   };
-  const write = (text: string, size: number, strong = false) => {
+  const layout = (text: string, size: number, strong = false) => {
     const font = strong ? bold : regular;
-    for (const line of font.wrap(text, width - margin * 2, size)) {
+    const lines = font.wrap(text, width - margin * 2, size);
+    return { font, size, lines, space: lines.length * (size + 7) };
+  };
+  const paint = ({ font, size, lines }: ReturnType<typeof layout>) => {
+    for (const line of lines) {
       ensure(size + 7);
       if (line) {
         font.draw(page, line, {
@@ -66,6 +70,7 @@ export async function createDocumentPdf(
       y -= size + 7;
     }
   };
+  const write = (text: string, size: number, strong = false) => paint(layout(text, size, strong));
   const image = async (element: HTMLImageElement) => {
     const src = element.getAttribute('src') ?? '';
     if (
@@ -106,8 +111,34 @@ export async function createDocumentPdf(
     }
   };
   const visit = async (element: Element): Promise<void> => {
+    if (
+      options.contract &&
+      element.matches('.clause, .contract-signatures') &&
+      element.children.length &&
+      Array.from(element.children).every(
+        (child) =>
+          !child.children.length && child.matches('h2, h3, p, .clause-title, .clause-text'),
+      )
+    ) {
+      const blocks = Array.from(element.children).flatMap((child) => {
+        const heading = child.matches('h2, h3, .clause-title');
+        const text = child.textContent?.trim().replace(/\s+/g, ' ');
+        return text ? [layout(text, heading ? 17 : 11, heading)] : [];
+      });
+      // Measure with the actual embedded font. Long clauses can still span pages.
+      const total = blocks.reduce((sum, block) => sum + block.space, 0);
+      const firstLines = (blocks[0]?.space ?? 0) + (blocks[1] ? blocks[1].size + 7 : 0);
+      const reserve = total <= height - 2 * margin ? total : firstLines;
+      if (reserve <= height - 2 * margin) {
+        ensure(reserve);
+      }
+      blocks.forEach(paint);
+      return;
+    }
     if (options.contract && element.matches('.signature-line')) {
-      ensure(42);
+      const label = element.textContent?.trim();
+      const caption = label ? layout(label, 11) : null;
+      ensure(34 + (caption?.space ?? 0));
       y -= 26;
       page.drawLine({
         start: { x: width - margin - 180, y },
@@ -116,9 +147,8 @@ export async function createDocumentPdf(
         color: rgb(0.35, 0.35, 0.35),
       });
       y -= 8;
-      const label = element.textContent?.trim();
-      if (label) {
-        write(label, 11);
+      if (caption) {
+        paint(caption);
       }
       return;
     }

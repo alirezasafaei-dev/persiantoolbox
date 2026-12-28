@@ -1,4 +1,5 @@
 import type { ContractClause, ContractTemplate } from './types';
+import { reconcileSchedule } from './payment-schedule';
 import { DISCLAIMER, DRAFT_WATERMARK } from './types';
 
 function toPersianDigits(str: string): string {
@@ -18,6 +19,11 @@ function formatDate(dateStr: string): string {
 export function resolvedClauseText(clause: ContractClause, inputs: Record<string, string>) {
   if (clause.id === 'default-obligations' && !inputs['subleasePermission']) {
     return `${clause.text} اجاره دادن ملک به غیر بدون اجازه کتبی موجر مجاز نیست.`;
+  }
+  if (clause.id === 'optional-guarantor') {
+    const name = inputs['guarantorName']?.trim();
+    const id = inputs['guarantorNationalId']?.trim();
+    return name && id ? `نام ضامن: ${name} — کد ملی ضامن: ${toPersianDigits(id)}` : clause.text;
   }
   const detail = clause.detail && inputs[clause.detail.id]?.trim();
   if (!detail) {
@@ -194,11 +200,8 @@ export function renderRentalLease(
   lines.push('امضاها');
   lines.push('───────────────────────────────────────────────');
   lines.push('');
-  lines.push('امضای موجر:                    امضای مستأجر:');
-  lines.push('_______________                 _______________');
-  lines.push('');
-  lines.push('تاریخ:                          تاریخ:');
-  lines.push('_______________                 _______________');
+  lines.push('امضای موجر: _______________     تاریخ: __________');
+  lines.push('امضای مستأجر: _______________     تاریخ: __________');
   lines.push('');
 
   lines.push('═══════════════════════════════════════════════');
@@ -273,9 +276,12 @@ export function renderConstructionContractor(
   lines.push(`  تاریخ شروع: ${formatDate(inputs['startDate'] ?? '')}`);
   lines.push(`  تاریخ پایان: ${formatDate(inputs['endDate'] ?? '')}`);
   lines.push(`  مبلغ قرارداد: ${toPersianDigits(inputs['contractAmount'] ?? '________')} تومان`);
-  lines.push(`  ساختار پرداخت: ${inputs['paymentStructure'] ?? '________'}`);
-  if (inputs['advancePayment']) {
-    lines.push(`  پیش‌پرداخت: ${toPersianDigits(inputs['advancePayment'])} تومان`);
+  const schedule = reconcileSchedule(inputs);
+  lines.push('  ساختار پرداخت:');
+  if (schedule.error) {
+    lines.push(`  پیش‌نویس ناقص — ${schedule.error}`);
+  } else {
+    lines.push(...schedule.lines.map((line) => `  ${line}`));
   }
   lines.push('');
 
@@ -346,11 +352,8 @@ export function renderConstructionContractor(
   lines.push('امضاها');
   lines.push('───────────────────────────────────────────────');
   lines.push('');
-  lines.push('امضای کارفرما:                 امضای پیمانکار:');
-  lines.push('_______________                 _______________');
-  lines.push('');
-  lines.push('تاریخ:                          تاریخ:');
-  lines.push('_______________                 _______________');
+  lines.push('امضای کارفرما: _______________     تاریخ: __________');
+  lines.push('امضای پیمانکار: _______________     تاریخ: __________');
   lines.push('');
 
   lines.push('═══════════════════════════════════════════════');

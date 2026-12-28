@@ -77,6 +77,38 @@ describe('Business Employment - Types & Validation', () => {
     expect(validateEmployment(data)).toEqual([]);
   });
 
+  it.each([
+    [{ employerAddress: '   ' }, 'آدرس کارفرما'],
+    [{ employeeAddress: '\t' }, 'آدرس کارمند'],
+    [{ weeklyDaysOff: '۸ روز' }, 'تعطیل هفتگی'],
+    [{ weeklyDaysOff: '−١' }, 'تعطیل هفتگی'],
+    [{ weeklyDaysOff: '۲٫۵' }, 'تعطیل هفتگی'],
+    [{ weeklyDaysOff: 'روز' }, 'تعطیل هفتگی'],
+    [{ weeklyDaysOff: 'جمعه و جمعه' }, 'تعطیل هفتگی'],
+    [{ bonus: '-9' }, 'پاداش'],
+    [{ bonus: '−۹ تومان' }, 'پاداش'],
+    [{ bonus: '١٢,٣۴' }, 'پاداش'],
+    [{ overtimeRate: '-۱ برابر' }, 'نرخ اضافه کار'],
+    [{ overtimeRate: '−١' }, 'نرخ اضافه کار'],
+    [{ overtimeRate: '1e3' }, 'نرخ اضافه کار'],
+  ] as const)('rejects invalid employment terms %j', (patch, label) => {
+    expect(validateEmployment(makeValidData(patch)).join()).toContain(label);
+  });
+
+  it.each(['۰', '٧ روز', 'جمعه', 'پنجشنبه و جمعه', 'سه‌شنبه، چهارشنبه'])(
+    'accepts a bounded weekly count or named days (%s) and non-negative pay terms',
+    (weeklyDaysOff) => {
+      expect(
+        validateEmployment(makeValidData({ weeklyDaysOff, bonus: '۰', overtimeRate: '۰' })),
+      ).toEqual([]);
+      expect(
+        validateEmployment(
+          makeValidData({ weeklyDaysOff, bonus: '۱٬۰۰۰ تومان', overtimeRate: '١٫٢ برابر' }),
+        ),
+      ).toEqual([]);
+    },
+  );
+
   it('rejects missing employerName', () => {
     const data = makeValidData({ employerName: '' });
     expect(validateEmployment(data)).toContain('نام کارفرما الزامی است');
@@ -169,6 +201,15 @@ describe('Business Employment - Types & Validation', () => {
     expect(benefits).toContain('بیمه تأمین اجتماعی');
     expect(benefits.length).toBeGreaterThanOrEqual(4);
   });
+});
+
+it('isolates employer and employee phone fields in Persian documents', () => {
+  const phone = '+98 900 000 0001';
+  const html = renderEmployment(makeValidData({ employerPhone: phone, employeePhone: phone }), {});
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  expect(
+    Array.from(doc.querySelectorAll('[dir="ltr"]')).filter((node) => node.textContent === phone),
+  ).toHaveLength(2);
 });
 
 describe('Business Employment - Schemas', () => {

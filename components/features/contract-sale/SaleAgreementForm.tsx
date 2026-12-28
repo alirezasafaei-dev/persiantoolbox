@@ -1,5 +1,9 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
@@ -9,9 +13,16 @@ import { useContractDownload } from '@/components/features/contract-tools/useCon
 import ContractDraftActions from '@/components/features/contract-tools/ContractDraftActions';
 import { useSubscriptionStatus } from '@/shared/hooks/useSubscriptionStatus';
 import type { SaleAgreementData, SaleTemplateId } from '@/lib/contract-sale/types';
-import { DISCLAIMER, PRIVACY_TEXT, validateSaleAgreement } from '@/lib/contract-sale/types';
+import { paymentBalance } from '@/lib/contract-tools/field-values';
+import { getCurrentDate, toPersianDigits } from '@/lib/contract-tools/civil-date';
+import {
+  DISCLAIMER,
+  PRIVACY_TEXT,
+  saleWarnings,
+  validateSaleAgreement,
+} from '@/lib/contract-sale/types';
 import { SALE_TEMPLATES, FEATURE_GATES } from '@/lib/contract-sale/schemas';
-import { PREMIUM_CLAUSES, STANDARD_CLAUSES } from '@/lib/contract-sale/clauses';
+import { PREMIUM_CLAUSES, saleClauses } from '@/lib/contract-sale/clauses';
 import { renderSaleAgreement } from '@/lib/contract-sale/render';
 import * as draftStorage from '@/lib/contract-sale/draft-storage';
 import {
@@ -40,7 +51,7 @@ const INITIAL_DATA: SaleAgreementData = {
   depositAmount: '',
   paymentMethod: '',
   deliveryDate: '',
-  contractDate: new Date().toISOString().split('T')[0] ?? '',
+  contractDate: '',
   possessionDate: '',
   templateId: 'standard',
   additionalClauses: [],
@@ -48,6 +59,10 @@ const INITIAL_DATA: SaleAgreementData = {
   signatureSeller: '',
   signatureBuyer: '',
 };
+
+function newAgreement() {
+  return { ...INITIAL_DATA, contractDate: getCurrentDate() };
+}
 
 type Props = {
   isPremium?: boolean;
@@ -57,6 +72,8 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<SaleAgreementData>(INITIAL_DATA);
+  const balance = paymentBalance(data.salePrice, data.depositAmount);
+  const warnings = saleWarnings(data);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -154,7 +171,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
   const isTemplateLocked = (id: SaleTemplateId) => !featureGate.availableTemplates.includes(id);
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">مبایعه‌نامه ملک</h1>
         <p className="text-sm text-(--text-muted)">
@@ -216,6 +233,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
       <ContractDraftActions
         storage={draftStorage}
         initial={INITIAL_DATA}
+        createNew={newAgreement}
         data={{ ...data, additionalClauses: customClauses.filter((c) => c.trim()) }}
         selected={selectedPremiumClauses}
         restore={restore}
@@ -250,8 +268,8 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
       <Card className="p-3 sm:p-6">
         {activeTab === 'form' && (
           <div className="space-y-6">
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">فروشنده</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">فروشنده</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام و نام خانوادگی *"
@@ -274,12 +292,12 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
                   onChange={(v) => updateField('sellerAddress', v)}
                 />
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">خریدار</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">خریدار</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام و نام خانوادگی *"
@@ -302,7 +320,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
                   onChange={(v) => updateField('buyerAddress', v)}
                 />
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
@@ -343,6 +361,9 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
 
             <div className="space-y-4">
               <h2 className="text-lg font-bold text-(--text-primary)">مبلغ و نحوه پرداخت</h2>
+              {balance && data.depositAmount.trim() ? (
+                <p role="status">مانده {toPersianDigits(balance.remaining)} ریال</p>
+              ) : null}
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="قیمت کل (ریال) *"
@@ -369,6 +390,9 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
 
             <div className="space-y-4">
               <h2 className="text-lg font-bold text-(--text-primary)">زمان‌بندی</h2>
+              <p className="text-sm text-(--text-secondary)">
+                تاریخ‌ها را میلادی وارد کنید. در پیش‌نمایش و خروجی، تاریخ شمسی نمایش داده می‌شود.
+              </p>
               <div className="grid gap-4 md:grid-cols-3">
                 <FormField
                   label="تاریخ قرارداد *"
@@ -394,6 +418,17 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
             <hr className="border-(--border-light)" />
 
             <div className="space-y-4">
+              {warnings.length > 0 && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm leading-7"
+                >
+                  <strong>پیش از امضا بررسی کنید</strong>
+                  {warnings.map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                </div>
+              )}
               <h2 className="text-lg font-bold text-(--text-primary)">قالب قرارداد</h2>
               <div className="grid gap-4 md:grid-cols-3">
                 {SALE_TEMPLATES.map((tpl) => {
@@ -435,7 +470,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
               <h2 className="text-lg font-bold text-(--text-primary)">بندهای قرارداد</h2>
               <div className="space-y-2">
                 <h3 className="text-sm font-bold text-(--text-secondary)">بندهای استاندارد</h3>
-                {STANDARD_CLAUSES.map((clause) => (
+                {saleClauses(balance?.paid ?? 0).map((clause) => (
                   <div key={clause.id} className="rounded-md bg-(--surface-2) p-3">
                     <p className="text-xs font-bold text-(--text-primary)">{clause.title}</p>
                     <p className="text-xs text-(--text-muted) mt-1">{clause.text}</p>
@@ -657,38 +692,7 @@ export default function SaleAgreementForm({ isPremium: premiumOverride = false }
       {showUpgradeModal ? (
         <UpgradeModal product="sale-agreement" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
-    </div>
-  );
-}
-
-function FormField({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  placeholder,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  placeholder?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <div>
-      <label className="block text-sm text-(--text-secondary) mb-1">{label}</label>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        aria-label={label}
-        className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2.5 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:outline-hidden focus:ring-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
-      />
-    </div>
+    </ClientReadyForm>
   );
 }
 

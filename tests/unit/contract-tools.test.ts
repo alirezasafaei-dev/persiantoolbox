@@ -157,7 +157,12 @@ describe('Contract Tools', () => {
         startDate: '1405/04/01',
         endDate: '1406/01/01',
         contractAmount: '500000000',
-        paymentStructure: '30/40/30',
+        advancePayment: '150000000',
+        paymentStructure: JSON.stringify({
+          version: 1,
+          rows: [{ milestone: 'تکمیل سازه', amount: '200000000' }],
+          balanceDue: 'تحویل نهایی',
+        }),
       });
       expect(Object.keys(errors)).toHaveLength(0);
     });
@@ -324,7 +329,12 @@ describe('Contract Tools', () => {
       startDate: '1405/04/01',
       endDate: '1406/01/01',
       contractAmount: '500000000',
-      paymentStructure: '30/40/30',
+      advancePayment: '150000000',
+      paymentStructure: JSON.stringify({
+        version: 1,
+        rows: [{ milestone: 'تکمیل سازه', amount: '200000000' }],
+        balanceDue: 'تحویل نهایی',
+      }),
     };
 
     it('renders contract with project details', () => {

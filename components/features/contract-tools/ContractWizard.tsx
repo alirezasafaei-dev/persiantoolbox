@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Modal from '@/shared/ui/Modal';
 import { Card, Button } from '@/components/ui';
 import {
@@ -8,6 +10,7 @@ import {
   validateRentalLease,
   validateConstructionContractor,
   validateClauseDetails,
+  clauseDetails,
   type ContractTemplate,
   type ContractField,
 } from '@/lib/contract-tools/types';
@@ -36,6 +39,15 @@ const STEP_LABELS: Record<Step, string> = {
   export: 'دانلود',
 };
 
+const STEP_HEADINGS: Record<Step, string> = {
+  select: 'نوع قرارداد را انتخاب کنید',
+  parties: 'اطلاعات طرفین قرارداد',
+  details: STEP_LABELS.details,
+  clauses: STEP_LABELS.clauses,
+  preview: 'پیش‌نمایش قرارداد',
+  export: 'دانلود قرارداد',
+};
+
 const STEP_ORDER: Step[] = ['select', 'parties', 'details', 'clauses', 'preview', 'export'];
 
 const isParty = (field: ContractField) =>
@@ -55,6 +67,19 @@ type Props = {
 
 export default function ContractWizard({ initialTemplateId }: Props) {
   const [step, setStep] = useState<Step>(initialTemplateId ? 'parties' : 'select');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+
+  useLayoutEffect(() => {
+    // Preserve the initial page position. Only user navigation moves to a new step.
+    if (previousStep.current === step) {
+      return;
+    }
+    previousStep.current = step;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }, [step]);
+
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(initialTemplateId ?? '');
   const [values, setValues] = useState<Record<string, string>>(() => ({
     signingDate: tehranToday(),
@@ -90,7 +115,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
   const detailFields = useMemo(
     () =>
       template?.optionalClauses.flatMap((clause) =>
-        selectedClauses.includes(clause.id) && clause.detail ? [clause.detail] : [],
+        selectedClauses.includes(clause.id) ? clauseDetails(clause) : [],
       ) ?? [],
     [template, selectedClauses],
   );
@@ -130,16 +155,36 @@ export default function ContractWizard({ initialTemplateId }: Props) {
     setErrors((prev) => {
       const next = { ...prev };
       delete next[fieldId];
+      if (fieldId === 'contractAmount' || fieldId === 'advancePayment') {
+        delete next['paymentStructure'];
+      }
       return next;
     });
   }, []);
 
-  const handleClauseToggle = useCallback((clauseId: string) => {
-    setSaveStatus('edited');
-    setSelectedClauses((prev) =>
-      prev.includes(clauseId) ? prev.filter((id) => id !== clauseId) : [...prev, clauseId],
-    );
-  }, []);
+  const handleClauseToggle = useCallback(
+    (clauseId: string) => {
+      setSaveStatus('edited');
+      const removed = template?.optionalClauses.find(
+        (clause) => clause.id === clauseId && selectedClauses.includes(clauseId),
+      );
+      if (removed) {
+        const omitDetails = (prev: Record<string, string>) => {
+          const next = { ...prev };
+          for (const { id } of clauseDetails(removed)) {
+            delete next[id];
+          }
+          return next;
+        };
+        setValues(omitDetails);
+        setErrors(omitDetails);
+      }
+      setSelectedClauses((prev) =>
+        prev.includes(clauseId) ? prev.filter((id) => id !== clauseId) : [...prev, clauseId],
+      );
+    },
+    [template, selectedClauses],
+  );
 
   const handleSave = () => {
     if (!template) {
@@ -168,10 +213,7 @@ export default function ContractWizard({ initialTemplateId }: Props) {
       return;
     }
     setPending(null);
-    const allowed = [
-      ...next.fields,
-      ...next.optionalClauses.flatMap((clause) => (clause.detail ? [clause.detail] : [])),
-    ];
+    const allowed = [...next.fields, ...next.optionalClauses.flatMap(clauseDetails)];
     const restored = Object.fromEntries(
       allowed.flatMap(({ id }) => {
         const value = draft?.inputs[id];
@@ -223,7 +265,11 @@ export default function ContractWizard({ initialTemplateId }: Props) {
           ),
         );
         setStep(target);
-        requestAnimationFrame(() => document.getElementById(first)?.focus());
+        requestAnimationFrame(() => {
+          const field = document.getElementById(first);
+          field?.focus({ preventScroll: true });
+          field?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+        });
         return;
       }
     }
@@ -245,7 +291,12 @@ export default function ContractWizard({ initialTemplateId }: Props) {
   const progress = ((stepIndex + 1) / STEP_ORDER.length) * 100;
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8">
+      {Object.keys(errors).length > 0 && (
+        <p role="alert" className="text-sm text-danger">
+          لطفاً موارد مشخص‌شده را بررسی کنید.
+        </p>
+      )}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl md:text-3xl font-bold text-(--text-primary)">
@@ -292,10 +343,16 @@ export default function ContractWizard({ initialTemplateId }: Props) {
         </div>
       </nav>
 
-      <Card className="p-6">
+      <Card className="p-6 [&_:is(input,textarea,select,button)]:scroll-my-24">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className="mb-6 scroll-mt-24 text-lg font-bold text-(--text-primary)"
+        >
+          {STEP_HEADINGS[step]}
+        </h2>
         {step === 'select' && (
           <div className="space-y-6">
-            <h2 className="text-lg font-bold text-(--text-primary)">نوع قرارداد را انتخاب کنید</h2>
             <div className="grid gap-4 md:grid-cols-2">
               {allTemplates.map((t) => (
                 <button
@@ -337,7 +394,6 @@ export default function ContractWizard({ initialTemplateId }: Props) {
 
         {step === 'parties' && template ? (
           <div className="space-y-6">
-            <h2 className="text-lg font-bold text-(--text-primary)">اطلاعات طرفین قرارداد</h2>
             <DraftHistory
               key={template.templateId + revision}
               templateId={template.templateId}
@@ -360,7 +416,6 @@ export default function ContractWizard({ initialTemplateId }: Props) {
 
         {step === 'details' && template ? (
           <div className="space-y-6">
-            <h2 className="text-lg font-bold text-(--text-primary)">جزئیات قرارداد</h2>
             <ContractFormFields
               fields={template.fields.filter((field) => !isParty(field))}
               values={values}
@@ -372,7 +427,6 @@ export default function ContractWizard({ initialTemplateId }: Props) {
 
         {step === 'clauses' && template ? (
           <div className="space-y-6">
-            <h2 className="text-lg font-bold text-(--text-primary)">بندهای قرارداد</h2>
             <ContractClauseSelector
               clauses={template.clauses.map((clause) => ({
                 ...clause,
@@ -380,7 +434,9 @@ export default function ContractWizard({ initialTemplateId }: Props) {
               }))}
               optionalClauses={template.optionalClauses.map((clause) => ({
                 ...clause,
-                text: resolvedClauseText(clause, values),
+                text: selectedClauses.includes(clause.id)
+                  ? resolvedClauseText(clause, values)
+                  : clause.text,
               }))}
               selectedClauses={selectedClauses}
               onToggle={handleClauseToggle}
@@ -396,7 +452,6 @@ export default function ContractWizard({ initialTemplateId }: Props) {
 
         {step === 'preview' && (
           <div className="space-y-6">
-            <h2 className="text-lg font-bold text-(--text-primary)">پیش‌نمایش قرارداد</h2>
             <p className="text-sm text-(--text-muted)">
               متن قرارداد را بررسی کنید. قبل از دانلود، سلب مسئولیت را تأیید کنید.
             </p>
@@ -412,8 +467,6 @@ export default function ContractWizard({ initialTemplateId }: Props) {
 
         {step === 'export' && (
           <div className="space-y-6">
-            <h2 className="text-lg font-bold text-(--text-primary)">دانلود قرارداد</h2>
-
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
@@ -510,6 +563,6 @@ export default function ContractWizard({ initialTemplateId }: Props) {
           بازگشت به صفحه ابزارهای قرارداد
         </Link>
       </div>
-    </div>
+    </ClientReadyForm>
   );
 }

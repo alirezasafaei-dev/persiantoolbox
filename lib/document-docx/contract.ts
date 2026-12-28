@@ -18,7 +18,13 @@ export async function createContractDocx(
     throw new Error('Contract content unavailable');
   }
   const children: Paragraph[] = [];
-  const paragraph = (text: string, heading = false, title = false, paragraphRtl = rtl) => {
+  const paragraph = (
+    text: string,
+    heading = false,
+    title = false,
+    paragraphRtl = rtl,
+    group?: Element,
+  ) => {
     const trimmed = text.trim();
     if (!trimmed) {
       return;
@@ -27,6 +33,7 @@ export async function createContractDocx(
     children.push(
       new Paragraph({
         bidirectional: paragraphRtl,
+        ...(group && { keepLines: true, keepNext: group.nextElementSibling !== null }),
         alignment: title ? AlignmentType.CENTER : AlignmentType.START,
         spacing: { before: heading ? 180 : 0, after: 90 },
         children: wordTextRuns(
@@ -110,7 +117,14 @@ export async function createContractDocx(
       return;
     }
     if (heading || element.matches('p') || !element.children.length) {
-      paragraph(element.textContent ?? '', heading, title, rtl && !element.closest('[dir="ltr"]'));
+      const grouped = element.parentElement?.matches('.clause, .contract-signatures');
+      paragraph(
+        element.textContent ?? '',
+        heading,
+        title,
+        rtl && !element.closest('[dir="ltr"]'),
+        grouped ? element : undefined,
+      );
       return;
     }
     for (const child of element.children) {

@@ -63,6 +63,8 @@ describe('searchable Persian invoice PDF text', () => {
       size: 10,
     });
     font.draw(page, 'INV-0001', { right: 540, y: 730, size: 10 });
+    font.draw(page, '2026-03-21', { right: 540, y: 710, size: 10 });
+    font.draw(page, '123456789', { right: 540, y: 690, size: 10 });
     await finishInvoiceFonts(pdf, [font]);
     expect(
       pdf.context

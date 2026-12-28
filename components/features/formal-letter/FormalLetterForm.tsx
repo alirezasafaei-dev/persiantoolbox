@@ -1,5 +1,7 @@
 'use client';
 
+import FormField from '@/components/features/DocumentField';
+
 import { focusPurchaseTrigger } from '@/components/features/pricing/PurchaseDialog';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Card, Button } from '@/components/ui';
@@ -20,13 +22,10 @@ import {
 } from '@/lib/formal-letter/types';
 import { LETTER_TEMPLATES, FEATURE_GATES } from '@/lib/formal-letter/schemas';
 import { renderLetter } from '@/lib/formal-letter/render';
-import {
-  saveDraft,
-  loadDrafts,
-  canSaveDraft,
-  createDraftId,
-} from '@/lib/formal-letter/draft-storage';
-import type { FormalLetterDraft } from '@/lib/formal-letter/draft-storage';
+import { documentStore, type FormalLetterDraft } from '@/lib/formal-letter/draft-storage';
+import type { DocumentIdentity } from '@/lib/document-draft-session';
+import DocumentDraftControls from '@/components/features/DocumentDraftControls';
+import { getCurrentDate } from '@/lib/contract-tools/civil-date';
 import {
   exportAsHtml,
   exportAsPrintableHtml,
@@ -51,7 +50,7 @@ const INITIAL_DATA: FormalLetterData = {
   body: '',
   closing: '',
   referenceNumber: '',
-  letterDate: new Date().toISOString().split('T')[0] ?? '',
+  letterDate: '',
   enclosures: '',
   ccList: '',
   templateId: 'formal',
@@ -67,9 +66,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
   const subscriptionStatus = useSubscriptionStatus();
   const isPremium = premiumOverride || subscriptionStatus.isPremium;
   const [data, setData] = useState<FormalLetterData>(INITIAL_DATA);
-  const [draftReady, setDraftReady] = useState(false);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
-  const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const pdfPending = useRef(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -89,40 +86,36 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
 
   const featureGate = isPremium ? FEATURE_GATES.premium : FEATURE_GATES.free;
 
-  const draftId = useMemo(() => createDraftId(), []);
-
+  const [identity, setIdentity] = useState<DocumentIdentity | null>(null);
+  const draftReady = identity !== null;
+  const errorSummary = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const drafts = loadDrafts();
-    const latest = drafts[drafts.length - 1];
-    if (latest) {
-      setData(latest.data);
-      setSelectedPremiumParagraphs(latest.selectedPremiumParagraphs);
+    if (errors.length) {
+      errorSummary.current?.focus();
     }
-    setDraftReady(true);
+  }, [errors]);
+
+  const openDraft = useCallback((next: DocumentIdentity, saved?: FormalLetterDraft) => {
+    setIdentity(next);
+    setData({ ...INITIAL_DATA, letterDate: getCurrentDate(), ...saved?.data });
+    setSelectedPremiumParagraphs(saved?.selectedPremiumParagraphs ?? []);
+    setDisclaimerAccepted(false);
+    setErrors([]);
+    setActiveTab('form');
   }, []);
 
-  const draft: FormalLetterDraft = useMemo(
-    () => ({
-      id: draftId,
-      data,
-      selectedPremiumParagraphs,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }),
-    [data, selectedPremiumParagraphs, draftId],
+  const draft = useMemo(
+    () =>
+      identity
+        ? {
+            ...identity,
+            documentType: 'formal-letter',
+            data,
+            selectedPremiumParagraphs,
+          }
+        : null,
+    [identity, data, selectedPremiumParagraphs],
   );
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (isPremium || canSaveDraft()) {
-        setDraftLimitReached(false);
-        saveDraft(draft);
-      } else {
-        setDraftLimitReached(true);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [draft, isPremium]);
 
   const updateField = useCallback(
     <K extends keyof FormalLetterData>(field: K, value: FormalLetterData[K]) => {
@@ -327,7 +320,11 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
       ) : null}
 
       {errors.length > 0 && (
-        <div className="rounded-md border border-danger/20 bg-danger/5 p-3">
+        <div
+          ref={errorSummary}
+          tabIndex={-1}
+          className="rounded-md border border-danger/20 bg-danger/5 p-3"
+        >
           {errors.map((e, i) => (
             <p key={i} className="text-xs text-danger" role="alert">
               {e}
@@ -336,13 +333,19 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
         </div>
       )}
 
-      {draftLimitReached ? (
-        <div className="rounded-md border border-warning/20 bg-warning/5 p-3">
-          <p className="text-xs text-warning">
-            حداکثر ۲ پیش‌نویس رایگان ذخیره شده است. برای ذخیره بیشتر، اشتراک حرفه‌ای تهیه کنید.
-          </p>
-        </div>
-      ) : null}
+      <DocumentDraftControls
+        type="formal-letter"
+        draft={draft}
+        store={documentStore}
+        limit={featureGate.maxDrafts}
+        onOpen={openDraft}
+        disabled={isExportingPdf}
+        showList={activeTab === 'form'}
+        describe={() => 'نامه اداری'}
+      />
+      {activeTab === 'form' && (
+        <p className="text-sm text-(--text-secondary)">تاریخ نامه را میلادی وارد کنید.</p>
+      )}
 
       <Card className="p-6">
         {activeTab === 'form' && (
@@ -371,8 +374,8 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
 
             <hr className="border-(--border-light)" />
 
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">فرستنده</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">فرستنده</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام *"
@@ -402,12 +405,12 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold text-(--text-primary)">گیرنده</h2>
+            <fieldset className="min-w-0 space-y-4">
+              <legend className="text-lg font-bold text-(--text-primary)">گیرنده</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <FormField
                   label="نام *"
@@ -432,7 +435,7 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <hr className="border-(--border-light)" />
 
@@ -696,41 +699,6 @@ export default function FormalLetterForm({ isPremium: premiumOverride = false }:
         <UpgradeModal product="formal-letter" onClose={() => setShowUpgradeModal(false)} />
       ) : null}
     </fieldset>
-  );
-}
-
-function FormField({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  placeholder,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  placeholder?: string;
-  disabled?: boolean;
-}) {
-  const inputId = useId();
-
-  return (
-    <div>
-      <label htmlFor={inputId} className="block text-sm text-(--text-secondary) mb-1">
-        {label}
-      </label>
-      <input
-        id={inputId}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2.5 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:outline-hidden focus:ring-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
-      />
-    </div>
   );
 }
 

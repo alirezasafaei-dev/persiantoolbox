@@ -236,13 +236,13 @@ ${watermarkOverlay}
     <h2>طرفین قرارداد</h2>
     <div class="field-row"><span class="field-label">کارفرما:</span><span class="field-value">${escapeHtml(data.employerName)}</span></div>
     <div class="field-row"><span class="field-label">کد ملی / شماره ثبت:</span><span class="field-value">${escapeHtml(data.employerNationalId)}</span></div>
-    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value">${escapeHtml(data.employerPhone)}</span></div>
+    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value" dir="ltr">${escapeHtml(data.employerPhone)}</span></div>
     <div class="field-row"><span class="field-label">آدرس:</span><span class="field-value">${escapeHtml(data.employerAddress)}</span></div>
     ${data.employerEconomicCode ? `<div class="field-row"><span class="field-label">کد اقتصادی:</span><span class="field-value">${escapeHtml(data.employerEconomicCode)}</span></div>` : ''}
     <div style="margin-top:12px;"></div>
     <div class="field-row"><span class="field-label">کارمند:</span><span class="field-value">${escapeHtml(data.employeeName)}</span></div>
     <div class="field-row"><span class="field-label">کد ملی:</span><span class="field-value">${escapeHtml(data.employeeNationalId)}</span></div>
-    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value">${escapeHtml(data.employeePhone)}</span></div>
+    <div class="field-row"><span class="field-label">تلفن:</span><span class="field-value" dir="ltr">${escapeHtml(data.employeePhone)}</span></div>
     <div class="field-row"><span class="field-label">آدرس:</span><span class="field-value">${escapeHtml(data.employeeAddress)}</span></div>
     ${data.employeeFatherName ? `<div class="field-row"><span class="field-label">نام پدر:</span><span class="field-value">${escapeHtml(data.employeeFatherName)}</span></div>` : ''}
     ${data.employeeBirthDate ? `<div class="field-row"><span class="field-label">تاریخ تولد:</span><span class="field-value">${formatDate(data.employeeBirthDate)}</span></div>` : ''}
