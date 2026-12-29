@@ -48,6 +48,7 @@ export default function ImageDropzone({
         id={inputId}
         ref={inputRef}
         type="file"
+        autoComplete="off"
         aria-label="انتخاب تصویر"
         accept={acceptedTypes.join(',')}
         multiple

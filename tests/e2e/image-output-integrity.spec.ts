@@ -64,6 +64,180 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 360, height: 900 });
 });
 
+test('compression keeps width before height visually in RTL', async ({ page }) => {
+  await open(page, '');
+  const { choose, button, main } = at(page);
+  await choose.setInputFiles(await png(112, 74));
+  await main.locator('#image-max-dimension').fill('56');
+  await button('پردازش همه').click();
+  await expect(main.locator('a[download]')).toHaveCount(1);
+  const dimensions = await main.evaluate((el) => {
+    const rows = [];
+    for (const n of el.querySelectorAll('div')) {
+      if (
+        !n.innerText.includes('ابعاد') ||
+        n.querySelector('div') !== null ||
+        !n.innerText.includes('×')
+      )
+        continue;
+      const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+      const digits = [];
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        for (const m of (node.textContent ?? '').matchAll(/[۰-۹0-9]+|×/g)) {
+          const range = new Range();
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + m[0].length);
+          const rect = range.getBoundingClientRect();
+          digits.push({ text: m[0], x: rect.left, y: rect.top });
+        }
+      }
+      const i = digits.findIndex((c) => c.text === '×'),
+        w = digits[i - 1],
+        sign = digits[i],
+        h = digits[i + 1];
+      if (w && sign && h)
+        rows.push({
+          width: w.text,
+          height: h.text,
+          ordered: w.x < sign.x && sign.x < h.x && w.y === h.y,
+        });
+    }
+    return rows;
+  });
+  expect(dimensions).toEqual([
+    { width: '۱۱۲', height: '۷۴', ordered: true },
+    { width: '۵۶', height: '۳۷', ordered: true },
+  ]);
+});
+
+test('a fresh compression page never restores the old file chooser without the queue', async ({
+  page,
+}) => {
+  await open(page, '');
+  const { choose, button, main } = at(page);
+  await choose.setInputFiles(await png(132, 82));
+  await button('پردازش همه').click();
+  await expect(main.locator('a[download]')).toHaveCount(1);
+  await choose.setInputFiles(broken);
+  await expect(main.getByRole('heading', { name: broken.name, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(choose).toBeEnabled();
+  await expect(button('پردازش همه')).toHaveCount(0);
+  await expect(main.locator('a[download]')).toHaveCount(0);
+  await expect(choose).toHaveValue('');
+  expect(await choose.evaluate((el) => (el as HTMLInputElement).files?.length)).toBe(0);
+});
+
+for (const rotate of [true, false]) {
+  test(`theme changes keep ${rotate ? 'rotation' : 'caption'} input readable on each frame`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await open(page, rotate ? '/rotate-image' : '/text-on-image');
+    const { choose, field } = at(page);
+    await choose.setInputFiles(await png(480, 320));
+    const input = field(rotate ? 'زاویه چرخش' : 'متن روی تصویر');
+    await input.fill(rotate ? '90' : 'تصویر من');
+    for (const label of ['حالت تاریک', 'حالت روشن']) {
+      const toggle = page.getByRole('button', { name: label, exact: true }).first();
+      await expect(toggle).toBeVisible();
+      const contrast = await input.evaluate(async (el, name) => {
+        const luminance = (color: string) => {
+          const rgb = color
+            .match(/\d+(?:\.\d+)?/g)
+            ?.slice(0, 3)
+            .map(Number);
+          if (!rgb || rgb.length !== 3) throw new Error('Expected computed RGB');
+          return rgb.reduce((sum, value, i) => {
+            const channel = value / 255;
+            const linear =
+              channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            return sum + linear * ([0.2126, 0.7152, 0.0722][i] ?? 0);
+          }, 0);
+        };
+        const target = Array.from(document.querySelectorAll('button')).find(
+          (b) => b.getAttribute('aria-label') === name && b.getClientRects().length,
+        );
+        if (!target) throw new Error('Theme switch is missing');
+        target.click();
+        const started = performance.now();
+        let ratio = Infinity;
+        do {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const style = getComputedStyle(el);
+          const fg = luminance(style.color),
+            bg = luminance(style.backgroundColor);
+          ratio = Math.min(ratio, (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05));
+        } while (performance.now() - started < 350);
+        return ratio;
+      }, label);
+      await expect(page.locator('html')).toHaveClass(
+        label === 'حالت تاریک' ? /\bdark\b/ : /\blight\b/,
+      );
+      expect(contrast).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
+test('image generation consent target stays usable on mobile when admission is closed', async ({
+  page,
+}) => {
+  await page.route('**/api/image-generation', async (route) => {
+    expect(route.request().method()).toBe('GET');
+    await route.fulfill({ status: 503, json: { code: 'unavailable' } });
+  });
+  await page.goto('/image-tools/ai-image-generator');
+  await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+  const main = page.locator('main').first();
+  if (process.env['IMAGE_GENERATION_ENABLED'] !== 'true') {
+    await expect(main.getByText('تصویرساز در حال آماده‌سازی است.')).toBeVisible();
+    await expect(main.getByRole('textbox', { name: 'توضیح تصویر' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'ساخت تصویر' })).toHaveCount(0);
+    return;
+  }
+  const consent = main.locator('form').first().getByRole('checkbox');
+  await expect(main.getByText(/در دسترس نیست/)).toBeVisible();
+  await expect(consent).toBeDisabled();
+  await expect(consent).toHaveAccessibleName(/ارسال توضیح/);
+  const box = await consent.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(24);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
+});
+
+test('the external trust badge waits for the footer and keeps a working link on failure', async ({
+  page,
+}) => {
+  const attempts: Array<{ image: boolean; readOnly: boolean; privateReferrer: boolean }> = [];
+  await page.route('https://trustseal.enamad.ir/**', (route) => {
+    const req = route.request();
+    const referrer = req.headers()['referer'];
+    attempts.push({
+      image: req.resourceType() === 'image',
+      readOnly: req.method() === 'GET' && !req.postData(),
+      privateReferrer: !referrer || referrer === `${new URL(page.url()).origin}/`,
+    });
+    return route.abort();
+  });
+  const result = await page.goto('/image-tools/ai-image-generator');
+  expect(result?.ok()).toBe(true);
+  await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+  const badge = page.getByRole('link', { name: 'مشاهده نماد اعتماد الکترونیکی جعبه ابزار فارسی' });
+  await expect(badge).toHaveCount(1);
+  const target = await badge.getAttribute('href');
+  expect(Boolean(target && new URL(target).origin === 'https://trustseal.enamad.ir')).toBe(true);
+  await expect(badge).not.toBeInViewport();
+  await expect(badge.locator('img[src]')).toHaveCount(0);
+  expect(attempts).toEqual([]);
+  await badge.scrollIntoViewIfNeeded();
+  await expect(badge).toBeInViewport();
+  await expect.poll(() => attempts.length).toBe(1);
+  await expect(badge).toHaveText('نماد اعتماد الکترونیکی');
+  await expect(badge).toHaveAttribute('rel', /noreferrer/);
+  expect((await badge.getAttribute('href')) === target).toBe(true);
+  expect(attempts).toEqual([{ image: true, readOnly: true, privateReferrer: true }]);
+});
+
 test('removing a file clears the native selection for a same-file retry', async ({ page }) => {
   await open(page, '');
   const { choose, button, main } = at(page);

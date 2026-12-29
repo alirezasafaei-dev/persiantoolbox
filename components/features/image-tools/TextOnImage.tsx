@@ -72,7 +72,7 @@ export default function TextOnImagePage() {
                     setText(e.target.value);
                   }}
                   placeholder="متن مورد نظر..."
-                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm focus:border-primary focus:outline-hidden"
+                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
                   aria-label="متن روی تصویر"
                 />
               </div>
@@ -92,7 +92,7 @@ export default function TextOnImagePage() {
                     invalidate();
                     setFontSize(e.target.value);
                   }}
-                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm focus:border-primary focus:outline-hidden"
+                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
                   aria-label="اندازه فونت"
                 />
               </div>

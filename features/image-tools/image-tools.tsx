@@ -503,8 +503,11 @@ export default function ImageToolsPage() {
                         />
                         {item.originalDimensions ? (
                           <div className="mt-2 text-xs text-(--text-muted)">
-                            ابعاد: {formatNumberFa(item.originalDimensions.width)}×
-                            {formatNumberFa(item.originalDimensions.height)}
+                            ابعاد:{' '}
+                            <bdi dir="ltr" className="whitespace-nowrap">
+                              {formatNumberFa(item.originalDimensions.width)}×
+                              {formatNumberFa(item.originalDimensions.height)}
+                            </bdi>
                           </div>
                         ) : null}
                       </div>
@@ -533,8 +536,11 @@ export default function ImageToolsPage() {
                               compressed={item.result.size}
                             />
                             <span className="mx-2">|</span>
-                            ابعاد: {formatNumberFa(item.result.width)}×
-                            {formatNumberFa(item.result.height)}
+                            ابعاد:{' '}
+                            <bdi dir="ltr" className="whitespace-nowrap">
+                              {formatNumberFa(item.result.width)}×
+                              {formatNumberFa(item.result.height)}
+                            </bdi>
                           </div>
                         ) : null}
                       </div>

@@ -75,7 +75,7 @@ export default function RotateImagePage() {
                 autoComplete="off"
                 aria-invalid={!valid}
                 onChange={(e) => change(e.target.value)}
-                className="w-20 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-sm"
+                className="w-20 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-sm text-(--text-primary)"
                 aria-label="زاویه چرخش"
               />
             </div>
