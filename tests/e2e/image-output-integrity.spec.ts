@@ -499,13 +499,37 @@ test('multiline Persian and English text stays inside the image or shows a fit e
   await expect(save).toHaveCount(0);
 });
 
+function unexpectedRemovalRequest(value: string, site: string) {
+  const url = new URL(value);
+  if (url.origin !== site) return true;
+  const asset = /(?:\.(?:wasm|onnx)(?:\.(?:gz|br))?|(?:^|\/)resources\.json)(?:[?#]|$)/i;
+  return asset.test(url.pathname) || [...url.searchParams.values()].some((v) => asset.test(v));
+}
+
+test('removal traffic checks the whole origin and model assets separately', () => {
+  const site = 'http://localhost:3100';
+  for (const url of [
+    'https://models.invalid/weights',
+    'http://localhost:3201/file',
+    `${site}/binary.wasm?v=2`,
+    `${site}/assets/weights.ONNX.gz`,
+    `${site}/model/resources.json`,
+    `${site}/download?file=weights.onnx`,
+  ]) {
+    expect(unexpectedRemovalRequest(url, site)).toBe(true);
+  }
+  expect(unexpectedRemovalRequest(`blob:${site}/file`, site)).toBe(false);
+  expect(unexpectedRemovalRequest(`${site}/search?q=staticimgly.com`, site)).toBe(false);
+});
+
 test('plain removal keeps enclosed colors, supports retry and loads no remote model', async ({
   page,
+  baseURL,
 }, info) => {
+  const site = new URL('/image-tools', baseURL).origin;
   const external: string[] = [];
   page.on('request', (req) => {
-    if (req.url().includes('staticimgly.com') || /\.(?:wasm|onnx)(?:\?|$)/i.test(req.url()))
-      external.push(req.resourceType());
+    if (unexpectedRemovalRequest(req.url(), site)) external.push(req.resourceType());
   });
   await open(page, '/image-background-remover');
   const { main, button, choose, error } = at(page);
