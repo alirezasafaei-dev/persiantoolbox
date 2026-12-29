@@ -28,6 +28,7 @@ export type ImageCompressionProgress = {
 export type ImageCompressionResult = {
   id: string;
   type: 'result';
+  originalDimensions: { width: number; height: number };
   buffer: ArrayBuffer;
   mimeType: string;
   width: number;
@@ -71,7 +72,6 @@ export type ImageQueueItem = {
   };
   result?: ImageQueueResult;
   error?: string;
-  lastRunKey?: string;
 };
 
 export type ImageCompressionPreset = {

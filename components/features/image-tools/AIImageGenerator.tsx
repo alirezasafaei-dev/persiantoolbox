@@ -1,8 +1,13 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ImageJob } from '@/services/image-generation/core.mjs';
 
-const endpoint = '/api/image-generation';
+import {
+  fetchResult,
+  requestJob,
+  RequestError,
+  type Command,
+} from '@/features/image-tools/utils/image-generation-client';
 const messages: Record<string, string> = {
   disabled: 'تصویرساز هنوز فعال نشده است.',
   unavailable: 'تصویرساز موقتاً در دسترس نیست؛ بعداً دوباره امتحان کنید.',
@@ -19,191 +24,169 @@ const messages: Record<string, string> = {
   consent_required: 'برای ارسال توضیح تصویر، رضایت خود را تأیید کنید.',
   provider_error: 'تصویرساز خروجی قابل دریافت برنگرداند.',
 };
-class RequestError extends Error {
-  constructor(public code: string) {
-    super(code);
-  }
+function message(code: string | null, fallback = 'تصویرساز موقتاً در دسترس نیست.') {
+  return (code && Object.hasOwn(messages, code) ? messages[code] : undefined) ?? fallback;
 }
-async function request(path: string, options: RequestInit = {}): Promise<{ job: ImageJob | null }> {
-  const res = await fetch(path, {
-    ...options,
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
-  });
-  const data = (await res.json()) as { job: ImageJob | null; code?: string };
-  if (!res.ok) {
-    throw new RequestError(data.code ?? 'unavailable');
+
+function jobStatus(job: ImageJob | null) {
+  if (!job) {
+    return '';
   }
-  return data;
+  if (job.status === 'ready') {
+    return 'تصویر آماده است.';
+  }
+  if (job.status === 'cancelled') {
+    return 'انتظار شما لغو شد؛ ممکن است سرویس خارجی همچنان پردازش کند.';
+  }
+  if (job.status === 'error') {
+    return message(job.code, 'ساخت تصویر متوقف شد.');
+  }
+  const elapsed = Math.max(0, Math.floor((Date.now() - job.createdAt) / 1000));
+  const stage = job.stage === 'queued' ? 'در صف تصویرساز' : 'در انتظار آماده شدن تصویر';
+  return `${stage} — ${elapsed.toLocaleString('fa-IR')} ثانیه`;
 }
+
+type FileResult = Awaited<ReturnType<typeof fetchResult>>;
+type View = {
+  job: ImageJob | null;
+  image: FileResult | null;
+  available: boolean;
+  notice: string;
+  reason: string;
+};
+const empty: View = { job: null, image: null, available: false, notice: '', reason: '' };
+
+function waiting(job: ImageJob | null) {
+  return job?.status === 'queued' || job?.status === 'running';
+}
+
+function requestFailure(command: Command, error: unknown, downloading: boolean) {
+  if (error instanceof RequestError && Object.hasOwn(messages, error.code)) {
+    return message(error.code);
+  }
+  if (downloading) {
+    return 'دریافت تصویر ممکن نشد. وضعیت درخواست را دوباره بررسی کنید.';
+  }
+  if (command.action === 'create') {
+    return 'ثبت درخواست تأیید نشد. پیش از ارسال مجدد، وضعیت آخرین درخواست را بررسی کنید.';
+  }
+  if (command.action === 'cancel') {
+    return 'لغو تأیید نشد. وضعیت درخواست را دوباره بررسی کنید.';
+  }
+  return message('unavailable');
+}
+
 export default function AIImageGenerator() {
-  const [prompt, setPrompt] = useState(''),
-    [consent, setConsent] = useState(false),
-    [job, setJob] = useState<ImageJob | null>(null);
-  const [notice, setNotice] = useState('در حال بررسی درخواست‌های قبلی…'),
-    [busy, setBusy] = useState(true),
-    [image, setImage] = useState('');
-  const [now, setNow] = useState(Date.now());
-  const [imageFilename, setImageFilename] = useState('persiantoolbox-image.jpg');
-  const objectUrl = useRef(''),
-    alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    void request(endpoint)
-      .then((data) => {
-        if (alive.current) {
-          setJob(data.job);
-          setBusy(false);
-          setNotice('آمادهٔ دریافت درخواست');
-        }
-      })
-      .catch((error) => {
-        if (alive.current) {
-          setBusy(false);
-          setNotice(messages[error.code] ?? messages['unavailable'] ?? 'ارتباط برقرار نشد.');
-        }
-      });
-    return () => {
-      alive.current = false;
-      if (objectUrl.current) {
-        URL.revokeObjectURL(objectUrl.current);
+  const [prompt, setPrompt] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [view, setView] = useState<View>(empty);
+  const [pending, setPending] = useState('در حال بررسی وضعیت تصویرساز…');
+  const current = useRef<{ controller: AbortController; action: Command['action'] } | null>(null);
+  const previous = useRef<FileResult | null>(null);
+
+  const run = useCallback(async (command: Command) => {
+    // Only cancellation can interrupt another operation, and only a status poll.
+    if (current.current) {
+      if (command.action !== 'cancel' || current.current.action !== 'poll') {
+        return;
       }
-    };
-  }, []);
-  useEffect(() => {
-    if (!job || !['queued', 'running'].includes(job.status)) {
-      return;
+      current.current.controller.abort();
     }
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        const data = await request(`${endpoint}?id=${job.id}`);
-        if (!stopped) {
-          setJob(data.job);
+    const controller = new AbortController();
+    const { signal } = controller;
+    current.current = { controller, action: command.action };
+    if (command.action !== 'poll') {
+      setConsent(false);
+      if (command.action === 'create') {
+        if (previous.current) {
+          URL.revokeObjectURL(previous.current.url);
         }
-      } catch (error) {
-        if (!stopped) {
-          const code = error instanceof RequestError ? error.code : '';
-          setNotice(messages[code] ?? 'ارتباط قطع شد؛ فقط وضعیت را دوباره بررسی می‌کنیم.');
-          if (['not_found', 'forbidden', 'disabled'].includes(code)) {
-            setJob(null);
-            return;
-          }
-        }
+        previous.current = null;
+        setView(empty);
+        setPending('در حال ثبت درخواست…');
+      } else if (command.action === 'cancel') {
+        setPending('در حال لغو انتظار…');
+      } else {
+        setPending('در حال بررسی وضعیت تصویرساز…');
       }
-      if (!stopped) {
-        setNow(Date.now());
-        timer = setTimeout(poll, 3000);
-      }
-    };
-    timer = setTimeout(poll, 3000);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [job]);
-  useEffect(() => {
-    if (!job || job.status !== 'ready') {
-      return;
     }
-    let stopped = false;
-    void fetch(`${endpoint}?id=${job.id}&image=1`, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new RequestError('not_found');
-        }
-        const blob = await res.blob();
-        if (
-          !['image/jpeg', 'image/png', 'image/webp'].includes(blob.type) ||
-          blob.size > 5 * 1024 * 1024
-        ) {
-          throw new RequestError('provider_error');
-        }
-        if (stopped) {
+    let downloading = false;
+    try {
+      const data = await requestJob(command, signal);
+      if (signal.aborted) {
+        return;
+      }
+      const { job } = data;
+      if (previous.current && (job?.status !== 'ready' || job.id !== previous.current.id)) {
+        URL.revokeObjectURL(previous.current.url);
+        previous.current = null;
+        setView(empty);
+      }
+      if (job?.status === 'ready' && !previous.current) {
+        downloading = true;
+        setPending('در حال دریافت و بررسی تصویر…');
+        const image = await fetchResult(job.id, signal);
+        if (signal.aborted) {
+          URL.revokeObjectURL(image.url);
           return;
         }
-        if (objectUrl.current) {
-          URL.revokeObjectURL(objectUrl.current);
-        }
-        objectUrl.current = URL.createObjectURL(blob);
-        const extension =
-          { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[blob.type] ?? 'jpg';
-        setImageFilename(`persiantoolbox-image.${extension}`);
-        setImage(objectUrl.current);
-      })
-      .catch((error) => {
-        if (!stopped) {
-          setNotice(messages[error.code] ?? 'دریافت تصویر ممکن نشد؛ صفحه را دوباره بارگذاری کنید.');
-        }
-      });
-    return () => {
-      stopped = true;
-    };
-  }, [job]);
-  const running = job !== null && ['queued', 'running'].includes(job.status);
-  const submit = async () => {
-    setBusy(true);
-    setImage('');
-    setNotice('در حال ثبت درخواست…');
-    try {
-      const data = await request(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create', prompt, consent, requestId: crypto.randomUUID() }),
-      });
-      setJob(data.job);
-      setNow(Date.now());
-      setNotice('درخواست ثبت شد.');
+        previous.current = image;
+      }
+      const available = data.available && !waiting(job);
+      const reason = data.reason && !waiting(job) ? message(data.reason) : '';
+      const notice = job ? jobStatus(job) : '';
+      setView({ job, image: previous.current, available, notice, reason });
     } catch (error) {
-      setNotice(
-        messages[error instanceof RequestError ? error.code : ''] ??
-          'ثبت درخواست تأیید نشد؛ برای بررسی وضعیت، صفحه را دوباره بارگذاری کنید.',
-      );
+      if (signal.aborted) {
+        return;
+      }
+      const notice = requestFailure(command, error, downloading);
+      // A retry reads the latest session-owned job. Never replay a POST.
+      setView({ ...empty, notice, image: previous.current });
     } finally {
-      setBusy(false);
+      if (!signal.aborted) {
+        current.current = null;
+        setPending('');
+      }
     }
-  };
-  const cancel = async () => {
-    if (!job) {
+  }, []);
+
+  useEffect(() => {
+    void run({ action: 'check' });
+    return () => {
+      current.current?.controller.abort();
+      current.current = null;
+      if (previous.current) {
+        URL.revokeObjectURL(previous.current.url);
+      }
+      previous.current = null;
+    };
+  }, [run]);
+
+  const { job, image, available, notice, reason } = view;
+  useEffect(() => {
+    if (!job || !waiting(job) || pending) {
       return;
     }
-    setBusy(true);
-    try {
-      const data = await request(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'cancel', id: job.id }),
-      });
-      setJob(data.job);
-    } catch {
-      setNotice('لغو تأیید نشد؛ بررسی وضعیت ادامه دارد.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const elapsed = job ? Math.max(0, Math.floor((now - job.createdAt) / 1000)) : 0;
-  let status = notice;
-  if (running) {
-    const stage = job?.stage === 'queued' ? 'در صف تصویرساز' : 'در انتظار آماده شدن تصویر';
-    status = `${stage} — ${new Intl.NumberFormat('fa-IR').format(elapsed)} ثانیه`;
-  } else if (job?.status === 'ready') {
-    status = 'تصویر آماده است.';
-  } else if (job?.status === 'cancelled') {
-    status = 'انتظار شما لغو شد؛ ممکن است سرویس خارجی همچنان پردازش کند.';
-  } else if (job?.status === 'error') {
-    status = messages[job.code ?? ''] ?? 'ساخت تصویر متوقف شد.';
-  }
+    const timer = setTimeout(() => void run({ action: 'poll', id: job.id }), 3000);
+    return () => clearTimeout(timer);
+  }, [job, pending, run]);
+
+  const busy = Boolean(pending);
+  const running = waiting(job);
+  const disabled = busy || !available || running;
+  const length = prompt.trim().length;
+  const canSubmit = !disabled && consent && length >= 8 && length <= 2000;
+  const status = pending || notice || reason || 'آمادهٔ دریافت درخواست';
   return (
     <div className="mx-auto max-w-3xl space-y-6" dir="rtl">
       <form
         className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          if (canSubmit) {
+            void run({ action: 'create', prompt, consent: true });
+          }
         }}
       >
         <label className="block font-bold" htmlFor="ai-image-prompt">
@@ -218,7 +201,7 @@ export default function AIImageGenerator() {
           maxLength={2000}
           rows={5}
           required
-          disabled={busy || running}
+          disabled={disabled}
           placeholder="مثلاً: یک قوری فیروزه‌ای کنار پنجره، نقاشی آبرنگ"
         />
         <p className="text-sm">
@@ -230,7 +213,7 @@ export default function AIImageGenerator() {
             checked={consent}
             onChange={(event) => setConsent(event.target.checked)}
             required
-            disabled={busy || running}
+            disabled={disabled}
           />
           با ارسال توضیح به سرویس خارجی FlatAI برای ساخت تصویر موافقم. اطلاعات محرمانه وارد نمی‌کنم.
         </label>
@@ -238,46 +221,57 @@ export default function AIImageGenerator() {
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"
-            disabled={busy || running || !consent}
+            disabled={!canSubmit}
             className="rounded-xl bg-teal-700 px-6 py-3 text-white disabled:opacity-50"
           >
             ساخت تصویر
           </button>
-          {running ? (
+          {running && job ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void cancel()}
+              onClick={() => void run({ action: 'cancel', id: job.id })}
               className="rounded-xl border px-4 py-3"
             >
               لغو انتظار
             </button>
           ) : null}
+          {!busy && !available && !running && (
+            <button
+              type="button"
+              className="rounded-xl border px-4 py-3"
+              onClick={() => void run({ action: 'check' })}
+            >
+              بررسی دوبارهٔ وضعیت
+            </button>
+          )}
         </div>
         <p role="status" aria-live="polite">
           {status}
+          {!busy && notice && reason && reason !== notice ? (
+            <span className="block">{reason}</span>
+          ) : null}
         </p>
         <p className="text-sm">
-          تولید ممکن است چند دقیقه طول بکشد. تصویر را تا ۳۰ دقیقه دانلود کنید؛ درخواست پس از
-          بارگذاری دوبارهٔ صفحه بازیابی می‌شود.
+          تولید ممکن است چند دقیقه طول بکشد. تصویر را تا ۳۰ دقیقه پس از ثبت درخواست دانلود کنید.
+          بررسی وضعیت، آخرین درخواست این مرورگر را بازیابی می‌کند و توضیحی نمی‌فرستد.
         </p>
-        {!running && notice !== 'آمادهٔ دریافت درخواست' && <p className="text-sm">{notice}</p>}
       </form>
       {image ? (
         <section className="space-y-4 rounded-2xl border p-6">
-          <h2 className="text-xl font-bold">تصویر شما</h2>
+          <h2 className="text-xl font-bold">تصویر آخرین درخواست شما</h2>
           {/* Blob comes only from the same-origin session-owned image endpoint. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={image}
+            src={image.url}
             alt="تصویر ساخته‌شده از توضیح شما"
             width={832}
             height={832}
             className="h-auto w-full rounded-xl"
           />
           <a
-            href={image}
-            download={imageFilename}
+            href={image.url}
+            download={image.filename}
             className="inline-block rounded-xl bg-teal-700 px-6 py-3 text-white"
           >
             دانلود تصویر

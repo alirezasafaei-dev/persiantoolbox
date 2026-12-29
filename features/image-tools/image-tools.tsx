@@ -1,11 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AsyncState, Button, Card, EmptyState, ProgressBar } from '@/components/ui';
 import PageHero from '@/shared/ui/PageHero';
 import { formatBytesFa, formatPercentFa } from './utils/format';
-import { formatNumberFa, parseLooseNumber } from '@/shared/utils/numbers';
+import { formatNumberFa } from '@/shared/utils/numbers';
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+import {
+  completedTotals,
+  compressedFile,
+  parseMaxDimension,
+  resolveOutputType,
+} from './utils/compression';
+import SizeChange from './components/ImageSizeChange';
 import ImageDropzone from './components/ImageDropzone';
 import { useImageToolsWorker } from './hooks/useImageToolsWorker';
 import { recordHistory } from '@/shared/history/recordHistory';
@@ -66,26 +74,29 @@ const createQueueItem = (file: File): ImageQueueItem => ({
   status: 'idle',
 });
 
-const getOutputMimeType = (fileType: string, format: ImageOutputFormat) => {
-  if (format === 'auto') {
-    if (fileType === 'image/png') {
-      return 'image/png';
-    }
-    return 'image/webp';
+function release(item: ImageQueueItem) {
+  URL.revokeObjectURL(item.originalUrl);
+  if (item.result) {
+    URL.revokeObjectURL(item.result.url);
   }
-  return format;
-};
+}
 
-const calculateSavings = (originalSize: number, compressedSize?: number) => {
-  if (!compressedSize || originalSize <= 0) {
-    return 0;
+function discardResult(item: ImageQueueItem): ImageQueueItem {
+  const { result, error, ...rest } = item;
+  void error;
+  if (result) {
+    URL.revokeObjectURL(result.url);
   }
-  return Math.max(0, ((originalSize - compressedSize) / originalSize) * 100);
-};
+  return { ...rest, progress: 0, status: 'idle' };
+}
 
 export default function ImageToolsPage() {
   const [items, setItems] = useState<ImageQueueItem[]>([]);
   const itemsRef = useRef<ImageQueueItem[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
+  const revision = useRef(0);
+  const waiting = useRef<Array<() => Promise<void>>>([]);
+  const active = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [settings, setSettings] = useState<CompressionSettings>({
     outputFormat: 'auto',
@@ -96,239 +107,216 @@ export default function ImageToolsPage() {
   const [maxDimensionInput, setMaxDimensionInput] = useState('');
   const { compress, mode } = useImageToolsWorker();
 
+  const publish = (next: ImageQueueItem[]) => {
+    itemsRef.current = next;
+    setItems(next);
+  };
+  const updateItem = (id: string, update: (item: ImageQueueItem) => ImageQueueItem) => {
+    const current = itemsRef.current;
+    if (current.some((item) => item.id === id)) {
+      publish(current.map((item) => (item.id === id ? update(item) : item)));
+    }
+  };
+  useEffect(
+    () => () => {
+      revision.current++;
+      waiting.current = [];
+      itemsRef.current.forEach(release);
+      itemsRef.current = [];
+    },
+    [],
+  );
+
+  const hasItems = items.length > 0;
+  const hasProcessing = items.some((item) => item.status === 'processing');
   const canAddMore = items.length < MAX_FILES;
+  const totals = completedTotals(items);
+  const pngOnly =
+    settings.outputFormat === 'image/png' ||
+    (settings.outputFormat === 'auto' &&
+      hasItems &&
+      items.every((i) => i.file.type === 'image/png'));
+  const invalidDimension = parseMaxDimension(maxDimensionInput) === null;
+  const invalidColor = !/^#[a-f0-9]{6}$/i.test(settings.backgroundColor);
+  const invalidSettings =
+    invalidDimension || (settings.outputFormat === 'image/jpeg' && invalidColor);
 
-  useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
-
-  useEffect(() => {
-    return () => {
-      itemsRef.current.forEach((item) => {
-        URL.revokeObjectURL(item.originalUrl);
-        if (item.result?.url) {
-          URL.revokeObjectURL(item.result.url);
-        }
-      });
-    };
-  }, []);
-
-  const totals = useMemo(() => {
-    const original = items.reduce((sum, item) => sum + item.originalSize, 0);
-    const compressed = items.reduce((sum, item) => sum + (item.result?.size ?? 0), 0);
-    const savings =
-      original > 0 && compressed > 0 ? Math.max(0, ((original - compressed) / original) * 100) : 0;
-    return { original, compressed, savings };
-  }, [items]);
+  const changeSettings = (next: Partial<CompressionSettings>) => {
+    revision.current++;
+    waiting.current = [];
+    publish(itemsRef.current.map(discardResult));
+    setSettings((prev) => ({ ...prev, ...next }));
+  };
 
   const handleFilesSelected = (files: FileList | null) => {
-    setNotice(null);
-    if (!files || files.length === 0) {
+    if (!files?.length) {
       return;
     }
-
-    const nextItems: ImageQueueItem[] = [];
+    const next = [...itemsRef.current];
     const errors: string[] = [];
-
-    Array.from(files).some((file) => {
-      if (nextItems.length + items.length >= MAX_FILES) {
+    const added: ImageQueueItem[] = [];
+    for (const file of Array.from(files)) {
+      if (next.length >= MAX_FILES) {
         errors.push(`حداکثر ${MAX_FILES} تصویر قابل انتخاب است.`);
-        return true;
+        break;
       }
-
       if (!ACCEPTED_TYPES.includes(file.type)) {
         errors.push(`${file.name}: فرمت فایل پشتیبانی نمی‌شود.`);
-        return false;
-      }
-
-      if (file.size > MAX_FILE_SIZE) {
+      } else if (file.size > MAX_FILE_SIZE) {
         errors.push(`${file.name}: حجم بیش از ۲۰ مگابایت است.`);
-        return false;
+      } else {
+        const item = createQueueItem(file);
+        next.push(item);
+        added.push(item);
       }
-
-      nextItems.push(createQueueItem(file));
-      return false;
-    });
-
-    if (errors.length > 0) {
-      setNotice(errors.slice(0, 2).join(' | '));
     }
-
-    if (nextItems.length === 0) {
-      return;
-    }
-
-    setItems((prev) => [...prev, ...nextItems]);
-
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    nextItems.forEach((item) => {
+    setNotice(errors.slice(0, 2).join(' | ') || null);
+    publish(next);
+    for (const item of added) {
       const img = new window.Image();
-      img.onload = () => {
-        setItems((prev) =>
-          prev.map((entry) => {
-            if (entry.id !== item.id) {
-              return entry;
-            }
-            return {
-              ...entry,
-              originalDimensions: { width: img.naturalWidth, height: img.naturalHeight },
-            };
-          }),
-        );
-      };
+      img.onload = () =>
+        updateItem(item.id, (entry) => ({
+          ...entry,
+          originalDimensions: { width: img.naturalWidth, height: img.naturalHeight },
+        }));
       img.src = item.originalUrl;
-    });
+    }
+  };
+
+  const clearSelection = () => {
+    if (picker.current) {
+      picker.current.value = '';
+    }
   };
 
   const resetQueue = () => {
-    items.forEach((item) => {
-      URL.revokeObjectURL(item.originalUrl);
-      if (item.result?.url) {
-        URL.revokeObjectURL(item.result.url);
-      }
-    });
-    setItems([]);
+    clearSelection();
+    revision.current++;
+    waiting.current = [];
+    itemsRef.current.forEach(release);
+    publish([]);
     setNotice(null);
   };
-
   const removeItem = (id: string) => {
-    setItems((prev) => {
-      const target = prev.find((item) => item.id === id);
-      if (target) {
-        URL.revokeObjectURL(target.originalUrl);
-        if (target.result?.url) {
-          URL.revokeObjectURL(target.result.url);
-        }
+    const entry = itemsRef.current.find((item) => item.id === id);
+    if (entry) {
+      clearSelection();
+      release(entry);
+    }
+    publish(itemsRef.current.filter((item) => item.id !== id));
+  };
+
+  // Even an encoder that cannot be interrupted consumes a slot until it settles.
+  const drain = () => {
+    while (active.current < 3 && waiting.current.length) {
+      const run = waiting.current.shift();
+      if (!run) {
+        break;
       }
-      return prev.filter((item) => item.id !== id);
-    });
+      active.current++;
+      void run().finally(() => {
+        active.current--;
+        drain();
+      });
+    }
   };
 
-  const updateItem = (id: string, updater: (item: ImageQueueItem) => ImageQueueItem) => {
-    setItems((prev) => prev.map((item) => (item.id === id ? updater(item) : item)));
-  };
-
-  const runCompression = async (item: ImageQueueItem) => {
-    updateItem(item.id, (current) => {
-      const { error, ...rest } = current;
-      void error;
-      return {
-        ...rest,
-        status: 'processing',
-        progress: 0,
-      };
-    });
-
+  const runCompression = async (
+    item: ImageQueueItem,
+    snapshot: CompressionSettings,
+    version: number,
+  ) => {
+    const current = () =>
+      version === revision.current && itemsRef.current.some((entry) => entry.id === item.id);
+    if (!current()) {
+      return;
+    }
     try {
       const buffer = await item.file.arrayBuffer();
-      const outputType = getOutputMimeType(item.file.type, settings.outputFormat);
-      const request = {
-        buffer,
-        mimeType: item.file.type,
-        outputType,
-        quality: settings.quality,
-        ...(settings.maxDimension > 0
-          ? { maxWidth: settings.maxDimension, maxHeight: settings.maxDimension }
-          : {}),
-        ...(settings.backgroundColor ? { backgroundColor: settings.backgroundColor } : {}),
-      };
-      const result = await compress(request, (value) => {
-        updateItem(item.id, (current) => ({
-          ...current,
-          progress: Math.round(value * 100),
-        }));
-      });
-
-      const blob = new Blob([result.buffer], { type: result.mimeType });
-      const url = URL.createObjectURL(blob);
-
-      updateItem(item.id, (current) => {
-        if (current.result?.url) {
-          URL.revokeObjectURL(current.result.url);
-        }
-        return {
-          ...current,
-          progress: 100,
-          status: 'done',
-          result: {
-            blob,
-            url,
-            size: blob.size,
-            width: result.width,
-            height: result.height,
-            mimeType: result.mimeType,
-          },
-        };
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'خطای ناشناخته رخ داد.';
-      updateItem(item.id, (current) => ({
-        ...current,
-        status: 'error',
-        error: message,
-      }));
-    }
-  };
-
-  const runAll = async () => {
-    setNotice(null);
-    const concurrency = 3;
-    const queue = [...items];
-    const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-      while (queue.length > 0) {
-        const item = queue.shift();
-        if (item) {
-          await runCompression(item);
-        }
+      if (!current()) {
+        return;
       }
-    });
-    await Promise.all(workers);
-  };
-
-  const compressSelected = (id: string) => {
-    const target = items.find((item) => item.id === id);
-    if (target) {
-      runCompression(target);
+      const edge = snapshot.maxDimension;
+      const outputType = resolveOutputType(item.file.type, snapshot.outputFormat);
+      const encoded = await compress(
+        {
+          buffer,
+          mimeType: item.file.type,
+          outputType,
+          quality: snapshot.quality,
+          ...(edge ? { maxWidth: edge, maxHeight: edge } : {}),
+          ...(outputType === 'image/jpeg' ? { backgroundColor: snapshot.backgroundColor } : {}),
+        },
+        (value) => {
+          if (current()) {
+            updateItem(item.id, (entry) => ({ ...entry, progress: Math.round(value * 100) }));
+          }
+        },
+      );
+      if (!current()) {
+        return;
+      }
+      const blob = compressedFile(
+        item.file,
+        encoded.originalDimensions,
+        encoded,
+        snapshot.outputFormat,
+      );
+      const result = {
+        blob,
+        url: URL.createObjectURL(blob),
+        size: blob.size,
+        width: encoded.width,
+        height: encoded.height,
+        mimeType: blob.type,
+      };
+      updateItem(item.id, (entry) => ({ ...entry, status: 'done', progress: 100, result }));
+    } catch (error) {
+      if (!current()) {
+        return;
+      }
+      const message =
+        error instanceof Error && !(error instanceof DOMException)
+          ? error.message
+          : 'خواندن تصویر ممکن نشد. فایل را دوباره انتخاب کنید.';
+      updateItem(item.id, (entry) => ({ ...entry, status: 'error', error: message }));
     }
   };
 
+  const start = (id?: string) => {
+    if (invalidSettings || itemsRef.current.some((item) => item.status === 'processing')) {
+      return;
+    }
+    const version = revision.current;
+    const snapshot = settings;
+    publish(
+      itemsRef.current.map((item) => {
+        if (id && item.id !== id) {
+          return item;
+        }
+        waiting.current.push(() => runCompression(item, snapshot, version));
+        return { ...discardResult(item), status: 'processing' };
+      }),
+    );
+    drain();
+  };
   const applyPreset = (preset: ImageCompressionPreset) => {
-    setSettings((prev) => ({
-      ...prev,
+    changeSettings({
       outputFormat: preset.outputFormat,
       quality: preset.quality,
       maxDimension: preset.maxDimension,
-    }));
-    setMaxDimensionInput(preset.maxDimension > 0 ? String(preset.maxDimension) : '');
+    });
+    setMaxDimensionInput(preset.maxDimension ? String(preset.maxDimension) : '');
   };
-
   const updateMaxDimension = (value: string) => {
     setMaxDimensionInput(value);
-    if (value.trim().length === 0) {
-      setSettings((prev) => ({ ...prev, maxDimension: 0 }));
-      return;
-    }
-    const numeric = parseLooseNumber(value);
-    if (numeric === null) {
-      return;
-    }
-    setSettings((prev) => ({
-      ...prev,
-      maxDimension: Math.max(0, Math.round(numeric)),
-    }));
+    changeSettings({ maxDimension: parseMaxDimension(value) ?? 0 });
   };
-
-  const hasProcessing = items.some((item) => item.status === 'processing');
-  const hasItems = items.length > 0;
-
   return (
     <div className="space-y-8">
       <PageHero
         title="ابزارهای تصویر"
-        description="مجموعه ابزارهای کاربردی برای مدیریت، ویرایش و بهینه‌سازی تصاویر. همه‌چیز به‌صورت آفلاین روی دستگاه شما انجام می‌شود."
+        description="فشرده‌سازی، تبدیل فرمت و ویرایش فایل روی دستگاه شما انجام می‌شود. تصویرساز آنلاین برای ارسال توضیح به سرویس بیرونی از شما اجازه می‌گیرد."
         gradient="info"
       />
 
@@ -338,7 +326,7 @@ export default function ImageToolsPage() {
           {[
             {
               title: 'فشرده‌سازی تصویر',
-              description: 'حجم تصاویر را کاهش دهید بدون افت محسوس کیفیت',
+              description: 'اندازه و کیفیت را تنظیم کنید و حجم فایل‌ها را مقایسه کنید',
               icon: '🗜️',
               href: '#compress',
               label: 'رفتن به بخش فشرده‌سازی تصویر',
@@ -352,7 +340,7 @@ export default function ImageToolsPage() {
             },
             {
               title: 'حذف پس‌زمینه',
-              description: 'پس‌زمینه تصاویر را به‌صورت خودکار حذف کنید',
+              description: 'زمینهٔ یک‌دست متصل به لبه‌های تصویر را شفاف کنید',
               icon: '✂️',
               href: '/image-tools/image-background-remover',
               label: 'شروع حذف پس‌زمینه تصویر',
@@ -393,9 +381,10 @@ export default function ImageToolsPage() {
         </p>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+      <ClientReadyForm className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
         <div className="space-y-6">
           <ImageDropzone
+            inputRef={picker}
             onFilesSelected={handleFilesSelected}
             acceptedTypes={ACCEPTED_TYPES}
             disabled={!canAddMore || hasProcessing}
@@ -412,19 +401,19 @@ export default function ImageToolsPage() {
                 <div>
                   <h2 className="text-lg font-bold text-(--text-primary)">خلاصه پردازش</h2>
                   <p className="text-sm text-(--text-muted)">
-                    وضعیت کلی حجم فایل‌ها و میزان صرفه‌جویی
+                    فقط فایل‌های پردازش‌شده در مقایسه می‌آیند. {formatNumberFa(totals.count)} از{' '}
+                    {formatNumberFa(items.length)} فایل
                   </p>
                 </div>
-                <div className="flex gap-3">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={resetQueue}
-                    disabled={hasProcessing}
-                  >
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" variant="secondary" onClick={resetQueue}>
                     پاک کردن همه
                   </Button>
-                  <Button type="button" onClick={runAll} disabled={hasProcessing}>
+                  <Button
+                    type="button"
+                    onClick={() => start()}
+                    disabled={hasProcessing || invalidSettings}
+                  >
                     {hasProcessing ? 'در حال پردازش...' : 'پردازش همه'}
                   </Button>
                 </div>
@@ -433,7 +422,7 @@ export default function ImageToolsPage() {
                 <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4">
                   <div className="text-xs text-(--text-muted)">حجم اولیه</div>
                   <div className="mt-2 text-lg font-semibold text-(--text-primary)">
-                    {formatBytesFa(totals.original)}
+                    {totals.count ? formatBytesFa(totals.original) : '—'}
                   </div>
                 </div>
                 <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4">
@@ -443,9 +432,9 @@ export default function ImageToolsPage() {
                   </div>
                 </div>
                 <div className="rounded-lg border border-(--border-light) bg-(--surface-1) p-4">
-                  <div className="text-xs text-(--text-muted)">صرفه‌جویی</div>
+                  <div className="text-xs text-(--text-muted)">تغییر حجم</div>
                   <div className="mt-2 text-lg font-semibold text-(--text-primary)">
-                    {totals.compressed > 0 ? formatPercentFa(totals.savings) : '—'}
+                    <SizeChange original={totals.original} compressed={totals.compressed} />
                   </div>
                 </div>
               </div>
@@ -461,13 +450,17 @@ export default function ImageToolsPage() {
               />
             ) : (
               items.map((item) => {
-                const outputMimeType = getOutputMimeType(item.file.type, settings.outputFormat);
+                const outputMimeType =
+                  item.result?.mimeType ?? resolveOutputType(item.file.type, settings.outputFormat);
                 const outputExtension =
                   outputMimeType === 'image/jpeg' ? 'jpg' : outputMimeType.split('/')[1];
-                const savings = calculateSavings(item.originalSize, item.result?.size);
+                const originalKept = item.result?.blob === item.file;
 
                 return (
-                  <Card key={item.id} className="p-6 space-y-4">
+                  <Card
+                    key={item.id}
+                    className="min-w-0 p-4 sm:p-6 space-y-4 [overflow-wrap:anywhere]"
+                  >
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
                         <h3 className="text-lg font-semibold text-(--text-primary)">
@@ -483,14 +476,13 @@ export default function ImageToolsPage() {
                           type="button"
                           variant="secondary"
                           onClick={() => removeItem(item.id)}
-                          disabled={item.status === 'processing'}
                         >
                           حذف
                         </Button>
                         <Button
                           type="button"
-                          onClick={() => compressSelected(item.id)}
-                          disabled={item.status === 'processing'}
+                          onClick={() => start(item.id)}
+                          disabled={hasProcessing || invalidSettings}
                         >
                           {item.status === 'processing' ? 'در حال پردازش...' : 'پردازش'}
                         </Button>
@@ -517,7 +509,7 @@ export default function ImageToolsPage() {
                         ) : null}
                       </div>
                       <div>
-                        <div className="text-xs text-(--text-muted) mb-2">خروجی فشرده</div>
+                        <div className="text-xs text-(--text-muted) mb-2">خروجی</div>
                         {item.result ? (
                           <Image
                             src={item.result.url}
@@ -535,7 +527,11 @@ export default function ImageToolsPage() {
                         )}
                         {item.result ? (
                           <div className="mt-2 text-xs text-(--text-muted)">
-                            {formatBytesFa(item.result.size)} · صرفه‌جویی {formatPercentFa(savings)}
+                            {formatBytesFa(item.result.size)} ·{' '}
+                            <SizeChange
+                              original={item.originalSize}
+                              compressed={item.result.size}
+                            />
                             <span className="mx-2">|</span>
                             ابعاد: {formatNumberFa(item.result.width)}×
                             {formatNumberFa(item.result.height)}
@@ -544,6 +540,12 @@ export default function ImageToolsPage() {
                       </div>
                     </div>
 
+                    {originalKept ? (
+                      <p className="text-sm text-(--text-secondary)">
+                        فایل اصلی بزرگ‌تر از خروجی جدید نبود. همان فایل اصلی با فراداده و حرکت
+                        احتمالی آن برای دانلود آماده است.
+                      </p>
+                    ) : null}
                     {item.status === 'processing' && (
                       <div className="space-y-2">
                         <ProgressBar value={item.progress} label={`پیشرفت ${item.file.name}`} />
@@ -563,18 +565,21 @@ export default function ImageToolsPage() {
 
                     <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-(--text-muted)">
                       <div>
-                        فرمت خروجی: {outputMimeType.replace('image/', '').toUpperCase()} · کیفیت{' '}
-                        {formatPercentFa(settings.quality * 100, 0)}
+                        {item.result ? 'فرمت خروجی' : 'فرمت پیشنهادی'}{' '}
+                        {outputMimeType.replace('image/', '').toUpperCase()}
+                        {!originalKept && outputMimeType !== 'image/png' ? (
+                          <> · کیفیت انتخابی {formatPercentFa(settings.quality * 100, 0)}</>
+                        ) : null}
                       </div>
                       {item.result ? (
                         <a
                           className="font-semibold underline"
                           href={item.result.url}
-                          download={`compressed-${item.file.name.replace(/\s+/g, '-')}.${outputExtension}`}
+                          download={`${originalKept ? 'original' : 'compressed'}-${item.file.name.replace(/\.[^.]*$/, '').replace(/\s+/g, '-')}.${outputExtension}`}
                           onClick={() =>
                             void recordHistory({
                               tool: 'image-compress',
-                              inputSummary: `فایل: ${item.file.name}`,
+                              inputSummary: `تصویر ${formatBytesFa(item.originalSize)}`,
                               outputSummary: `دانلود فایل با حجم ${formatBytesFa(
                                 item.result?.size ?? 0,
                               )}`,
@@ -626,12 +631,10 @@ export default function ImageToolsPage() {
               <select
                 id="image-output-format"
                 className="input-field"
+                autoComplete="off"
                 value={settings.outputFormat}
                 onChange={(event) =>
-                  setSettings((prev) => ({
-                    ...prev,
-                    outputFormat: event.target.value as ImageOutputFormat,
-                  }))
+                  changeSettings({ outputFormat: event.target.value as ImageOutputFormat })
                 }
               >
                 <option value="auto">خودکار (پیشنهادی)</option>
@@ -650,17 +653,21 @@ export default function ImageToolsPage() {
               </label>
               <input
                 id="image-quality"
+                autoComplete="off"
                 type="range"
                 min={QUALITY_MIN}
                 max={QUALITY_MAX}
                 step={0.05}
                 value={settings.quality}
-                onChange={(event) =>
-                  setSettings((prev) => ({ ...prev, quality: Number(event.target.value) }))
-                }
+                disabled={pngOnly}
+                onChange={(event) => changeSettings({ quality: Number(event.target.value) })}
               />
               <div className="text-xs text-(--text-muted)">
-                کیفیت فعلی: {formatPercentFa(settings.quality * 100, 0)}
+                {pngOnly ? (
+                  'تنظیم کیفیت برای PNG کاربرد ندارد.'
+                ) : (
+                  <>کیفیت انتخابی {formatPercentFa(settings.quality * 100, 0)} برای JPG و WebP</>
+                )}
               </div>
             </div>
 
@@ -677,10 +684,19 @@ export default function ImageToolsPage() {
                 inputMode="numeric"
                 className="input-field"
                 value={maxDimensionInput}
+                autoComplete="off"
+                aria-invalid={invalidDimension}
+                aria-describedby="image-dimension-help"
                 placeholder="مثال: ۲۰۰۰"
                 onChange={(event) => updateMaxDimension(event.target.value)}
               />
-              <div className="text-xs text-(--text-muted)">صفر یا خالی یعنی بدون تغییر اندازه.</div>
+              <div id="image-dimension-help" className="text-xs text-(--text-muted)">
+                {invalidDimension ? (
+                  <span role="alert">حداکثر ضلع را به صورت عدد صحیح غیرمنفی وارد کنید.</span>
+                ) : (
+                  'صفر یا خالی یعنی بدون تغییر اندازه.'
+                )}
+              </div>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -694,32 +710,38 @@ export default function ImageToolsPage() {
                 <input
                   id="image-bg-color"
                   type="color"
-                  value={settings.backgroundColor}
-                  onChange={(event) =>
-                    setSettings((prev) => ({ ...prev, backgroundColor: event.target.value }))
-                  }
+                  value={invalidColor ? '#ffffff' : settings.backgroundColor}
+                  onChange={(event) => changeSettings({ backgroundColor: event.target.value })}
                   className="h-10 w-16 rounded-lg border border-(--border-light)"
                 />
                 <input
                   type="text"
                   value={settings.backgroundColor}
                   aria-label="مقدار رنگ پس‌زمینه JPG"
-                  onChange={(event) =>
-                    setSettings((prev) => ({ ...prev, backgroundColor: event.target.value }))
-                  }
-                  className="input-field"
+                  autoComplete="off"
+                  aria-invalid={invalidColor}
+                  dir="ltr"
+                  onChange={(event) => changeSettings({ backgroundColor: event.target.value })}
+                  className="input-field min-w-0"
                 />
               </div>
+              {invalidColor ? (
+                <span role="alert" className="text-sm text-(--text-primary)">
+                  کد رنگ JPG باید مانند <bdi dir="ltr">#ffffff</bdi> باشد.
+                </span>
+              ) : null}
             </div>
           </div>
 
           <div className="rounded-lg border border-(--border-light) bg-(--surface-1) px-4 py-4 text-sm text-(--text-muted)">
             <p>
-              نکته: اگر خروجی را روی JPG قرار دهید، تصاویر شفاف با رنگ پس‌زمینه انتخابی پر می‌شوند.
+              در JPG قسمت‌های شفاف با رنگ انتخابی پر می‌شوند. بازسازی تصویر می‌تواند فرادادهٔ EXIF و
+              حرکت را حذف کند. در حالت خودکار اگر ابعاد تغییر نکند و خروجی کوچک‌تر نشود، فایل اصلی
+              را دریافت می‌کنید.
             </p>
           </div>
         </Card>
-      </section>
+      </ClientReadyForm>
 
       <RecentHistoryCard title="آخرین عملیات تصویر" toolPrefixes={['image-']} />
     </div>

@@ -60,6 +60,75 @@ test('test database guard permits only the fixed disposable target', () => {
     assert.throws(() => testDatabaseUrl({ TEST_IMAGE_DATABASE_URL: unsafe }));
   }
 });
+
+test('admission checks are read only and share the worker heartbeat, circuit and key checks', async () => {
+  const available = () => store.checkAdmission(owner, 'test-ip');
+  await available();
+  await available();
+  const totals = async () =>
+    (
+      await pool.query(
+        'SELECT (SELECT count(*)::int FROM image_generation_jobs) AS jobs, (SELECT count(*)::int FROM image_generation_quota) AS quota',
+      )
+    ).rows[0];
+  assert.deepEqual(await totals(), { jobs: 0, quota: 0 });
+  for (const command of [
+    "UPDATE image_generation_control SET heartbeat=now()-interval '25 seconds' WHERE id=1",
+    "UPDATE image_generation_control SET heartbeat=now(),blocked_code='provider_error' WHERE id=1",
+    "UPDATE image_generation_control SET blocked_code=NULL,key_fingerprint='different' WHERE id=1",
+    'DELETE FROM image_generation_control WHERE id=1',
+  ]) {
+    await pool.query(command);
+    await assert.rejects(available(), { code: 'unavailable' });
+    await assert.rejects(submit(), { code: 'unavailable' });
+  }
+  assert.deepEqual(await totals(), { jobs: 0, quota: 0 });
+});
+
+test('admission checks see owned work, queue capacity and current quotas without spending them', async () => {
+  const first = await submit();
+  await assert.rejects(store.checkAdmission(owner, 'test-ip'), { code: 'already_running' });
+  await submit('synthetic-second', 'second');
+  await submit('synthetic-third', 'third');
+  await assert.rejects(store.checkAdmission('synthetic-fourth', 'fourth'), { code: 'queue_full' });
+  await store.cancel(owner, first.id);
+  await store.checkAdmission(owner, 'test-ip');
+  await pool.query('UPDATE image_generation_quota SET count=3 WHERE bucket=$1', [
+    digest('ip:test-ip', key),
+  ]);
+  await assert.rejects(store.checkAdmission('new-guest', 'test-ip'), { code: 'quota_reached' });
+  await store.checkAdmission('new-guest', 'fresh');
+  await pool.query('UPDATE image_generation_quota SET count=3 WHERE bucket=$1', [owner]);
+  await assert.rejects(store.checkAdmission(owner, 'fresh'), { code: 'quota_reached' });
+  await pool.query("UPDATE image_generation_quota SET count=20 WHERE bucket='global-day'");
+  await assert.rejects(store.checkAdmission('new-guest', 'fresh'), { code: 'quota_reached' });
+  await assert.rejects(submit('new-guest', 'fresh'), { code: 'quota_reached' });
+  const globals = await pool.query(
+    "SELECT bucket,count FROM image_generation_quota WHERE bucket IN ('global-day','global-hour') ORDER BY bucket",
+  );
+  assert.deepEqual(globals.rows, [
+    { bucket: 'global-day', count: 20 },
+    { bucket: 'global-hour', count: 3 },
+  ]);
+});
+
+test('admission is advisory and does not lose an accepted request after the circuit opens', async () => {
+  const id = randomUUID(),
+    ip = 'same-test-device';
+  await store.checkAdmission(owner, ip);
+  const original = await submit(owner, ip, id);
+  await pool.query("UPDATE image_generation_control SET blocked_code='provider_error' WHERE id=1");
+  await assert.rejects(store.checkAdmission(owner, ip), { code: 'unavailable' });
+  await assert.rejects(submit(owner, ip, randomUUID()), { code: 'unavailable' });
+  assert.equal((await submit(owner, ip, id)).id, original.id);
+  assert.equal((await store.latest(owner)).id, original.id);
+  assert.equal(await store.latest('other-owner'), null);
+  const daily = await pool.query(
+    "SELECT sum(count)::int AS total FROM image_generation_quota WHERE bucket='global-day'",
+  );
+  assert.equal(daily.rows[0].total, 1);
+});
+
 before(async () => {
   await pool.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
 });

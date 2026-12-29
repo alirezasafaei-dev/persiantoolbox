@@ -1919,17 +1919,17 @@ const rawToolsRegistry: RawToolEntry[] = [
     id: 'image-format-converter',
     path: '/image-tools/image-format-converter',
     title: 'تبدیل فرمت تصویر رایگان - جعبه ابزار فارسی',
-    description: 'تبدیل فرمت تصاویر بین JPG، PNG و WebP با کیفیت قابل تنظیم',
+    description: 'تبدیل تصویر به JPG، PNG یا WebP در مرورگر، با تنظیم کیفیت JPG و WebP',
     keywords: ['تبدیل فرمت عکس', 'image format converter', 'تبدیل PNG به JPG', 'تبدیل به WebP'],
     indexable: true,
     lastModified: '2026-06-20',
     kind: 'tool',
     category: categoryOrThrow('image'),
     content: {
-      intro: 'فرمت تصاویر خود را با کیفیت قابل تنظیم بین JPG، PNG و WebP تبدیل کنید.',
+      intro: 'یک تصویر ثابت با فرمت JPG، PNG یا WebP بسازید. کیفیت JPG و WebP قابل تنظیم است.',
       steps: [
         'تصویر را انتخاب کنید.',
-        'فرمت خروجی و کیفیت را تنظیم کنید.',
+        'فرمت خروجی را انتخاب کنید. برای JPG و WebP می‌توانید کیفیت را هم تنظیم کنید.',
         'تصویر تبدیل شده را دانلود کنید.',
       ],
       faq: [
@@ -1944,7 +1944,7 @@ const rawToolsRegistry: RawToolEntry[] = [
     id: 'image-background-remover',
     path: '/image-tools/image-background-remover',
     title: 'حذف پس‌زمینه تصویر رایگان - جعبه ابزار فارسی',
-    description: 'حذف خودکار پس‌زمینه تصویر با هوش مصنوعی در مرورگر',
+    description: 'شفاف کردن پس‌زمینهٔ ساده و یک‌دست متصل به لبه‌های عکس در مرورگر و دانلود PNG',
     keywords: ['حذف پس‌زمینه', 'remove background', 'حذف بک‌گراند عکس', 'پس‌زمینه شفاف'],
     indexable: true,
     lastModified: '2026-06-23',
@@ -1952,11 +1952,11 @@ const rawToolsRegistry: RawToolEntry[] = [
     category: categoryOrThrow('image'),
     content: {
       intro:
-        'پس‌زمینه تصویر خود را به صورت خودکار با هوش مصنوعی حذف کنید. تمام پردازش‌ها در مرورگر انجام می‌شود.',
+        'در عکس با زمینهٔ تک‌رنگ، نواحی هم‌رنگ متصل به لبه‌ها را شفاف کنید. این روش برای زمینهٔ شلوغ مناسب نیست.',
       steps: [
-        'تصویر را انتخاب کنید.',
-        'روی حذف پس‌زمینه کلیک کنید.',
-        'تصویر بدون پس‌زمینه را دانلود کنید.',
+        'عکسی با حاشیهٔ یک‌دست و سوژه‌ای با رنگ متمایز انتخاب کنید.',
+        'روی حذف پس‌زمینه کلیک کنید و لبه‌های سوژه را در پیش‌نمایش بررسی کنید.',
+        'اگر نتیجه مناسب بود، تصویر شفاف را با فرمت PNG دانلود کنید.',
       ],
       faq: [
         {

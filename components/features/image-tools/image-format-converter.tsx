@@ -1,241 +1,139 @@
 'use client';
-
-import { useState, useCallback, useRef, type ChangeEvent } from 'react';
-import Card from '@/shared/ui/Card';
-import Button from '@/shared/ui/Button';
-import LoadingSpinner from '@/shared/ui/LoadingSpinner';
+import { useState } from 'react';
+import { Card, Button } from '@/components/ui';
+import EditorInput from '@/features/image-tools/components/EditorInput';
+import { useImageEditor, type RasterFormat } from '@/features/image-tools/hooks/useImageEditor';
+import ImageSizeChange from '@/features/image-tools/components/ImageSizeChange';
+import { formatBytesFa as formatBytes } from '@/features/image-tools/utils/format';
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
 
 const OUTPUT_FORMATS = [
-  { value: 'image/jpeg', ext: 'jpg', label: 'JPG', mime: 'image/jpeg' },
-  { value: 'image/png', ext: 'png', label: 'PNG', mime: 'image/png' },
-  { value: 'image/webp', ext: 'webp', label: 'WebP', mime: 'image/webp' },
+  { type: 'image/jpeg', label: 'JPG' },
+  { type: 'image/png', label: 'PNG' },
+  { type: 'image/webp', label: 'WebP' },
 ] as const;
 
-type OutputFormat = (typeof OUTPUT_FORMATS)[number]['ext'];
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
 export default function ImageFormatConverterPage() {
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [outputFormat, setOutputFormat] = useState<OutputFormat>('jpg');
+  const editor = useImageEditor();
+  const { source, result, busy, invalidate, download } = editor;
+  const [format, setFormat] = useState<RasterFormat>('image/jpeg');
   const [quality, setQuality] = useState(90);
-  const [processing, setProcessing] = useState(false);
-  const [result, setResult] = useState<{
-    url: string;
-    blob: Blob;
-    width: number;
-    height: number;
-    originalSize: number;
-    outputSize: number;
-  } | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  const handleFileChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0];
-    if (selected?.type.startsWith('image/')) {
-      setFile(selected);
-      setResult(null);
-      const reader = new FileReader();
-      reader.onload = () => setPreview(reader.result as string);
-      reader.readAsDataURL(selected);
-    }
-  }, []);
-
-  const processFile = useCallback(async () => {
-    if (!file || !preview) {
+  const processFile = () => {
+    if (!source) {
       return;
     }
-    setProcessing(true);
-    try {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('خطا در بارگذاری تصویر'));
-        img.src = preview;
-      });
-
-      const canvas = canvasRef.current ?? document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        throw new Error('مرورگر شما از Canvas پشتیبانی نمی‌کند');
-      }
-
-      if (outputFormat === 'jpg') {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-      ctx.drawImage(img, 0, 0);
-
-      const formatInfo = OUTPUT_FORMATS.find((f) => f.ext === outputFormat);
-      if (!formatInfo) {
-        throw new Error('فرمت نامعتبر');
-      }
-
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('خطا در تبدیل فرمت'))),
-          formatInfo.mime,
-          quality / 100,
-        );
-      });
-
-      const url = URL.createObjectURL(blob);
-      setResult({
-        url,
-        blob,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-        originalSize: file.size,
-        outputSize: blob.size,
-      });
-    } catch {
-      setResult(null);
-    } finally {
-      setProcessing(false);
-    }
-  }, [file, preview, outputFormat, quality]);
-
-  const download = useCallback(() => {
-    if (!result || !file) {
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = result.url;
-    const baseName = file.name.replace(/\.[^.]+$/, '');
-    a.download = `${baseName}.${OUTPUT_FORMATS.find((f) => f.ext === outputFormat)?.ext ?? 'jpg'}`;
-    a.click();
-  }, [result, file, outputFormat]);
-
-  const savings = result ? Math.round((1 - result.outputSize / result.originalSize) * 100) : 0;
+    void editor.render({
+      name: source.file.name.replace(/\.[^.]+$/, ''),
+      type: format,
+      quality: quality / 100,
+      draw(ctx, img) {
+        if (format === 'image/jpeg') {
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        }
+        ctx.drawImage(img, 0, 0);
+      },
+    });
+  };
 
   return (
-    <div className="space-y-6">
-      <canvas ref={canvasRef} className="hidden" />
-      <Card>
-        <div className="p-6 space-y-6">
-          <h1 className="text-2xl font-bold text-(--text-primary)">تبدیل فرمت تصویر</h1>
-
-          <div className="border-2 border-dashed border-(--border-medium) rounded-lg p-8 text-center">
-            <p className="text-(--text-secondary) mb-4">تصویر را انتخاب کنید</p>
-            <input
-              id="img-convert-upload"
-              type="file"
-              aria-label="انتخاب تصویر"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <label htmlFor="img-convert-upload" className="cursor-pointer">
-              <span className="text-primary hover:underline">انتخاب تصویر</span>
-            </label>
-            {file ? (
-              <p className="mt-2 text-sm text-(--text-secondary)">
-                {file.name} — {formatBytes(file.size)}
-              </p>
-            ) : null}
-          </div>
-
-          {preview ? (
-            <div className="flex justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={preview}
-                alt="تصویر تبدیل شده"
-                className="max-h-48 rounded-lg border border-(--border-light)"
-              />
-            </div>
-          ) : null}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-(--text-primary)">فرمت خروجی</label>
-              <div className="flex gap-2">
-                {OUTPUT_FORMATS.map((fmt) => (
-                  <Button
-                    key={fmt.ext}
-                    variant={outputFormat === fmt.ext ? 'primary' : 'secondary'}
-                    onClick={() => {
-                      setOutputFormat(fmt.ext);
-                      setResult(null);
-                    }}
-                  >
-                    {fmt.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-(--text-primary)">
-                کیفیت: {quality}%
-              </label>
-              <input
-                type="range"
-                min="10"
-                max="100"
-                value={quality}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                  setQuality(Number(e.target.value));
-                  setResult(null);
-                }}
-                className="w-full"
-                aria-label="کیفیت خروجی"
-              />
-            </div>
-          </div>
-
-          <Button onClick={processFile} disabled={!file || processing} fullWidth>
-            {processing ? <LoadingSpinner size="sm" /> : 'تبدیل فرمت'}
-          </Button>
-
-          {result ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="p-3 bg-(--surface-1) rounded-lg text-center">
-                  <p className="text-xs text-(--text-muted)">ابعاد</p>
-                  <p className="text-sm font-bold text-(--text-primary)">
-                    {result.width}×{result.height}
-                  </p>
-                </div>
-                <div className="p-3 bg-(--surface-1) rounded-lg text-center">
-                  <p className="text-xs text-(--text-muted)">حجم اصلی</p>
-                  <p className="text-sm font-bold text-(--text-primary)">
-                    {formatBytes(result.originalSize)}
-                  </p>
-                </div>
-                <div className="p-3 bg-(--surface-1) rounded-lg text-center">
-                  <p className="text-xs text-(--text-muted)">حجم خروجی</p>
-                  <p className="text-sm font-bold text-(--text-primary)">
-                    {formatBytes(result.outputSize)}
-                  </p>
-                </div>
-                <div className="p-3 bg-(--surface-1) rounded-lg text-center">
-                  <p className="text-xs text-(--text-muted)">صرفه‌جویی</p>
-                  <p
-                    className={`text-sm font-bold ${savings >= 0 ? 'text-green-600' : 'text-red-600'}`}
-                  >
-                    %{savings}
-                  </p>
-                </div>
-              </div>
-
-              <Button onClick={download} fullWidth>
-                دانلود تصویر تبدیل شده
-              </Button>
-            </div>
-          ) : null}
+    <Card className="space-y-5 p-4 sm:p-6">
+      <h1 className="text-2xl font-bold text-(--text-primary)">تبدیل فرمت تصویر</h1>
+      <p className="text-sm leading-7 text-(--text-secondary)">
+        خروجی ثابت است. از تصویر متحرک فقط یک قاب در خروجی می‌ماند. فرادادهٔ EXIF و نمایهٔ رنگ ICC
+        ممکن است حذف یا تغییر کنند. در JPG پس‌زمینهٔ شفاف سفید می‌شود.
+      </p>
+      <EditorInput editor={editor} />
+      {source ? (
+        <div className="flex justify-center">
+          {/* Browser-only object URL. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={source.url}
+            alt="تصویر اصلی"
+            className="max-w-full max-h-48 rounded-lg border border-(--border-light)"
+          />
         </div>
-      </Card>
-    </div>
+      ) : null}
+      <ClientReadyForm className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2" role="group" aria-label="فرمت خروجی">
+            <p className="text-sm font-medium text-(--text-primary)">فرمت خروجی</p>
+            <div className="flex flex-wrap gap-2">
+              {OUTPUT_FORMATS.map((item) => (
+                <Button
+                  type="button"
+                  key={item.type}
+                  variant={format === item.type ? 'primary' : 'secondary'}
+                  aria-pressed={format === item.type}
+                  onClick={() => {
+                    invalidate();
+                    setFormat(item.type);
+                  }}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <label className="space-y-2 text-sm font-medium text-(--text-primary)">
+            {format === 'image/png'
+              ? 'تنظیم کیفیت برای PNG کاربرد ندارد.'
+              : `کیفیت ${quality.toLocaleString('fa-IR')}٪`}
+            <input
+              type="range"
+              autoComplete="off"
+              min="10"
+              max="100"
+              value={quality}
+              disabled={format === 'image/png'}
+              onChange={(e) => {
+                invalidate();
+                setQuality(Number(e.currentTarget.value));
+              }}
+              className="w-full"
+              aria-label="کیفیت خروجی"
+            />
+          </label>
+        </div>
+        <Button onClick={processFile} disabled={!source || busy} fullWidth>
+          {busy ? 'در حال تبدیل…' : 'تبدیل فرمت'}
+        </Button>
+      </ClientReadyForm>
+      {result && source ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="p-3 bg-(--surface-1) rounded-lg text-center [overflow-wrap:anywhere]">
+              <p className="text-xs text-(--text-muted)">ابعاد</p>
+              <p className="text-sm font-bold text-(--text-primary)">
+                <bdi dir="ltr">
+                  {result.width}×{result.height}
+                </bdi>
+              </p>
+            </div>
+            <div className="p-3 bg-(--surface-1) rounded-lg text-center">
+              <p className="text-xs text-(--text-muted)">حجم اصلی</p>
+              <p className="text-sm font-bold text-(--text-primary)">
+                {formatBytes(source.file.size)}
+              </p>
+            </div>
+            <div className="p-3 bg-(--surface-1) rounded-lg text-center">
+              <p className="text-xs text-(--text-muted)">حجم خروجی</p>
+              <p className="text-sm font-bold text-(--text-primary)">{formatBytes(result.size)}</p>
+            </div>
+            <div className="p-3 bg-(--surface-1) rounded-lg text-center">
+              <p className="text-xs text-(--text-muted)">تغییر حجم</p>
+              <p className="text-sm font-bold text-(--text-primary)">
+                <ImageSizeChange original={source.file.size} compressed={result.size} />
+              </p>
+            </div>
+          </div>
+
+          <Button onClick={download} fullWidth>
+            دانلود تصویر تبدیل شده
+          </Button>
+        </div>
+      ) : null}
+    </Card>
   );
 }

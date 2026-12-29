@@ -1,21 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-const require = createRequire(import.meta.url);
-const distDir = path.dirname(require.resolve('@imgly/background-removal'));
 const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
 
 describe('reviewed background-removal validation boundary', () => {
-  it('preserves the exported Config type even with skipLibCheck enabled', () => {
+  it('requires typed pixels and rejects model configuration even with skipLibCheck enabled', () => {
     const filename = path.join(process.cwd(), 'tests/unit/background-removal-type-probe.ts');
-    const text = `import type { Config } from '@imgly/background-removal';
+    const text = `import type { clearPlainBackground } from '../../features/image-tools/utils/plain-background';
+      type Input = Parameters<typeof clearPlainBackground>[0];
       type IsAny<T> = 0 extends (1 & T) ? true : false;
-      const mustRemainTyped: IsAny<Config> = false;
-      // @ts-expect-error Invalid model must remain rejected by the exported type.
-      const invalid: Config = { model: 'invalid-synthetic-model' };
+      const mustRemainTyped: IsAny<Input> = false;
+      // @ts-expect-error A model or arbitrary configuration must never be accepted.
+      const invalid: Input = { width:3, height:3, data:new Uint8ClampedArray(36), model: 'invalid-synthetic-model' };
       void mustRemainTyped; void invalid;`;
     const options: ts.CompilerOptions = {
       strict: true,
@@ -40,34 +38,50 @@ describe('reviewed background-removal validation boundary', () => {
     ).toEqual([]);
   }, 30000);
 
-  it('pins the reviewed package and updates only its unused declared Zod edge', () => {
-    expect(pkg.dependencies['@imgly/background-removal']).toBe('1.7.0');
-    expect(pkg.pnpm.overrides['@imgly/background-removal@1.7.0>zod']).toBe('4.6.6');
+  it('requires a new review before restoring a model dependency, override or patch', () => {
+    const lock = fs.readFileSync('pnpm-lock.yaml', 'utf8');
+    for (const text of [JSON.stringify(pkg), lock]) {
+      expect(text).not.toContain('@imgly/background-removal');
+      expect(text).not.toContain('onnxruntime-web');
+    }
+    expect(pkg.pnpm.overrides['zod@>=4 <4.6.6']).toBe('4.6.6');
+    expect(
+      fs.readdirSync('patches').filter((name) => name.toLowerCase().includes('imgly')),
+    ).toEqual([]);
   });
 
-  for (const format of ['mjs', 'cjs']) {
-    it(`requires renewed review if the ${format} bundle changes its validator boundary`, () => {
-      const source = fs.readFileSync(path.join(distDir, `index.${format}`), 'utf8');
-      expect(source).toContain('zod@3.24.2');
-      expect(source).not.toMatch(/(?:from\s*|require\s*\(|import\s*\()\s*["']zod(?:[/"'])/);
-      const start = source.indexOf('var ConfigSchema =');
-      const end = source.indexOf('function validateConfig', start);
-      expect(start).toBeGreaterThan(0);
-      expect(end).toBeGreaterThan(start);
-      const schema = source.slice(start, end);
-      expect(schema).toContain('z.object({');
-      expect(schema).not.toMatch(/z\.(?:array|set|map)\s*\(/);
-      expect(schema).toContain('z.function().args(z.string(), z.number(), z.number())');
-      const exports =
-        format === 'mjs'
-          ? source.match(/export\s*\{([^}]+)\}/s)?.[1]
-          : source.match(/__export\(src_exports,\s*\{([^}]+)\}/s)?.[1];
-      expect(exports).toBeDefined();
-      expect(exports).not.toMatch(/\b(?:ConfigSchema|validateConfig|z)\b/);
+  it('does not ship external model assets in place of the local algorithm', () => {
+    const shipped: string[] = [];
+    const visit = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) visit(file);
+        else if (/(?:imgly|u2net|u²-net|onnxruntime|background.remov.*\.onnx)/iu.test(file))
+          shipped.push(file);
+      }
+    };
+    visit('public');
+    expect(shipped).toEqual([]);
+  });
+
+  for (const [format, kind] of [
+    ['mjs', ts.ModuleKind.ESNext],
+    ['cjs', ts.ModuleKind.CommonJS],
+  ] as const) {
+    it(`keeps the ${format} pixel algorithm free from model and network runtimes`, () => {
+      const src = fs.readFileSync('features/image-tools/utils/plain-background.ts', 'utf8');
+      const code = ts.transpileModule(src, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: kind },
+      }).outputText;
+      expect(code).toContain('clearPlainBackground');
+      expect(code).not.toMatch(
+        /\b(?:import|require|fetch|XMLHttpRequest|Worker|WebSocket|Function|eval|WebAssembly|zod|validateConfig|ConfigSchema)\b/,
+      );
+      expect(code).not.toMatch(/(?:staticimgly|onnxruntime|https?:|\.onnx|\.wasm)/i);
     });
   }
 
-  it('passes only a fixed progress callback, never user configuration, to the package', () => {
+  it('passes canvas pixels and a cancellation signal without user configuration', () => {
     const filename = 'components/features/image-tools/image-background-remover.tsx';
     const source = ts.createSourceFile(
       filename,
@@ -81,7 +95,7 @@ describe('reviewed background-removal validation boundary', () => {
       if (
         ts.isCallExpression(node) &&
         ts.isIdentifier(node.expression) &&
-        node.expression.text === 'removeBackground'
+        node.expression.text === 'clearPlainBackground'
       )
         calls.push(node);
       ts.forEachChild(node, visit);
@@ -89,23 +103,13 @@ describe('reviewed background-removal validation boundary', () => {
     visit(source);
     expect(calls).toHaveLength(1);
     const call = calls[0];
-    if (!call) throw new Error('Reviewed package call is missing');
-    const [file, config] = call.arguments;
-    if (!file || !config) throw new Error('Reviewed package arguments are missing');
-    expect(file.getText(source)).toBe('file');
-    expect(ts.isObjectLiteralExpression(config)).toBe(true);
-    if (!ts.isObjectLiteralExpression(config))
-      throw new Error('Configuration needs renewed security review');
-    expect(config.properties).toHaveLength(1);
-    const progress = config.properties[0];
-    if (!progress) throw new Error('Reviewed progress callback is missing');
-    expect(ts.isPropertyAssignment(progress)).toBe(true);
-    if (!ts.isPropertyAssignment(progress)) throw new Error('Configuration spread is not reviewed');
-    expect(progress.name.getText(source)).toBe('progress');
-    expect(ts.isArrowFunction(progress.initializer)).toBe(true);
+    if (!call) throw new Error('Reviewed local call is missing');
+    expect(call.arguments.map((arg) => arg.getText(source))).toEqual(['pixels', 'signal']);
+    expect(source.text).toMatch(/const pixels = \w+\.getImageData\(/);
+    expect(source.text).not.toMatch(/\b(?:fetch|XMLHttpRequest|Worker|WebAssembly)\b/);
   });
 
-  it('requires review when another production source imports the package', () => {
+  it('requires review when any production source imports the external package or fetches its assets', () => {
     const importers: string[] = [];
     function scan(dir: string) {
       if (!fs.existsSync(dir)) return;
@@ -114,9 +118,7 @@ describe('reviewed background-removal validation boundary', () => {
         if (entry.isDirectory()) scan(file);
         else if (
           /\.[cm]?[jt]sx?$/.test(file) &&
-          /(?:from\s*|import\s*\(|require\s*\()\s*['"]@imgly\/background-removal['"]/.test(
-            fs.readFileSync(file, 'utf8'),
-          )
+          /(?:@imgly\/background-removal|staticimgly\.com)/i.test(fs.readFileSync(file, 'utf8'))
         ) {
           importers.push(file.split(path.sep).join('/'));
         }
@@ -124,6 +126,6 @@ describe('reviewed background-removal validation boundary', () => {
     }
     for (const dir of ['app', 'components', 'features', 'lib', 'shared', 'hooks', 'workers', 'src'])
       scan(dir);
-    expect(importers).toEqual(['components/features/image-tools/image-background-remover.tsx']);
+    expect(importers).toEqual([]);
   });
 });

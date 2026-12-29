@@ -134,7 +134,6 @@
   },
   "dependencies": {
     "@arshad-shah/qpdf-wasm": "0.1.0",
-    "@imgly/background-removal": "1.7.0",
     "@pdf-lib/fontkit": "^1.1.1",
     "@pdfsmaller/pdf-encrypt-lite": "1.2.0",
     "@sentry/nextjs": "^10.69.0",
@@ -327,7 +326,6 @@
   "homepage": "https://persiantoolbox.ir",
   "pnpm": {
     "overrides": {
-      "@imgly/background-removal@1.7.0>zod": "4.6.6",
       "@modelcontextprotocol/sdk": "1.32.0",
       "lodash": "4.18.1",
       "hono": "4.13.16",
@@ -380,7 +378,6 @@
     "patchedDependencies": {
       "pdfjs-dist@4.10.38": "patches/pdfjs-dist@4.10.38.patch",
       "gray-matter@4.0.3": "patches/gray-matter@4.0.3.patch",
-      "@imgly/background-removal@1.7.0": "patches/@imgly__background-removal@1.7.0.patch",
       "@arshad-shah/qpdf-wasm@0.1.0": "patches/@arshad-shah__qpdf-wasm@0.1.0.patch"
     }
   }

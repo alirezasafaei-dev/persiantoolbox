@@ -29,6 +29,7 @@ export function createStore(
   pool: Pool,
   key: Buffer,
 ): {
+  checkAdmission(owner: string, ip: string): Promise<void>;
   submit(owner: string, ip: string, prompt: unknown, requestId: unknown): Promise<ImageJob>;
   get(owner: string, id: string): Promise<ImageJob | null>;
   latest(owner: string): Promise<ImageJob | null>;

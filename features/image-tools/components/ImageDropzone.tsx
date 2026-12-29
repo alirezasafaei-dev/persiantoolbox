@@ -1,12 +1,13 @@
 'use client';
 
-import type { DragEvent } from 'react';
+import type { DragEvent, Ref } from 'react';
 import { useId, useState } from 'react';
 import { Card } from '@/components/ui';
 import { cx } from '@/shared/ui/cx';
 import { formatNumberFa } from '@/shared/utils/numbers';
 
 type Props = {
+  inputRef?: Ref<HTMLInputElement>;
   onFilesSelected: (files: FileList | null) => void;
   acceptedTypes: string[];
   disabled?: boolean;
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export default function ImageDropzone({
+  inputRef,
   onFilesSelected,
   acceptedTypes,
   disabled = false,
@@ -44,6 +46,7 @@ export default function ImageDropzone({
     >
       <input
         id={inputId}
+        ref={inputRef}
         type="file"
         aria-label="انتخاب تصویر"
         accept={acceptedTypes.join(',')}

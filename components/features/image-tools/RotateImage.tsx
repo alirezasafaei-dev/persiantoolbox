@@ -1,79 +1,48 @@
 'use client';
-
-import { useState, useRef, useCallback } from 'react';
+import { useState } from 'react';
 import Image from 'next/image';
 import { Card, Button } from '@/components/ui';
+import EditorInput from '@/features/image-tools/components/EditorInput';
+import { useImageEditor } from '@/features/image-tools/hooks/useImageEditor';
 
 export default function RotateImagePage() {
-  const [originalUrl, setOriginalUrl] = useState<string | null>(null);
-  const [resultUrl, setResultUrl] = useState<string | null>(null);
-  const [rotation, setRotation] = useState(90);
-  const [busy, setBusy] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleFile = useCallback((files: FileList | null) => {
-    if (!files?.[0]) {
+  const editor = useImageEditor();
+  const { source, result, busy, download, invalidate } = editor;
+  const [degrees, setDegrees] = useState('90');
+  const rotation = Number(degrees);
+  const valid =
+    degrees.trim() !== '' &&
+    Number.isFinite(rotation) &&
+    Math.abs(rotation) <= Number.MAX_SAFE_INTEGER;
+  const change = (value: string) => {
+    invalidate();
+    setDegrees(value);
+  };
+  const originalUrl = source?.url;
+  const resultUrl = result?.url;
+  const rotate = () => {
+    if (!source || !valid) {
       return;
     }
-    const file = files[0];
-    if (!file.type.startsWith('image/')) {
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setOriginalUrl(url);
-    setResultUrl(null);
-    const img = new window.Image();
-    img.onload = () => {
-      imgRef.current = img;
-    };
-    img.src = url;
-  }, []);
-
-  const rotate = useCallback(() => {
-    if (!imgRef.current || !canvasRef.current) {
-      return;
-    }
-    setBusy(true);
-    const img = imgRef.current;
-    const canvas = canvasRef.current;
-    const rad = (rotation * Math.PI) / 180;
+    const img = source.image;
+    const rad = ((rotation % 360) * Math.PI) / 180;
     const sin = Math.abs(Math.sin(rad));
     const cos = Math.abs(Math.cos(rad));
-    canvas.width = Math.round(img.naturalWidth * cos + img.naturalHeight * sin);
-    canvas.height = Math.round(img.naturalWidth * sin + img.naturalHeight * cos);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      setBusy(false);
-      return;
-    }
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate(rad);
-    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-    canvas.toBlob((blob) => {
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        setResultUrl(url);
-      }
-      setBusy(false);
-    }, 'image/png');
-  }, [rotation]);
-
-  const download = useCallback(() => {
-    if (!resultUrl) {
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = resultUrl;
-    a.download = 'rotated-image.png';
-    a.click();
-  }, [resultUrl]);
+    void editor.render({
+      name: 'rotated-image',
+      type: 'image/png',
+      width: Math.round(img.naturalWidth * cos + img.naturalHeight * sin),
+      height: Math.round(img.naturalWidth * sin + img.naturalHeight * cos),
+      draw(ctx, image) {
+        ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
+        ctx.rotate(rad);
+        ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+      },
+    });
+  };
 
   return (
     <div className="space-y-8">
-      <canvas ref={canvasRef} className="hidden" />
-
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-info-rgb)/0.15),transparent_55%)]" />
         <div className="relative space-y-4">
@@ -85,18 +54,7 @@ export default function RotateImagePage() {
       </section>
 
       <Card className="p-6 space-y-4">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => handleFile(e.target.files)}
-          aria-label="انتخاب تصویر"
-        />
-        <Button onClick={() => fileInputRef.current?.click()} className="w-full">
-          {originalUrl ? 'انتخاب تصویر جدید' : 'انتخاب تصویر'}
-        </Button>
-
+        <EditorInput editor={editor} />
         {originalUrl ? (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-3">
@@ -104,20 +62,25 @@ export default function RotateImagePage() {
                 <Button
                   key={deg}
                   variant={rotation === deg ? 'primary' : 'secondary'}
-                  onClick={() => setRotation(deg)}
+                  aria-pressed={rotation === deg && valid}
+                  onClick={() => change(String(deg))}
                 >
                   {`${deg}°`}
                 </Button>
               ))}
               <input
                 type="number"
-                value={rotation}
-                onChange={(e) => setRotation(Number(e.target.value))}
+                value={degrees}
+                step="any"
+                autoComplete="off"
+                aria-invalid={!valid}
+                onChange={(e) => change(e.target.value)}
                 className="w-20 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-center text-sm"
                 aria-label="زاویه چرخش"
               />
             </div>
 
+            {!valid ? <p role="alert">زاویه را به صورت عدد وارد کنید.</p> : null}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <div className="text-xs text-(--text-muted)">اصلی</div>
@@ -152,8 +115,8 @@ export default function RotateImagePage() {
               </div>
             </div>
 
-            <div className="flex gap-3">
-              <Button onClick={rotate} disabled={busy}>
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={rotate} disabled={busy || !valid}>
                 {busy ? 'در حال پردازش...' : 'چرخش'}
               </Button>
               {resultUrl ? <Button onClick={download}>دانلود</Button> : null}

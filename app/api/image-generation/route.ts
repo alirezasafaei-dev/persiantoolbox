@@ -96,13 +96,20 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       pool.on('error', () => {});
     }
     const store = createStore(pool, key);
+    // The ingress replaces this header. Never expose Next.js directly to the Internet.
+    const ip = request.headers.get('x-real-ip') ?? 'unknown';
     const owner = ownerFromCookie(request.cookies.get(cookieName)?.value, key);
     if (!owner) {
       if (request.method !== 'GET' || request.nextUrl.searchParams.has('id')) {
         return response(404, { code: 'not_found' });
       }
       const token = newSession(key);
-      const res = response(200, { job: null });
+      const guest = ownerFromCookie(token, key);
+      if (!guest) {
+        throw new ImageError('unavailable');
+      }
+      await store.checkAdmission(guest, ip);
+      const res = response(200, { job: null, available: true });
       res.cookies.set(cookieName, token, {
         httpOnly: true,
         secure: process.env['NODE_ENV'] === 'production' || originUrl.protocol === 'https:',
@@ -124,14 +131,23 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       if (data['action'] !== 'create' || data['consent'] !== true) {
         return response(400, { code: 'consent_required' });
       }
-      // The ingress must replace this header; never expose Next.js directly to the Internet.
-      const ip = request.headers.get('x-real-ip') ?? 'unknown';
       const job = await store.submit(owner, ip, data['prompt'], data['requestId']);
       return response(202, { job });
     }
     const id = request.nextUrl.searchParams.get('id');
     if (!id) {
-      return response(200, { job: await store.latest(owner) });
+      const job = await store.latest(owner);
+      try {
+        await store.checkAdmission(owner, ip);
+        return response(200, { job, available: true });
+      } catch (error) {
+        // A guest can still retrieve their existing job if submissions have stopped.
+        if (!job) {
+          throw error;
+        }
+        const code = error instanceof ImageError ? error.code : 'unavailable';
+        return response(200, { job, available: false, code });
+      }
     }
     if (!validId(id)) {
       return response(404, { code: 'not_found' });

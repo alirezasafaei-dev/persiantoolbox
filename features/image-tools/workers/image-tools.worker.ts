@@ -1,125 +1,74 @@
-/* eslint-disable spaced-comment */
+/* eslint-disable-next-line spaced-comment -- TypeScript requires a triple slash for lib references. */
 /// <reference lib="webworker" />
-/* eslint-env worker */
-/* global DedicatedWorkerGlobalScope */
 
-export {};
+import { scaledSize } from '../utils/compression';
+import type {
+  ImageCompressionRequest,
+  ImageCompressionResult,
+  WorkerMessage,
+} from '../types/image-tools';
 
-type CompressRequest = {
-  id: string;
-  type: 'compress';
-  buffer: ArrayBuffer;
-  mimeType: string;
-  outputType: string;
-  quality: number;
-  maxWidth?: number;
-  maxHeight?: number;
-  backgroundColor?: string;
+const ctx = self as DedicatedWorkerGlobalScope;
+
+const send = (message: WorkerMessage) => {
+  if (message.type === 'result') {
+    ctx.postMessage(message, [message.buffer]);
+  } else {
+    ctx.postMessage(message);
+  }
 };
 
-type WorkerRequest = CompressRequest;
-
-type ProgressMessage = {
-  id: string;
-  type: 'progress';
-  progress: number;
-};
-
-type ResultMessage = {
-  id: string;
-  type: 'result';
-  buffer: ArrayBuffer;
-  mimeType: string;
-  width: number;
-  height: number;
-};
-
-type ErrorMessage = {
-  id: string;
-  type: 'error';
-  message: string;
-};
-
-const ctx: DedicatedWorkerGlobalScope = self as DedicatedWorkerGlobalScope;
-
-const postProgress = (id: string, progress: number) => {
-  const message: ProgressMessage = { id, type: 'progress', progress };
-  ctx.postMessage(message);
-};
-
-ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
-  const payload = event.data;
-
-  if (payload.type !== 'compress') {
+ctx.onmessage = async ({ data }: MessageEvent<ImageCompressionRequest>) => {
+  if (data.type !== 'compress') {
     return;
   }
-
-  const { id, buffer, mimeType, outputType, quality, maxWidth, maxHeight, backgroundColor } =
-    payload;
-
+  const { id, buffer, mimeType, outputType, quality, maxWidth, maxHeight, backgroundColor } = data;
+  let bitmap: ImageBitmap | undefined;
   try {
-    if (typeof OffscreenCanvas === 'undefined') {
-      throw new Error('مرورگر شما از OffscreenCanvas پشتیبانی نمی کند.');
-    }
+    send({ id, type: 'progress', progress: 0.15 });
+    bitmap = await createImageBitmap(new Blob([buffer], { type: mimeType }));
+    const originalDimensions = { width: bitmap.width, height: bitmap.height };
+    const { width, height } = scaledSize(bitmap.width, bitmap.height, maxWidth, maxHeight);
+    send({ id, type: 'progress', progress: 0.4 });
 
-    postProgress(id, 0.15);
-
-    const blob = new Blob([buffer], { type: mimeType });
-    const bitmap = await createImageBitmap(blob);
-
-    postProgress(id, 0.4);
-
-    let targetWidth = bitmap.width;
-    let targetHeight = bitmap.height;
-
-    if (maxWidth ?? maxHeight) {
-      const widthRatio = maxWidth ? maxWidth / bitmap.width : 1;
-      const heightRatio = maxHeight ? maxHeight / bitmap.height : 1;
-      const ratio = Math.min(widthRatio, heightRatio, 1);
-      targetWidth = Math.round(bitmap.width * ratio);
-      targetHeight = Math.round(bitmap.height * ratio);
-    }
-
-    const canvas = new OffscreenCanvas(targetWidth, targetHeight);
+    const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext('2d');
     if (!context) {
-      throw new Error('امکان ساخت بوم پردازش تصویر وجود ندارد.');
+      throw new Error('Canvas unavailable');
     }
 
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = 'high';
-
     if (outputType === 'image/jpeg') {
       context.fillStyle = backgroundColor ?? '#ffffff';
-      context.fillRect(0, 0, targetWidth, targetHeight);
+      context.fillRect(0, 0, width, height);
     }
-
-    context.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-    postProgress(id, 0.7);
-
-    const normalizedQuality = Math.min(1, Math.max(0.05, quality));
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    bitmap = undefined;
+    send({ id, type: 'progress', progress: 0.7 });
     const options =
       outputType === 'image/png'
         ? { type: outputType }
-        : { type: outputType, quality: normalizedQuality };
-    const resultBlob = await canvas.convertToBlob(options);
-
-    const resultBuffer = await resultBlob.arrayBuffer();
-    postProgress(id, 1);
-
-    const response: ResultMessage = {
+        : { type: outputType, quality: Math.min(1, Math.max(0.05, quality)) };
+    const result = await canvas.convertToBlob(options);
+    const message: ImageCompressionResult = {
       id,
       type: 'result',
-      buffer: resultBuffer,
-      mimeType: resultBlob.type ?? outputType,
-      width: targetWidth,
-      height: targetHeight,
+      buffer: await result.arrayBuffer(),
+      mimeType: result.type,
+      width,
+      height,
+      originalDimensions,
     };
-
-    ctx.postMessage(response, [resultBuffer]);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'خطای ناشناخته در پردازش تصویر.';
-    const response: ErrorMessage = { id, type: 'error', message };
-    ctx.postMessage(response);
+    send(message);
+  } catch {
+    send({
+      id,
+      type: 'error',
+      message: 'پردازش تصویر ممکن نشد. یک فایل سالم یا فرمت دیگری انتخاب کنید.',
+    });
+  } finally {
+    bitmap?.close();
   }
 };
