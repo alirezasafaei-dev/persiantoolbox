@@ -9,6 +9,7 @@ import {
 import { DISCLAIMER, DRAFT_WATERMARK } from '@/lib/contract-tools/types';
 import { WATERMARK_TEXT, DEFAULT_CONFIG } from '@/lib/persian-writing/types';
 import type { ContractField } from '@/lib/contract-tools/types';
+import { ANALYTICS_CONSENT_KEY } from '@/shared/consent/analyticsConsent';
 import { creditDatabase, withLocalCreditAccount } from './support/local-credit-account';
 
 test.use({ serviceWorkers: 'block' });
@@ -101,6 +102,19 @@ async function advanceToClauses(page: Page, variant: Variant) {
   );
   await page.goto(`/contract-tools/${variant[0]}`);
   await response;
+  // Account-based journeys have already declined. A fresh visitor must be able to
+  // decline via the banner before interacting with the export controls.
+  const consent = () => page.evaluate((key) => localStorage.getItem(key), ANALYTICS_CONSENT_KEY);
+  if ((await consent()) === null) {
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+  }
+  await expect(page.getByRole('dialog', { name: 'cookie consent' })).toBeHidden();
+  expect(JSON.parse((await consent()) ?? 'null')).toMatchObject({
+    analytics_storage: false,
+    ad_storage: false,
+    ad_user_data: false,
+    ad_personalization: false,
+  });
   const partyGroups = ['landlord', 'tenant', 'client', 'contractor'];
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
   const firstField = page.locator('[aria-invalid="true"]').first();
@@ -425,6 +439,36 @@ test('writing free draft and restored strict mode cannot bypass free policy', as
   const txt = await saveDownload(page, /دانلود TXT با واترمارک/, info, 'free.txt');
   expect(txt.toString('utf8')).toContain(WATERMARK_TEXT);
   expect(txt.toString('utf8')).toContain(MARKER);
+  expect(evidence.requests).toEqual([]);
+  expect(evidence.transferred).toEqual([]);
+});
+
+test('contract next step remains reachable while consent is unanswered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const evidence = await fixtureRoutes(page, true);
+  const [slug, , template] = variants[0];
+  await page.goto(`/contract-tools/${slug}`);
+  const banner = page.getByRole('dialog', { name: 'cookie consent' });
+  await expect(banner).toBeVisible();
+  const next = page.getByRole('button', { name: 'مرحله بعد' });
+  await next.press('Enter');
+  await expect(page.locator('[aria-invalid="true"]').first()).toBeFocused();
+  await fillFields(
+    page,
+    template.fields.filter((field) => ['landlord', 'tenant'].includes(field.group)),
+  );
+  await next.focus();
+  await expect(next).toBeFocused();
+  await expect
+    .poll(async () => {
+      const [control, dialog] = await Promise.all([next.boundingBox(), banner.boundingBox()]);
+      return !!control && !!dialog && control.y >= 0 && control.y + control.height <= dialog.y;
+    })
+    .toBe(true);
+  await next.click();
+  await expect(page.getByRole('heading', { name: 'جزئیات قرارداد', exact: true })).toBeFocused();
+  await expect(banner).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), ANALYTICS_CONSENT_KEY)).toBeNull();
   expect(evidence.requests).toEqual([]);
   expect(evidence.transferred).toEqual([]);
 });
