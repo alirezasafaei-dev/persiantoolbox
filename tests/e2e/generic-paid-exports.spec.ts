@@ -95,7 +95,7 @@ async function prepareContract(
   return evidence;
 }
 
-async function enterContract(page: Page, variant: Variant) {
+async function advanceToClauses(page: Page, variant: Variant) {
   const response = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/subscription/status',
   );
@@ -119,6 +119,10 @@ async function enterContract(page: Page, variant: Variant) {
     variant[2].fields.filter((f) => !partyGroups.includes(f.group)),
   );
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
+}
+
+async function enterContract(page: Page, variant: Variant) {
+  await advanceToClauses(page, variant);
   const heading = page.getByRole('heading', { name: 'بندهای قرارداد', exact: true });
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport({ ratio: 1 });
@@ -421,6 +425,45 @@ test('writing free draft and restored strict mode cannot bypass free policy', as
   const txt = await saveDownload(page, /دانلود TXT با واترمارک/, info, 'free.txt');
   expect(txt.toString('utf8')).toContain(WATERMARK_TEXT);
   expect(txt.toString('utf8')).toContain(MARKER);
+  expect(evidence.requests).toEqual([]);
+  expect(evidence.transferred).toEqual([]);
+});
+
+test('contract heading stays clear of the sticky header after a late scroll adjustment', async ({
+  page,
+}) => {
+  const evidence = await fixtureRoutes(page, true, false, true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // Replay the 27px adjustment recorded between the focus and the settled frame in Chromium.
+  await page.addInitScript(() => {
+    document.addEventListener('focusin', function adjust(event) {
+      const heading = event.target;
+      if (!(heading instanceof HTMLHeadingElement) || heading.textContent !== 'بندهای قرارداد') {
+        return;
+      }
+      document.removeEventListener('focusin', adjust);
+      requestAnimationFrame(() => {
+        const before = scrollY;
+        window.scrollBy({ top: 27, behavior: 'instant' });
+        heading.dataset['adjustment'] = String(scrollY - before);
+      });
+    });
+  });
+  await advanceToClauses(page, variants[0]);
+  const heading = page.getByRole('heading', { name: 'بندهای قرارداد', exact: true });
+  await expect(heading).toHaveAttribute('data-adjustment', '27');
+  await expect(heading).toBeFocused();
+  await expect
+    .poll(() =>
+      heading.evaluate((node) => {
+        const header = document.querySelector('header[role="banner"]');
+        return (
+          !!header && node.getBoundingClientRect().top >= header.getBoundingClientRect().bottom
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(heading).toBeInViewport({ ratio: 1 });
   expect(evidence.requests).toEqual([]);
   expect(evidence.transferred).toEqual([]);
 });

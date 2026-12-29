@@ -76,8 +76,29 @@ export default function ContractWizard({ initialTemplateId }: Props) {
       return;
     }
     previousStep.current = step;
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    const title = heading.current;
+    if (!title) {
+      return;
+    }
+    title.focus({ preventScroll: true });
+    title.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+
+    // A pending scroll adjustment can still land after the step changed.
+    // Recheck after the first paint, only while this heading retains focus.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement !== title) {
+          return;
+        }
+        const header = document.querySelector('header[role="banner"]');
+        const edge = header?.getBoundingClientRect().bottom ?? 0;
+        const { top, bottom } = title.getBoundingClientRect();
+        if (bottom > 0 && top < edge) {
+          window.scrollBy({ top: top - edge - 8, behavior: 'instant' });
+        }
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [step]);
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(initialTemplateId ?? '');
