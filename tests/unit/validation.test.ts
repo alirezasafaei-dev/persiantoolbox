@@ -38,6 +38,34 @@ describe('validation utils', () => {
     expect(isValidIranianSheba('GB82WEST1234')).toBe(false);
   });
 
+  it('validates iranian sheba with persian digits', () => {
+    expect(isValidIranianSheba('IR۰۶۲۹۶۰۰۰۰۰۰۰۱۰۰۳۲۴۲۰۰۰۰۱')).toBe(true);
+    expect(isValidIranianSheba('ir۰۶۲۹۶۰۰۰۰۰۰۰۱۰۰۳۲۴۲۰۰۰۰۱')).toBe(true);
+    expect(isValidIranianSheba('IR ۰۶۲۹ ۶۰۰۰ ۰۰۰۰ ۱۰۰۳ ۲۴۲۰ ۰۰۰۱')).toBe(true);
+  });
+
+  it.each([
+    [isValidCardNumber, '4111111111111111'],
+    [isValidNationalId, '0010350829'],
+    [isValidIranianSheba, 'IR062960000000100324200001'],
+  ] as const)('rejects stray separators without repairing an identifier', (validate, value) => {
+    expect(validate(value)).toBe(true);
+    for (const raw of [`-${value}`, `${value}-`, `${value.slice(0, 3)}--${value.slice(3)}`]) {
+      expect(validate(raw)).toBe(false);
+    }
+  });
+
+  it('accepts supported grouped values and rejects misplaced prefixes', () => {
+    expect(isValidNationalId('۰۰۱-۰۳۵-۰۸۲۹')).toBe(true);
+    expect(isValidCardNumber('4111 1111 1111 1111')).toBe(true);
+    expect(isValidIranianSheba('ıR062960000000100324200001')).toBe(false);
+    expect(isValidIranianPlate('12 ب 345 IR 67')).toBe(true);
+    expect(isValidIranianPlate('IR12ب34567')).toBe(false);
+    for (const prefix of ['+۹۸ ', '٠٠٩٨-', '98 ', '0', '']) {
+      expect(normalizeIranianMobile(`${prefix}۹۱۲ ٣٤٥ ۶۷۸۹`)).toBe('09123456789');
+    }
+  });
+
   it('validates postal code', () => {
     expect(isValidIranianPostalCode('1234567890')).toBe(true);
     expect(isValidIranianPostalCode('0000000000')).toBe(false);

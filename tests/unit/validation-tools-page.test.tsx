@@ -66,6 +66,36 @@ describe('ValidationToolsPage interactions', () => {
     expect(within(card).getByRole('button', { name: 'کپی شد' })).toBeInTheDocument();
   });
 
+  it('keeps Enter navigation and blocks copying a clipped or contaminated value', async () => {
+    const user = userEvent.setup();
+    render(<ValidationToolsPage />);
+    const labels = [
+      'کد ملی ۱۰ رقمی',
+      'موبایل ایران',
+      'شماره کارت ۱۶ رقمی',
+      'شبا (IR)',
+      'کدپستی ۱۰ رقمی',
+      'فرمت پلاک ایران',
+    ] as const;
+    await user.click(screen.getByLabelText(labels[0]));
+    for (const label of labels.slice(1)) {
+      await user.keyboard('{Enter}');
+      expect(screen.getByLabelText(label)).toHaveFocus();
+    }
+    const card = screen.getByLabelText<HTMLInputElement>('شماره کارت ۱۶ رقمی');
+    await user.click(card);
+    await user.paste('41111111111111117');
+    expect(card.value.replace(/[\s-]/g, '')).toBe('41111111111111117');
+    expect(card).toHaveAttribute('aria-invalid', 'true');
+    const group = card.closest('.card');
+    if (!(group instanceof HTMLElement)) throw Error('Card section unavailable');
+    expect(within(group).getByRole('button', { name: 'کپی مقدار' })).toBeDisabled();
+    await user.clear(card);
+    await user.paste('x4111111111111111');
+    expect(card.value).toContain('x');
+    expect(within(group).getByRole('button', { name: 'کپی مقدار' })).toBeDisabled();
+  });
+
   it('shows invalid badge for malformed mobile number', async () => {
     const user = userEvent.setup();
     render(<ValidationToolsPage />);

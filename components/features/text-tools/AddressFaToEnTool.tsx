@@ -1,8 +1,12 @@
 'use client';
 
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
+import { normalizeIranianPostalCode } from '@/shared/utils/validation';
+import { toEnglishDigits } from '@/shared/utils/numbers';
 import { useToast } from '@/shared/ui/toast-context';
 import {
   convertPersianAddressToEnglish,
@@ -78,21 +82,27 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
     setForm((prev) => ({ ...prev, ...fields }));
   };
 
+  const postalCode = nonEmpty(form.postalCode)
+    ? normalizeIranianPostalCode(form.postalCode ?? '')
+    : '';
+  const plaque = toEnglishDigits(form.plaqueNo).trim();
+  const invalidPlaque = !!plaque && (!/^\d+$/.test(plaque) || !/[1-9]/.test(plaque));
   const canGenerate =
+    !invalidPlaque &&
     nonEmpty(form.province) &&
     nonEmpty(form.city) &&
     nonEmpty(form.street) &&
     nonEmpty(form.plaqueNo);
 
   const output = useMemo(() => {
-    if (!canGenerate) {
+    if (!canGenerate || postalCode === null) {
       return null;
     }
     return applyAddressCorrections(
-      convertPersianAddressToEnglish(form, { mode }),
+      convertPersianAddressToEnglish({ ...form, postalCode }, { mode }),
       corrections?.source === form ? corrections.fields : {},
     );
-  }, [canGenerate, form, mode, corrections]);
+  }, [canGenerate, form, mode, corrections, postalCode]);
 
   useEffect(() => {
     if (output && !addressGeneratedRef.current) {
@@ -241,8 +251,9 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
       {showFastInput ? <AddressFastInput onParsed={handleFastInputParsed} /> : null}
 
       {!showFastInput && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <ClientReadyForm className="grid gap-4 md:grid-cols-2">
           <Input
+            autoComplete="off"
             label="استان *"
             value={form.province}
             onChange={(e) => updateForm({ province: e.target.value })}
@@ -250,6 +261,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             aria-label="استان"
           />
           <Input
+            autoComplete="off"
             label="شهر *"
             value={form.city}
             onChange={(e) => updateForm({ city: e.target.value })}
@@ -257,6 +269,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             aria-label="شهر"
           />
           <Input
+            autoComplete="off"
             label="محله"
             value={form.district}
             onChange={(e) => updateForm({ district: e.target.value })}
@@ -264,6 +277,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             aria-label="محله"
           />
           <Input
+            autoComplete="off"
             label="خیابان *"
             value={form.street}
             onChange={(e) => updateForm({ street: e.target.value })}
@@ -271,6 +285,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             aria-label="خیابان"
           />
           <Input
+            autoComplete="off"
             label="کوچه"
             value={form.alley}
             onChange={(e) => updateForm({ alley: e.target.value })}
@@ -278,14 +293,17 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             aria-label="کوچه"
           />
           <Input
+            autoComplete="off"
             label="پلاک *"
             value={form.plaqueNo}
             onChange={(e) => updateForm({ plaqueNo: e.target.value })}
             placeholder="12"
             inputMode="numeric"
             aria-label="پلاک"
+            error={invalidPlaque ? 'پلاک باید یک عدد صحیح بزرگ‌تر از صفر باشد.' : undefined}
           />
           <Input
+            autoComplete="off"
             label="واحد"
             value={form.unit}
             onChange={(e) => updateForm({ unit: e.target.value })}
@@ -294,6 +312,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             aria-label="واحد"
           />
           <Input
+            autoComplete="off"
             label="طبقه"
             value={form.floor}
             onChange={(e) => updateForm({ floor: e.target.value })}
@@ -302,21 +321,28 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             aria-label="طبقه"
           />
           <Input
+            autoComplete="off"
             label="کدپستی"
             value={form.postalCode}
             onChange={(e) => updateForm({ postalCode: e.target.value })}
             placeholder="1234567890"
             inputMode="numeric"
             aria-label="کدپستی"
+            error={
+              postalCode === null
+                ? 'کد پستی باید ۱۰ رقم باشد. حرف و ۱۰ رقم یکسان پذیرفته نمی‌شود.'
+                : undefined
+            }
           />
           <Input
+            autoComplete="off"
             label="نشانه تکمیلی"
             value={form.landmark}
             onChange={(e) => updateForm({ landmark: e.target.value })}
             placeholder="جنب بانک..."
             aria-label="نشانه تکمیلی"
           />
-        </div>
+        </ClientReadyForm>
       )}
 
       {!canGenerate && (
@@ -336,6 +362,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
             </pre>
           </div>
           <Input
+            autoComplete="off"
             label="خروجی تک‌خطی"
             value={output.singleLine}
             readOnly
@@ -435,6 +462,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
               اگر املای خروجی دقیق نیست، خروجی پیشنهادی خود را ثبت کنید تا واژه‌نامه ابزار بهتر شود.
             </p>
             <Input
+              autoComplete="off"
               label="خروجی پیشنهادی شما"
               value={expectedOutput}
               onChange={(e) => setExpectedOutput(e.target.value)}
@@ -445,6 +473,7 @@ export default function AddressFaToEnTool({ compact = false }: AddressFaToEnTool
               توضیح تکمیلی
             </label>
             <textarea
+              autoComplete="off"
               id="address-report-note"
               className="w-full min-h-24 rounded-sm border border-(--border-light) bg-(--surface-2) px-3 py-2 text-sm text-(--text-primary) outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               placeholder="مثلا: نام محله باید Vanak باشد، نه Vanek"

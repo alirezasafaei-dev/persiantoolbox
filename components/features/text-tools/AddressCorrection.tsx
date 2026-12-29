@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { normalizeIranianPostalCode } from '@/shared/utils/validation';
 import { useToast } from '@/shared/ui/toast-context';
 import {
   calculateConfidence,
@@ -55,6 +56,9 @@ export default function AddressCorrection({ fields, onCorrect }: AddressCorrecti
   const { showToast } = useToast();
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const errorId = useId();
+  const corrected =
+    editingKey === 'postalCode' ? normalizeIranianPostalCode(editValue) : editValue.trim();
 
   const handleStartEdit = (field: FieldEntry) => {
     setEditingKey(field.key);
@@ -66,7 +70,10 @@ export default function AddressCorrection({ fields, onCorrect }: AddressCorrecti
       showToast('مقدار نمی‌تواند خالی باشد', 'error');
       return;
     }
-    onCorrect(key, editValue.trim());
+    if (corrected === null) {
+      return;
+    }
+    onCorrect(key, corrected);
     setEditingKey(null);
     showToast('اصلاح ثبت شد', 'success');
   };
@@ -108,8 +115,11 @@ export default function AddressCorrection({ fields, onCorrect }: AddressCorrecti
             <div className="text-sm text-(--text-primary) mb-2" dir="ltr">
               {isEditing ? (
                 <input
+                  autoComplete="off"
                   type="text"
                   value={editValue}
+                  aria-invalid={corrected === null || undefined}
+                  aria-describedby={corrected === null ? errorId : undefined}
                   onChange={(e) => setEditValue(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -128,6 +138,11 @@ export default function AddressCorrection({ fields, onCorrect }: AddressCorrecti
               )}
             </div>
 
+            {isEditing && corrected === null ? (
+              <p id={errorId} role="alert" className="text-sm text-danger mb-2">
+                کد پستی باید ۱۰ رقم باشد. حرف و ۱۰ رقم یکسان پذیرفته نمی‌شود.
+              </p>
+            ) : null}
             <div className="text-[11px] text-(--text-muted) mb-2" dir="rtl">
               {field.persian || '—'}
             </div>

@@ -44,6 +44,7 @@ describe('standalone document integrity', () => {
     { tenantPhone: 'abc' },
     { landlordPhone: '000' },
     { propertyPostalCode: '۱۲۳' },
+    { propertyPostalCode: '-۱۲۳۴۵۶۷۸۹۰' },
     { propertyArea: '-80' },
     { propertyArea: '0' },
     { startDate: '2027-02-29' },
@@ -93,6 +94,8 @@ describe('standalone document integrity', () => {
     { sellerPhone: 'abc' },
     { vehicleYear: '9999' },
     { plateNumber: 'ABC' },
+    { plateNumber: '۱۲ ب ۳۴۵ ایران ۰۰' },
+    { plateNumber: '۰۰الف۳۴۵۶۷' },
     { chassisNumber: 'x' },
     { engineNumber: 'y' },
     { mileage: '-100' },
@@ -100,6 +103,20 @@ describe('standalone document integrity', () => {
     { paymentDate: '2026-02-30' },
   ])('rejects inconsistent vehicle sale %j', (patch) => {
     expect(validateVehicle({ ...vehicleSample, ...patch })).not.toEqual([]);
+  });
+
+  it('keeps supported plate groups and checks the motorcycle format separately', () => {
+    expect(validateVehicle({ ...vehicleSample, plateNumber: '۱۲ الف ۳۴۵ ایران ۶۷' })).toEqual([]);
+    expect(
+      validateVehicle({ ...vehicleSample, vehicleType: 'موتورسیکلت', plateNumber: '۱۲۳-۴۵۶۷۸' }),
+    ).toEqual([]);
+    expect(
+      validateVehicle({
+        ...vehicleSample,
+        vehicleType: 'موتورسیکلت',
+        plateNumber: '۱۲ ب ۳۴۵ ایران ۶۷',
+      }),
+    ).not.toEqual([]);
   });
 
   it('keeps rial amounts in rials and safely renders selected conditions', () => {

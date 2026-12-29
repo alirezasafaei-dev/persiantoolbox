@@ -9,6 +9,7 @@ import {
 import { DISCLAIMER, DRAFT_WATERMARK } from '@/lib/contract-tools/types';
 import { WATERMARK_TEXT, DEFAULT_CONFIG } from '@/lib/persian-writing/types';
 import type { ContractField } from '@/lib/contract-tools/types';
+import { ANALYTICS_CONSENT_KEY } from '@/shared/consent/analyticsConsent';
 import { creditDatabase, withLocalCreditAccount } from './support/local-credit-account';
 
 test.use({ serviceWorkers: 'block' });
@@ -95,12 +96,25 @@ async function prepareContract(
   return evidence;
 }
 
-async function enterContract(page: Page, variant: Variant) {
+async function advanceToClauses(page: Page, variant: Variant) {
   const response = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/subscription/status',
   );
   await page.goto(`/contract-tools/${variant[0]}`);
   await response;
+  // Account-based journeys have already declined. A fresh visitor must be able to
+  // decline via the banner before interacting with the export controls.
+  const consent = () => page.evaluate((key) => localStorage.getItem(key), ANALYTICS_CONSENT_KEY);
+  if ((await consent()) === null) {
+    await page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true }).click();
+  }
+  await expect(page.getByRole('dialog', { name: 'cookie consent' })).toBeHidden();
+  expect(JSON.parse((await consent()) ?? 'null')).toMatchObject({
+    analytics_storage: false,
+    ad_storage: false,
+    ad_user_data: false,
+    ad_personalization: false,
+  });
   const partyGroups = ['landlord', 'tenant', 'client', 'contractor'];
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
   const firstField = page.locator('[aria-invalid="true"]').first();
@@ -119,6 +133,10 @@ async function enterContract(page: Page, variant: Variant) {
     variant[2].fields.filter((f) => !partyGroups.includes(f.group)),
   );
   await page.getByRole('button', { name: 'مرحله بعد' }).click();
+}
+
+async function enterContract(page: Page, variant: Variant) {
+  await advanceToClauses(page, variant);
   const heading = page.getByRole('heading', { name: 'بندهای قرارداد', exact: true });
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport({ ratio: 1 });
@@ -421,6 +439,75 @@ test('writing free draft and restored strict mode cannot bypass free policy', as
   const txt = await saveDownload(page, /دانلود TXT با واترمارک/, info, 'free.txt');
   expect(txt.toString('utf8')).toContain(WATERMARK_TEXT);
   expect(txt.toString('utf8')).toContain(MARKER);
+  expect(evidence.requests).toEqual([]);
+  expect(evidence.transferred).toEqual([]);
+});
+
+test('contract next step remains reachable while consent is unanswered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const evidence = await fixtureRoutes(page, true);
+  const [slug, , template] = variants[0];
+  await page.goto(`/contract-tools/${slug}`);
+  const banner = page.getByRole('dialog', { name: 'cookie consent' });
+  await expect(banner).toBeVisible();
+  const next = page.getByRole('button', { name: 'مرحله بعد' });
+  await next.press('Enter');
+  await expect(page.locator('[aria-invalid="true"]').first()).toBeFocused();
+  await fillFields(
+    page,
+    template.fields.filter((field) => ['landlord', 'tenant'].includes(field.group)),
+  );
+  await next.focus();
+  await expect(next).toBeFocused();
+  await expect
+    .poll(async () => {
+      const [control, dialog] = await Promise.all([next.boundingBox(), banner.boundingBox()]);
+      return !!control && !!dialog && control.y >= 0 && control.y + control.height <= dialog.y;
+    })
+    .toBe(true);
+  await next.click();
+  await expect(page.getByRole('heading', { name: 'جزئیات قرارداد', exact: true })).toBeFocused();
+  await expect(banner).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), ANALYTICS_CONSENT_KEY)).toBeNull();
+  expect(evidence.requests).toEqual([]);
+  expect(evidence.transferred).toEqual([]);
+});
+
+test('contract heading stays clear of the sticky header after a late scroll adjustment', async ({
+  page,
+}) => {
+  const evidence = await fixtureRoutes(page, true, false, true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // Replay the 27px adjustment recorded between the focus and the settled frame in Chromium.
+  await page.addInitScript(() => {
+    document.addEventListener('focusin', function adjust(event) {
+      const heading = event.target;
+      if (!(heading instanceof HTMLHeadingElement) || heading.textContent !== 'بندهای قرارداد') {
+        return;
+      }
+      document.removeEventListener('focusin', adjust);
+      requestAnimationFrame(() => {
+        const before = scrollY;
+        window.scrollBy({ top: 27, behavior: 'instant' });
+        heading.dataset['adjustment'] = String(scrollY - before);
+      });
+    });
+  });
+  await advanceToClauses(page, variants[0]);
+  const heading = page.getByRole('heading', { name: 'بندهای قرارداد', exact: true });
+  await expect(heading).toHaveAttribute('data-adjustment', '27');
+  await expect(heading).toBeFocused();
+  await expect
+    .poll(() =>
+      heading.evaluate((node) => {
+        const header = document.querySelector('header[role="banner"]');
+        return (
+          !!header && node.getBoundingClientRect().top >= header.getBoundingClientRect().bottom
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(heading).toBeInViewport({ ratio: 1 });
   expect(evidence.requests).toEqual([]);
   expect(evidence.transferred).toEqual([]);
 });
