@@ -115,6 +115,7 @@ export default function AddressCorrection({ fields, onCorrect }: AddressCorrecti
             <div className="text-sm text-(--text-primary) mb-2" dir="ltr">
               {isEditing ? (
                 <input
+                  autoComplete="off"
                   type="text"
                   value={editValue}
                   aria-invalid={corrected === null || undefined}

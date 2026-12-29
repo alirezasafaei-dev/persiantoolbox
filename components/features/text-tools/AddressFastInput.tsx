@@ -137,6 +137,7 @@ export default function AddressFastInput({ onParsed }: AddressFastInputProps) {
             آدرس کامل فارسی خود را اینجا بچسبانید. فیلدها به صورت خودکار استخراج می‌شوند.
           </p>
           <textarea
+            autoComplete="off"
             className="w-full min-h-32 rounded-sm border border-(--border-light) bg-(--surface-2) px-3 py-2 text-sm text-(--text-primary) outline-hidden focus-visible:ring-2 focus-visible:ring-primary resize-y"
             placeholder={
               'مثال:\nاستان: تهران\nشهر: تهران\nمحله: ونک\nخیابان: ولیعصر\nپلاک: 12\nکدپستی: 1234567890'

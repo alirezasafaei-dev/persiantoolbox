@@ -1,9 +1,12 @@
 'use client';
 
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { useEffect, useRef, useState } from 'react';
 import { encode } from 'uqr';
 import { Card, Button } from '@/components/ui';
 import { decodeRaster, rasterMime } from '@/shared/utils/raster-image';
+import { localControlProps } from './validation-utils';
 
 // Version 40, error correction M, byte mode. Count the entire Data URL for a file.
 const BYTE_LIMIT = 2331;
@@ -142,7 +145,7 @@ export default function ImageToQRPage() {
         </p>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <ClientReadyForm className="grid gap-6 lg:grid-cols-2">
         <Card className="min-w-0 p-5 md:p-6 space-y-4">
           <h2 className="text-lg font-semibold text-(--text-primary)">ورودی</h2>
           <div>
@@ -151,6 +154,7 @@ export default function ImageToQRPage() {
             </label>
             <textarea
               id="qr-text"
+              {...localControlProps}
               dir="auto"
               rows={3}
               value={text}
@@ -169,6 +173,7 @@ export default function ImageToQRPage() {
           <div className="space-y-2">
             <input
               ref={fileInput}
+              {...localControlProps}
               type="file"
               accept="image/png,image/jpeg,image/webp"
               className="hidden"
@@ -211,6 +216,7 @@ export default function ImageToQRPage() {
             </label>
             <select
               id="qr-size"
+              {...localControlProps}
               className="input-field w-full mt-1"
               value={size}
               onChange={(event) => {
@@ -230,7 +236,13 @@ export default function ImageToQRPage() {
               {error}
             </p>
           ) : null}
-          <Button type="button" onClick={generate} disabled={!canGenerate} className="w-full">
+          <Button
+            {...localControlProps}
+            type="button"
+            onClick={generate}
+            disabled={!canGenerate}
+            className="w-full"
+          >
             تولید QR Code
           </Button>
         </Card>
@@ -253,7 +265,7 @@ export default function ImageToQRPage() {
             </div>
           )}
         </Card>
-      </div>
+      </ClientReadyForm>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
 
@@ -64,7 +66,7 @@ export default function ExtractInfoPage() {
   );
 
   return (
-    <div className="space-y-8">
+    <ClientReadyForm className="space-y-8">
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-primary-rgb)/0.15),transparent_55%)]" />
         <div className="relative space-y-4">
@@ -83,6 +85,7 @@ export default function ExtractInfoPage() {
         </label>
         <textarea
           id="extract-input"
+          autoComplete="off"
           rows={8}
           value={text}
           onChange={(e) => {
@@ -117,6 +120,6 @@ export default function ExtractInfoPage() {
           ) : null}
         </div>
       ) : null}
-    </div>
+    </ClientReadyForm>
   );
 }

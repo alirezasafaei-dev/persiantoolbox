@@ -1,5 +1,7 @@
 'use client';
 
+import ClientReadyForm from '@/components/ui/ClientReadyForm';
+
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
@@ -15,6 +17,9 @@ import {
   isValidNationalId,
   normalizeIranianMobile,
 } from '@/shared/utils/validation';
+
+// Firefox can restore both form values and a button's dynamic disabled state on reload.
+export const localControlProps = { autoComplete: 'off' } as const;
 
 const fields = {
   national: {
@@ -84,12 +89,12 @@ function group(value: string, widths: number[], separator: string) {
 }
 
 // Only add grouping to compatible characters. Keep invalid text and any excess digits visible.
-function parse(kind: ValidationKind, input: string, editing: boolean) {
+function parse(kind: ValidationKind, input: string) {
   const raw = toEnglishDigits(input).trim();
   if (kind === 'mobile') {
     const number = normalizeIranianMobile(raw);
     // A ten-digit number starting in 98 may still be the start of 98 + ten digits.
-    const ambiguous = editing && /^98\d{8}$/.test(raw);
+    const ambiguous = /^98\d{8}$/.test(raw);
     return {
       value: number ?? raw,
       display: number && !ambiguous ? group(number, [4, 3], ' ') : raw,
@@ -137,14 +142,13 @@ export function ValidationField({
 }: ValidationFieldProps) {
   const { showToast } = useToast();
   const [input, setInput] = useState('');
-  const [editing, setEditing] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(false);
   const revision = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const field = fields[kind];
-  const { value, display } = parse(kind, input, editing);
+  const { value, display } = parse(kind, input);
   const maskable = kind === 'national' || kind === 'card' || kind === 'sheba';
   const ok = field.validate(value);
   const incomplete = kind === 'national' && /^\d{1,9}$/.test(value);
@@ -224,50 +228,57 @@ export function ValidationField({
           ) : null}
         </span>
       </div>
-      <Input
-        ref={inputRef}
-        label={field.label}
-        type={hidden ? 'password' : 'text'}
-        dir="ltr"
-        className="font-mono tabular-nums"
-        inputMode={kind === 'mobile' ? 'tel' : inputMode}
-        autoComplete="off"
-        spellCheck={false}
-        value={hidden ? value : display}
-        placeholder={field.placeholder}
-        onFocus={() => setEditing(true)}
-        onBlur={() => setEditing(false)}
-        onChange={(event) => change(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && onAdvance && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            onAdvance();
-          }
-        }}
-        error={showBadge && !ok ? error : undefined}
-        {...(incomplete ? { helperText: 'هر ۱۰ رقم کد ملی را وارد کنید.' } : {})}
-      />
-      {kind !== 'plate' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-(--text-muted)">
-          {maskable ? (
+      <ClientReadyForm className="space-y-4">
+        <Input
+          ref={inputRef}
+          label={field.label}
+          type={hidden ? 'password' : 'text'}
+          dir="ltr"
+          className="font-mono tabular-nums"
+          inputMode={kind === 'mobile' ? 'tel' : inputMode}
+          {...localControlProps}
+          spellCheck={false}
+          value={hidden ? value : display}
+          placeholder={field.placeholder}
+          onBlur={() => {
+            // Commit a completed number once. Refocusing must not move the caret or undo the prefix.
+            if (kind === 'mobile' && ok) {
+              setInput(value);
+            }
+          }}
+          onChange={(event) => change(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && onAdvance && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              onAdvance();
+            }
+          }}
+          error={showBadge && !ok ? error : undefined}
+          {...(incomplete ? { helperText: 'هر ۱۰ رقم کد ملی را وارد کنید.' } : {})}
+        />
+        {kind !== 'plate' ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-(--text-muted)">
+            {maskable ? (
+              <button
+                type="button"
+                className="font-semibold py-2"
+                onClick={() => setHidden((v) => !v)}
+              >
+                {hidden ? 'نمایش' : 'مخفی'}
+              </button>
+            ) : null}
             <button
               type="button"
-              className="font-semibold py-2"
-              onClick={() => setHidden((v) => !v)}
+              className="font-semibold py-2 text-primary disabled:cursor-not-allowed disabled:opacity-50"
+              {...localControlProps}
+              disabled={!ok || pending}
+              onClick={copy}
             >
-              {hidden ? 'نمایش' : 'مخفی'}
+              {copied ? 'کپی شد' : 'کپی مقدار'}
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="font-semibold py-2 text-primary disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!ok || pending}
-            onClick={copy}
-          >
-            {copied ? 'کپی شد' : 'کپی مقدار'}
-          </button>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </ClientReadyForm>
       <p className="text-xs leading-6 text-(--text-muted)">{field.hint}</p>
     </Card>
   );
