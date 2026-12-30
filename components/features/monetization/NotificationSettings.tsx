@@ -1,13 +1,14 @@
 'use client';
 
-import type { NotificationPrefs } from './account-utils';
-
-interface NotificationSettingsProps {
-  notifPrefs: NotificationPrefs;
-  toggleNotifPref: (key: keyof NotificationPrefs) => Promise<void>;
-  pushSupported: boolean;
-  pushLoading: boolean;
-}
+import { useState } from 'react';
+import { Button } from '@/components/ui';
+import { usePushNotifications } from '@/shared/hooks/usePushNotifications';
+import {
+  defaultPreferences,
+  loadNotificationPrefs,
+  saveNotificationPrefs,
+  preferenceKey,
+} from './account-utils';
 
 function ToggleSwitch({
   checked,
@@ -23,7 +24,7 @@ function ToggleSwitch({
   description?: string;
 }) {
   return (
-    <label className="flex items-center justify-between gap-3 cursor-pointer">
+    <div className="flex items-center justify-between gap-3">
       <div className="flex-1">
         <span className="text-sm text-(--text-primary)">{label}</span>
         {description ? <p className="text-xs text-(--text-muted) mt-0.5">{description}</p> : null}
@@ -31,6 +32,7 @@ function ToggleSwitch({
       <button
         type="button"
         role="switch"
+        aria-label={label}
         aria-checked={checked}
         onClick={onChange}
         disabled={disabled}
@@ -44,44 +46,89 @@ function ToggleSwitch({
           }`}
         />
       </button>
-    </label>
+    </div>
   );
 }
 
 export default function NotificationSettings({
-  notifPrefs,
-  toggleNotifPref,
-  pushSupported,
-  pushLoading,
-}: NotificationSettingsProps) {
+  owner,
+  pushEnabled,
+}: {
+  owner: string;
+  pushEnabled: boolean;
+}) {
+  const [prefs, setPrefs] = useState(() => loadNotificationPrefs(owner));
+  const [saveError, setSaveError] = useState(false);
+  const [pushError, setPushError] = useState(false);
+  const push = usePushNotifications(pushEnabled);
+  const unavailable = push.isDenied
+    ? 'مجوز اعلان در مرورگر بسته است.'
+    : 'اعلان فشاری برای این مرورگر یا سرویس در دسترس نیست.';
+
+  function update(key?: 'emailNotifications' | 'historyReminders') {
+    try {
+      if (key) {
+        const next = { ...prefs, [key]: !prefs[key] };
+        saveNotificationPrefs(next, owner);
+        setPrefs(next);
+      } else {
+        localStorage.removeItem(preferenceKey(owner));
+        setPrefs({ ...defaultPreferences });
+      }
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+    }
+  }
+  async function togglePush() {
+    setPushError(false);
+    const confirmed = await (push.isSubscribed ? push.unsubscribe() : push.subscribe());
+    setPushError(!confirmed);
+  }
   return (
     <section className="rounded-lg border border-(--border-light) bg-(--surface-1) p-5">
       <h3 className="text-lg font-bold text-(--text-primary) mb-3">تنظیمات اعلان‌ها</h3>
       <div className="space-y-3">
-        {pushSupported ? (
-          <ToggleSwitch
-            checked={notifPrefs.pushNotifications}
-            onChange={() => void toggleNotifPref('pushNotifications')}
-            disabled={pushLoading}
-            label="اعلان‌های فشاری (Push)"
-            description="دریافت اعلان‌های فوری در مرورگر"
-          />
-        ) : null}
-        {!pushSupported && (
-          <div className="text-xs text-(--text-muted) bg-(--surface-2) rounded-md p-3">
-            مرورگر شما از اعلان‌های فشاری پشتیبانی نمی‌کند.
-          </div>
-        )}
+        <p className="text-sm text-(--text-secondary)">
+          ترجیحات ایمیل و یادآوری این حساب فقط در همین مرورگر ذخیره می‌شوند. تغییر این دو گزینه
+          ارسال پیام یا ثبت تاریخچه را فعال نمی‌کند.
+        </p>
         <ToggleSwitch
-          checked={notifPrefs.emailNotifications}
-          onChange={() => void toggleNotifPref('emailNotifications')}
+          checked={prefs.emailNotifications}
+          onChange={() => update('emailNotifications')}
           label="اعلان‌های ایمیلی"
         />
         <ToggleSwitch
-          checked={notifPrefs.historyReminders}
-          onChange={() => void toggleNotifPref('historyReminders')}
+          checked={prefs.historyReminders}
+          onChange={() => update('historyReminders')}
           label="یادآوری تاریخچه"
         />
+        <Button type="button" variant="tertiary" onClick={() => update()}>
+          حذف ترجیحات محلی
+        </Button>
+        {saveError ? (
+          <p role="alert">
+            تغییر ترجیحات ذخیره نشد. دسترسی به حافظه مرورگر را بررسی و دوباره تلاش کنید.
+          </p>
+        ) : null}
+        {push.isSupported ? (
+          <ToggleSwitch
+            checked={push.isSubscribed}
+            onChange={() => void togglePush()}
+            disabled={push.isLoading}
+            label="اعلان‌های فشاری مرورگر"
+            description="این مجوز به مرورگر مربوط است و پس از خروج از حساب هم می‌ماند. با فعال‌سازی، نشانی اشتراک و کلیدهای اعلان به سرور فرستاده می‌شوند. در مرورگر مشترک فعال نکنید."
+          />
+        ) : (
+          <p className="text-xs text-(--text-muted) bg-(--surface-2) rounded-md p-3">
+            {push.isLoading ? 'در حال بررسی وضعیت اعلان مرورگر…' : unavailable}
+          </p>
+        )}
+        {pushError ? (
+          <p role="alert">
+            تغییر وضعیت اعلان تأیید نشد. اتصال و مجوز اعلان مرورگر را بررسی کنید و دوباره تلاش کنید.
+          </p>
+        ) : null}
       </div>
     </section>
   );

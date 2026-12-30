@@ -39,7 +39,7 @@ export default function ActivityTimelineSection({
                   <div className="text-xs text-(--text-muted) truncate">{item.detail}</div>
                 ) : null}
                 <div className="text-xs text-(--text-muted) mt-0.5">
-                  {formatDate(item.timestamp)}
+                  {item.timestamp ? formatDate(item.timestamp) : 'زمان ثبت نشده'}
                 </div>
               </div>
             </div>

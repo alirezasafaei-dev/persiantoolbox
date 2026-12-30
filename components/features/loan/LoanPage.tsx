@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatMoneyFa, parseLooseNumber } from '@/shared/utils/numbers';
-import { saveFinanceCalculation } from '@/shared/analytics/financeSaved';
+import SaveScenarioButton from '@/shared/ui/SaveScenarioButton';
 import { calculateLoanResult } from '@/features/loan/loan.logic';
 import type { LoanResult, LoanType, CalculationType } from '@/features/loan/loan.types';
 import NumericInput from '@/shared/ui/NumericInput';
@@ -134,6 +134,8 @@ export default function LoanPage() {
 
   const updateForm = useCallback((patch: Partial<LoanFormState>) => {
     setHasInteracted(true);
+    setResult(null);
+    setError(null);
     setForm((current) => ({ ...current, ...patch }));
   }, []);
 
@@ -184,20 +186,6 @@ export default function LoanPage() {
     } catch {
       showToast('کپی انجام نشد', 'error');
     }
-  };
-
-  const onSaveCalculation = () => {
-    if (!result) {
-      return;
-    }
-    saveFinanceCalculation({
-      tool: 'loan',
-      title: `سناریوی وام ${getLoanTypeLabel(form.loanType)}`,
-      summary: `قسط: ${formatMoneyFa(result.monthlyPayment)} تومان | سود کل: ${formatMoneyFa(
-        result.totalInterest,
-      )} تومان`,
-    });
-    showToast('نتیجه وام در مرورگر ذخیره شد', 'success');
   };
 
   const inputFields = useMemo(() => {
@@ -697,13 +685,14 @@ export default function LoanPage() {
                     </div>
                     نتیجه محاسبه - وام {getLoanTypeLabel(form.loanType)}
                   </h2>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-md"
-                    onClick={onSaveCalculation}
-                  >
-                    ذخیره محاسبه
-                  </button>
+                  <SaveScenarioButton
+                    label="ذخیره محاسبه"
+                    tool="loan"
+                    title={`سناریوی وام ${getLoanTypeLabel(form.loanType)}`}
+                    summary={`قسط: ${formatMoneyFa(result.monthlyPayment)} تومان | سود کل: ${formatMoneyFa(
+                      result.totalInterest,
+                    )} تومان`}
+                  />
                 </div>
 
                 <div>
@@ -967,11 +956,9 @@ export default function LoanPage() {
           </div>
         ) : null}
       </div>
-      {hasInteracted ? (
-        <div className="mx-auto w-full max-w-6xl px-4 pb-20">
-          <SavedFinanceCalculations tool="loan" />
-        </div>
-      ) : null}
+      <div className="mx-auto w-full max-w-6xl px-4 pb-24">
+        <SavedFinanceCalculations tool="loan" />
+      </div>
       {hasInteracted ? (
         <div className="fixed inset-x-0 bottom-4 z-40 px-4">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 rounded-lg border border-(--border-light) bg-(--surface-1)/90 px-4 py-3 shadow-strong backdrop-blur-sm">

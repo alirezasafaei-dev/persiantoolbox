@@ -3,9 +3,9 @@
 import Link from 'next/link';
 
 const QUICK_ACCESS_ITEMS = [
-  { href: '/dashboard', icon: '📊', label: 'داشبورد' },
-  { href: '/topics/financial-tools', icon: '🧰', label: 'ابزارهای مالی' },
-  { href: '/history', icon: '📜', label: 'تاریخچه استفاده' },
+  { href: '/dashboard/financial', icon: '📊', label: 'داشبورد مالی' },
+  { href: '/tools?category=finance-tools', icon: '🧰', label: 'ابزارهای مالی' },
+  { href: '/history', icon: '📜', label: 'تاریخچه مرورگر' },
   { href: '/favorites', icon: '❤️', label: 'علاقه‌مندی‌ها' },
   { href: '/subscription', icon: '⭐', label: 'اشتراک' },
   { href: '/blog', icon: '✍️', label: 'بلاگ' },
@@ -29,6 +29,7 @@ export default function QuickAccessGrid({ userRole }: QuickAccessGridProps) {
           <Link
             key={item.href}
             href={item.href}
+            prefetch={false}
             className="flex items-center gap-3 rounded-lg border border-(--border-light) bg-(--surface-1) px-5 py-4 text-(--text-primary) hover:bg-(--surface-2) hover:border-primary/30 transition-all duration-(--motion-normal)"
           >
             <span className="text-xl shrink-0" aria-hidden="true">

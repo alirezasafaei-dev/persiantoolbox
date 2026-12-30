@@ -1,3 +1,4 @@
+import { getCategoryLinks } from '@/lib/category-catalog';
 import Link from 'next/link';
 import Script from 'next/script';
 import SiteShell from '@/components/ui/SiteShell';
@@ -101,6 +102,16 @@ export default function BusinessToolsPage() {
             وجه. چاپ و دانلود HTML با واترمارک رایگان است. برای دانلود مستقیم PDF و Word به اعتبار
             یا اشتراک نیاز دارید.
           </p>
+          {getCategoryLinks('business-tools').map((tool) => (
+            <Link
+              className="inline-flex min-h-11 items-center text-primary underline"
+              key={tool.id}
+              href={tool.path}
+              prefetch={false}
+            >
+              {tool.title}
+            </Link>
+          ))}
         </section>
 
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">

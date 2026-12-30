@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from '@/shared/ui/CssMotion';
 import { useSearchParams } from 'next/navigation';
 import SavedFinanceCalculations from '@/components/features/finance/SavedFinanceCalculations';
 import { formatMoneyFa, parseLooseNumber } from '@/shared/utils/numbers';
-import { saveFinanceCalculation } from '@/shared/analytics/financeSaved';
+import SaveScenarioButton from '@/shared/ui/SaveScenarioButton';
 import {
   calculateSalary,
   calculateMinimumWage,
@@ -128,34 +128,6 @@ export default function SalaryPage() {
     } catch {
       showToast('کپی انجام نشد', 'error');
     }
-  };
-
-  const saveSalaryResult = () => {
-    if (!result) {
-      return;
-    }
-    saveFinanceCalculation({
-      tool: 'salary',
-      title: 'سناریوی محاسبه حقوق',
-      summary: `خالص: ${formatMoneyFa(result.netSalary)} تومان | کسورات: ${formatMoneyFa(
-        result.summary.totalDeductions,
-      )} تومان`,
-    });
-    showToast('نتیجه حقوق در مرورگر ذخیره شد', 'success');
-  };
-
-  const saveMinimumWageResult = () => {
-    if (!minimumWageResult) {
-      return;
-    }
-    saveFinanceCalculation({
-      tool: 'salary',
-      title: 'سناریوی حداقل دستمزد',
-      summary: `ناخالص: ${formatMoneyFa(minimumWageResult.totalGross)} تومان | خالص: ${formatMoneyFa(
-        minimumWageResult.netSalary,
-      )} تومان`,
-    });
-    showToast('نتیجه حداقل دستمزد در مرورگر ذخیره شد', 'success');
   };
 
   useEffect(() => {
@@ -606,13 +578,14 @@ export default function SalaryPage() {
                         {showDetails ? 'مخفی کردن جزئیات' : 'نمایش جزئیات'}
                       </motion.button>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-md mb-5"
-                      onClick={saveSalaryResult}
-                    >
-                      ذخیره محاسبه
-                    </button>
+                    <SaveScenarioButton
+                      label="ذخیره محاسبه"
+                      tool="salary"
+                      title={'سناریوی محاسبه حقوق'}
+                      summary={`خالص: ${formatMoneyFa(result.netSalary)} تومان | کسورات: ${formatMoneyFa(
+                        result.summary.totalDeductions,
+                      )} تومان`}
+                    />
 
                     <ShareResult
                       title="نتیجه محاسبه حقوق"
@@ -724,13 +697,14 @@ export default function SalaryPage() {
                         </div>
                         نتیجه محاسبه حداقل دستمزد
                       </h2>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-md"
-                        onClick={saveMinimumWageResult}
-                      >
-                        ذخیره محاسبه
-                      </button>
+                      <SaveScenarioButton
+                        label="ذخیره محاسبه"
+                        tool="salary"
+                        title={'سناریوی حداقل دستمزد'}
+                        summary={`ناخالص: ${formatMoneyFa(minimumWageResult.totalGross)} تومان | خالص: ${formatMoneyFa(
+                          minimumWageResult.netSalary,
+                        )} تومان`}
+                      />
                     </div>
 
                     <ShareResult
@@ -883,8 +857,8 @@ export default function SalaryPage() {
           ) : null}
         </AnimatePresence>
       </div>
-      {hasInteracted ? (
-        <div className="mx-auto w-full max-w-6xl px-4 pb-20 space-y-4">
+      {hasInteracted && (result ?? minimumWageResult) ? (
+        <div className="mx-auto w-full max-w-6xl px-4 space-y-4">
           <div className="flex flex-wrap gap-3">
             <Button
               type="button"
@@ -983,9 +957,11 @@ export default function SalaryPage() {
               چاپ / PDF
             </Button>
           </div>
-          <SavedFinanceCalculations tool="salary" />
         </div>
       ) : null}
+      <div className="mx-auto w-full max-w-6xl px-4 pb-24">
+        <SavedFinanceCalculations tool="salary" />
+      </div>
       {hasInteracted ? (
         <div className="fixed inset-x-0 bottom-4 z-40 px-4">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 rounded-lg border border-(--border-light) bg-(--surface-1)/90 px-4 py-3 shadow-strong backdrop-blur-sm">

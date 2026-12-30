@@ -1,3 +1,4 @@
+import { recordHistory } from '@/shared/history/recordHistory';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -134,5 +135,32 @@ describe('RecentHistoryCard', () => {
     render(<RecentHistoryCard title="آخرین عملیات" />);
 
     expect(await screen.findByText('تاریخچه خالی است')).toBeInTheDocument();
+  });
+
+  it('shows only this page’s latest completion, clears on unmount and never posts or persists it', async () => {
+    setSessionCookie();
+    const api = vi.fn(async () => new Response(null, { status: 410 }));
+    vi.stubGlobal('fetch', api);
+    const card = render(<RecentHistoryCard toolPrefixes={['pdf-']} />);
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+    const summary = {
+      tool: 'pdf-merge',
+      inputSummary: 'تعداد فایل: ۲',
+      outputSummary: 'دانلود فایل ادغام‌شده',
+    };
+    await act(async () => recordHistory({ ...summary, tool: 'other' }));
+    expect(screen.queryByText(summary.inputSummary)).toBeNull();
+    await act(async () => recordHistory(summary));
+    const status = screen.getByRole('status', { name: 'آخرین اقدام همین صفحه' });
+    expect(status).toHaveTextContent(summary.inputSummary);
+    expect(status).toHaveTextContent(summary.outputSummary);
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('persian-tools.history.v1')).toBeNull();
+    card.unmount();
+    render(<RecentHistoryCard toolPrefixes={['pdf-']} />);
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(summary.inputSummary)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

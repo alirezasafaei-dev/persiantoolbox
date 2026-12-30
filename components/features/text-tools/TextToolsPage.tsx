@@ -5,72 +5,44 @@ import Link from 'next/link';
 import { Card, EmptyState } from '@/components/ui';
 import PageHero from '@/shared/ui/PageHero';
 
-const textTools = [
-  {
-    id: 'word-counter',
-    title: 'شمارشگر کلمات',
-    description: 'شمارش آنی کلمات، کاراکترها، جملات و پاراگراف‌ها',
-    icon: '🔢',
-    path: '/text-tools/word-counter',
-    category: 'edit',
-  },
-  {
-    id: 'number-converter',
+import { getCategoryLinks } from '@/lib/category-catalog';
+
+const labels: Record<
+  string,
+  { title: string; icon: string; category: string; description?: string }
+> = {
+  'word-counter': { title: 'شمارشگر کلمات', icon: '🔢', category: 'edit' },
+  'number-converter': {
     title: 'تبدیل اعداد',
-    description: 'تبدیل رقم‌ها بین فارسی، انگلیسی و عربی',
     icon: '🔢',
-    path: '/text-tools/number-converter',
     category: 'convert',
+    description: 'تبدیل رقم‌ها بین فارسی، انگلیسی و عربی',
   },
-  {
-    id: 'remove-spaces',
-    title: 'حذف فاصله‌های اضافی',
-    description: 'حذف آنی فاصله‌های اضافی، Tab و فاصله‌های انتهایی',
-    icon: '✂️',
-    path: '/text-tools/remove-spaces',
-    category: 'edit',
-  },
-  {
-    id: 'case-converter',
-    title: 'تبدیل حروف',
-    description: 'تبدیل متن به حروف بزرگ، کوچک، عنوانی یا جمله‌ای',
-    icon: '🔤',
-    path: '/text-tools/case-converter',
-    category: 'edit',
-  },
-  {
-    id: 'extract-info',
-    title: 'استخراج اطلاعات',
-    description: 'استخراج خودکار ایمیل، شماره تلفن، URL و اعداد',
-    icon: '🔍',
-    path: '/text-tools/extract-info',
-    category: 'extract',
-  },
-  {
-    id: 'address-fa-to-en',
-    title: 'ترجمه آدرس فارسی',
-    description: 'تبدیل آدرس فارسی به فرمت انگلیسی استاندارد',
+  'remove-spaces': { title: 'حذف فاصله‌های اضافی', icon: '✂️', category: 'edit' },
+  'case-converter': { title: 'تبدیل حروف', icon: '🔤', category: 'edit' },
+  'extract-info': { title: 'استخراج اطلاعات', icon: '🔍', category: 'extract' },
+  'address-fa-to-en': {
+    title: 'تبدیل آدرس فارسی',
     icon: '🌍',
-    path: '/text-tools/address-fa-to-en',
     category: 'convert',
+    description: 'برگردان نشانی فارسی به حروف لاتین با امکان بازبینی',
   },
-  {
-    id: 'resume-builder',
-    title: 'ساخت رزومه',
-    description: 'ساخت رزومه حرفه‌ای فارسی با پیش‌نمایش زنده و خروجی PDF',
-    icon: '📄',
-    path: '/text-tools/resume-builder',
-    category: 'professional',
-  },
-  {
-    id: 'signature',
+  signature: {
     title: 'امضای آنلاین',
-    description: 'رسم امضا و دانلود تصویر PNG شفاف یا سفید',
     icon: '✍️',
-    path: '/text-tools/signature',
     category: 'professional',
+    description: 'رسم امضا و دانلود تصویر PNG شفاف یا سفید',
   },
-];
+  'json-formatter': { title: 'مرتب‌سازی JSON', icon: '📑', category: 'edit' },
+  'hash-generator': { title: 'تولید هش', icon: '#', category: 'professional' },
+  'base64-tool': { title: 'تبدیل Base64', icon: '🔄', category: 'convert' },
+};
+const textTools = getCategoryLinks('text-tools').map((tool) => ({
+  ...tool,
+  category: 'professional',
+  icon: '📝',
+  ...labels[tool.id],
+}));
 
 const categories = [
   { id: 'all', name: 'همه ابزارها', icon: '🛠️' },
@@ -96,7 +68,7 @@ export default function TextToolsPage() {
         badges={[
           { text: 'شمارش و ویرایش', color: 'info' },
           { text: 'تبدیل و استخراج', color: 'primary' },
-          { text: 'رزومه و امضا', color: 'success' },
+          { text: 'امضا و ابزارهای فنی', color: 'success' },
         ]}
       />
 
@@ -135,6 +107,7 @@ export default function TextToolsPage() {
             >
               <Link
                 href={tool.path}
+                prefetch={false}
                 className="block p-6 text-center"
                 aria-label={`شروع ${tool.title}`}
               >

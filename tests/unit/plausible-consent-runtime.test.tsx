@@ -56,9 +56,30 @@ describe('supported analytics runtime preserves consent', () => {
     writeAnalyticsConsent(consent(true));
     render(<PlausibleAnalytics />);
     expect(screen.getByTestId('analytics-loader')).toBeTruthy();
-    const previousQueueLength = window.plausible?.q?.length;
+    const queue = window.plausible?.q;
+    if (!queue) throw new Error('Missing analytics queue');
+    expect(queue.length).toBeGreaterThan(0);
+    const emit = vi.spyOn(queue, 'push');
     act(() => writeAnalyticsConsent(consent(false)));
     expect(screen.queryByTestId('analytics-loader')).toBeNull();
-    expect(window.plausible?.q?.length).toBe(previousQueueLength);
+    expect(emit).not.toHaveBeenCalled();
+    expect(queue).toHaveLength(0);
+    emit.mockRestore();
+  });
+
+  it('discards unsent pageviews immediately when this or another tab withdraws consent', () => {
+    writeAnalyticsConsent(consent(true));
+    render(<PlausibleAnalytics />);
+    expect(window.plausible?.q?.length).toBeGreaterThan(0);
+    act(() => writeAnalyticsConsent(consent(false)));
+    expect(window.plausible?.q).toHaveLength(0);
+    act(() => writeAnalyticsConsent(consent(true)));
+    expect(window.plausible?.q).toHaveLength(1);
+    act(() => {
+      localStorage.clear();
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    expect(screen.queryByTestId('analytics-loader')).toBeNull();
+    expect(window.plausible?.q).toHaveLength(0);
   });
 });

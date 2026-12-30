@@ -1,46 +1,93 @@
 'use client';
 
-import { Card, Button, AsyncState } from '@/components/ui';
-import Input from '@/shared/ui/Input';
-import type { SubscriptionInfo, HistoryEntry } from './account-utils';
-import { formatDate } from './account-utils';
-
-interface WorkHistorySectionProps {
-  subscription: SubscriptionInfo | null;
-  historyStatus: 'idle' | 'loading' | 'ready' | 'empty' | 'error';
-  history: HistoryEntry[];
-  historyRecoveryNotice: string | null;
-  historyTool: string;
-  setHistoryTool: (v: string) => void;
-  historyInput: string;
-  setHistoryInput: (v: string) => void;
-  historyOutput: string;
-  setHistoryOutput: (v: string) => void;
-  handleHistorySample: () => Promise<void>;
-  handleHistoryClear: () => Promise<void>;
-  loadHistory: () => Promise<void>;
-}
+import { useEffect, useState } from 'react';
+import { Card, AsyncState } from '@/components/ui';
+import ActivityTimelineSection from './ActivityTimelineSection';
+import {
+  buildActivityTimeline,
+  formatDate,
+  type SubscriptionInfo,
+  type HistoryEntry,
+} from './account-utils';
 
 export default function WorkHistorySection({
   subscription,
-  historyStatus,
-  history,
-  historyRecoveryNotice,
-  historyTool,
-  setHistoryTool,
-  historyInput,
-  setHistoryInput,
-  historyOutput,
-  setHistoryOutput,
-  handleHistorySample,
-  handleHistoryClear,
-  loadHistory,
-}: WorkHistorySectionProps) {
+}: {
+  subscription: SubscriptionInfo | null;
+}) {
+  const [historyStatus, setStatus] = useState<'loading' | 'ready' | 'empty' | 'error' | 'disabled'>(
+    'loading',
+  );
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [retry, setRetry] = useState(0);
+  const historyRecoveryNotice = retry ? 'ارتباط مجدد برقرار شد و تاریخچه بازیابی شد.' : null;
+
+  useEffect(() => {
+    if (!subscription) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    let active = true;
+    async function read() {
+      setStatus('loading');
+      setHistory([]);
+      try {
+        const response = await fetch('/api/history', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!active) {
+          return;
+        }
+        if (response.status === 410) {
+          setStatus('disabled');
+          return;
+        }
+        if (!response.ok) {
+          throw new Error('History unavailable');
+        }
+        const { entries } = (await response.json()) as { entries?: HistoryEntry[] };
+        if (!active) {
+          return;
+        }
+        if (
+          !Array.isArray(entries) ||
+          !entries.every(
+            (entry) =>
+              entry &&
+              typeof entry.tool === 'string' &&
+              typeof entry.inputSummary === 'string' &&
+              typeof entry.outputSummary === 'string' &&
+              Number.isFinite(entry.createdAt) &&
+              Number.isFinite(new Date(entry.createdAt).getTime()),
+          )
+        ) {
+          throw new Error('Invalid history');
+        }
+        setHistory(entries);
+        setStatus(entries.length ? 'ready' : 'empty');
+      } catch {
+        if (active) {
+          setStatus('error');
+        }
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+    void read();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [subscription, retry]);
+
   return (
-    <section className="grid gap-4 md:grid-cols-[1.1fr_0.9fr]">
+    <section className="space-y-4">
       <Card className="p-6 space-y-4">
-        <div className="text-lg font-bold text-(--text-primary)">تاریخچه کارها</div>
-        {subscription ? (
+        <h2 className="text-lg font-bold text-(--text-primary)">تاریخچه کارها</h2>
+        {subscription && historyStatus !== 'disabled' ? (
           <div className="space-y-3">
             {historyStatus === 'loading' && (
               <AsyncState
@@ -56,7 +103,7 @@ export default function WorkHistorySection({
                 action={{
                   label: 'تلاش مجدد',
                   onClick: () => {
-                    void loadHistory();
+                    setRetry((value) => value + 1);
                   },
                 }}
               />
@@ -99,35 +146,19 @@ export default function WorkHistorySection({
           </div>
         ) : (
           <div className="text-sm text-(--text-muted)">
-            برای مشاهده تاریخچه، ابتدا اشتراک را فعال کنید.
+            ثبت خودکار تاریخچه کارها در حساب غیرفعال است. خرید اشتراک این قابلیت را فعال نمی‌کند.
           </div>
         )}
       </Card>
-
-      <Card className="p-6 space-y-4">
-        <div className="text-lg font-bold text-(--text-primary)">ثبت نمونه تاریخچه</div>
-        <Input
-          label="نام ابزار"
-          value={historyTool}
-          onChange={(e) => setHistoryTool(e.target.value)}
+      {subscription && historyStatus === 'ready' ? (
+        <ActivityTimelineSection
+          activityTimeline={buildActivityTimeline(history, {
+            lastUpdated: 0,
+            totalViews: 0,
+            paths: {},
+          })}
         />
-        <Input
-          label="خلاصه ورودی"
-          value={historyInput}
-          onChange={(e) => setHistoryInput(e.target.value)}
-        />
-        <Input
-          label="خلاصه خروجی"
-          value={historyOutput}
-          onChange={(e) => setHistoryOutput(e.target.value)}
-        />
-        <Button type="button" onClick={handleHistorySample}>
-          ثبت نمونه
-        </Button>
-        <Button type="button" variant="tertiary" onClick={handleHistoryClear}>
-          پاکسازی تاریخچه
-        </Button>
-      </Card>
+      ) : null}
     </section>
   );
 }

@@ -51,6 +51,7 @@ export default function BlogBookmarksContent({ allPosts }: Props) {
           برای نشان کردن مقاله‌ها، روی آیکون بوکمارک در کارت مقاله کلیک کنید.
         </p>
         <Link
+          prefetch={false}
           href="/blog"
           className="mt-4 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-xs font-semibold text-(--text-inverted) hover:bg-(--color-primary-hover)"
         >

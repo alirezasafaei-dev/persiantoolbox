@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { onPageAction, type PageAction } from '@/shared/history/recordHistory';
 import { AsyncState, Card } from '@/components/ui';
 
 type HistoryEntry = {
@@ -24,12 +25,44 @@ const formatDate = (value: number) =>
     timeStyle: 'short',
   }).format(new Date(value));
 
-export default function RecentHistoryCard({
-  title = 'آخرین عملیات شما',
-  toolPrefixes,
-  toolIds,
-  limit = 5,
-}: Props) {
+function matchesTool(tool: string, toolPrefixes?: string[], toolIds?: string[]) {
+  return (
+    (!toolPrefixes?.length && !toolIds?.length) ||
+    toolPrefixes?.some((prefix) => tool.startsWith(prefix)) === true ||
+    toolIds?.includes(tool) === true
+  );
+}
+
+export default function RecentHistoryCard(props: Props) {
+  const [action, setAction] = useState<PageAction | null>(null);
+  const { toolIds, toolPrefixes } = props;
+  useEffect(
+    () =>
+      onPageAction((notice) => {
+        if (matchesTool(notice.tool, toolPrefixes, toolIds)) {
+          setAction(notice);
+        }
+      }),
+    [toolIds, toolPrefixes],
+  );
+  return (
+    <div className="space-y-3">
+      {action && matchesTool(action.tool, toolPrefixes, toolIds) ? (
+        <output
+          name={action.tool}
+          aria-label="آخرین اقدام همین صفحه"
+          className="block rounded-lg border border-(--border-light) bg-(--surface-1) p-4 text-sm break-words"
+        >
+          آخرین اقدام همین صفحه · <span>{action.inputSummary}</span> ←{' '}
+          <strong>{action.outputSummary}</strong>
+        </output>
+      ) : null}
+      <HistoryList {...props} />
+    </div>
+  );
+}
+
+function HistoryList({ title = 'آخرین عملیات شما', toolPrefixes, toolIds, limit = 5 }: Props) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'empty' | 'error' | 'unauthorized'>(
     'loading',
@@ -62,7 +95,7 @@ export default function RecentHistoryCard({
           cache: 'no-store',
           signal: controller.signal,
         });
-        if (response.status === 401 || response.status === 402) {
+        if (response.status === 401 || response.status === 402 || response.status === 410) {
           setStatus('unauthorized');
           setEntries([]);
           setRecoveryNotice(null);
@@ -103,16 +136,10 @@ export default function RecentHistoryCard({
     };
   }, [limit, reloadTick]);
 
-  const filteredEntries = useMemo(() => {
-    if (!toolPrefixes?.length && !toolIds?.length) {
-      return entries;
-    }
-    return entries.filter((entry) => {
-      const matchesPrefix = toolPrefixes?.some((prefix) => entry.tool.startsWith(prefix)) ?? false;
-      const matchesId = toolIds?.includes(entry.tool) ?? false;
-      return matchesPrefix || matchesId;
-    });
-  }, [entries, toolPrefixes, toolIds]);
+  const filteredEntries = useMemo(
+    () => entries.filter((entry) => matchesTool(entry.tool, toolPrefixes, toolIds)),
+    [entries, toolPrefixes, toolIds],
+  );
 
   if (status === 'unauthorized') {
     return (

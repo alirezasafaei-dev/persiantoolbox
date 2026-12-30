@@ -47,6 +47,7 @@ export default function ToolBlogCTA({ tags }: Props) {
         {display.map((post) => (
           <Link
             key={blogPostPath(post.slug)}
+            prefetch={false}
             href={blogPostPath(post.slug)}
             className="flex items-start gap-3 rounded-[var(--radius-md)] border border-[var(--border-light)] bg-[var(--surface-1)] p-3 hover:border-[var(--color-primary)] hover:bg-[rgb(var(--color-primary-rgb)/0.05)] transition-colors"
           >

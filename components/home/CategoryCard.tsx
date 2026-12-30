@@ -4,7 +4,7 @@ import {
   getCategoryGroup,
   getCategoryLandingPath,
 } from '@/lib/category-catalog';
-import { getToolsByCategory, getCategoryDisplayCount } from '@/lib/tools-registry';
+import { getCategoryDisplayEntries, getCategoryDisplayCount } from '@/lib/tools-registry';
 import { toPersianNumbers } from '@/shared/utils/localization/persian';
 
 function toolShortName(title: string): string {
@@ -19,7 +19,7 @@ function CategoryCardInner({ categoryId }: { categoryId: string }) {
   }
 
   const group = getCategoryGroup(meta.groupId);
-  const tools = getToolsByCategory(categoryId);
+  const tools = getCategoryDisplayEntries(categoryId);
   const count = getCategoryDisplayCount(categoryId);
   const topTools = tools.slice(0, 2);
   const categoryPath = getCategoryLandingPath(categoryId);
@@ -29,7 +29,11 @@ function CategoryCardInner({ categoryId }: { categoryId: string }) {
       <div className={`h-1 w-full bg-linear-to-r ${meta.accent}`} />
 
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-5">
-        <Link href={categoryPath} className="flex min-w-0 max-w-full items-start gap-3">
+        <Link
+          prefetch={false}
+          href={categoryPath}
+          className="flex min-w-0 max-w-full items-start gap-3"
+        >
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-(--border-light) bg-(--surface-2) text-xl transition-colors group-hover:border-primary/30 group-hover:bg-[rgb(var(--color-primary-rgb)/0.08)]">
             {meta.icon}
           </div>
@@ -65,6 +69,7 @@ function CategoryCardInner({ categoryId }: { categoryId: string }) {
             {topTools.map((tool) => (
               <Link
                 key={tool.id}
+                prefetch={false}
                 href={tool.path}
                 className="flex min-h-9 min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-sm border border-transparent bg-(--surface-2) px-3 py-2 text-xs font-semibold text-(--text-secondary) transition-colors hover:border-primary/30 hover:text-primary"
               >
@@ -79,6 +84,7 @@ function CategoryCardInner({ categoryId }: { categoryId: string }) {
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-1">
           <Link
+            prefetch={false}
             href={categoryPath}
             className="inline-flex items-center gap-1 rounded-full bg-[rgb(var(--color-primary-rgb)/0.1)] px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-[rgb(var(--color-primary-rgb)/0.16)]"
           >
@@ -97,6 +103,7 @@ function CategoryCardInner({ categoryId }: { categoryId: string }) {
             </svg>
           </Link>
           <Link
+            prefetch={false}
             href={meta.topicsPath}
             className="text-[11px] font-semibold text-(--text-muted) hover:text-primary"
           >

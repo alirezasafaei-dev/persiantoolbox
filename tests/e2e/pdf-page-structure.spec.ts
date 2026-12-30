@@ -1,3 +1,4 @@
+import { watchDownloadSummary } from './helpers/download-summary';
 import { getDocument, OPS, Util } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
@@ -789,7 +790,7 @@ test.describe('watermark font loading', () => {
       buffer: Buffer.from(await pdf.save()),
     };
     await page.goto('/pdf-tools/watermark/add-watermark');
-    await page.route('**/api/history', (route) => route.fulfill({ json: {} }));
+    const summary = await watchDownloadSummary(page);
     await page
       .context()
       .addCookies([
@@ -814,15 +815,8 @@ test.describe('watermark font loading', () => {
     await apply.click();
     const link = page.locator('a[download="watermarked.pdf"]');
     await expect(link).toBeVisible({ timeout: 10_000 });
-    const [download, historyRequest] = await Promise.all([
-      page.waitForEvent('download'),
-      page.waitForRequest(
-        (request) =>
-          request.method() === 'POST' && new URL(request.url()).pathname === '/api/history',
-      ),
-      link.click(),
-    ]);
-    expect(historyRequest.postDataJSON()).toEqual({
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(await summary(/دانلود فایل با حجم /)).toEqual({
       tool: 'pdf-watermark',
       inputSummary: 'افزودن واترمارک به PDF',
       outputSummary: expect.stringMatching(/^دانلود فایل با حجم /),

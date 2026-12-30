@@ -40,23 +40,24 @@ export function buildHistoryQuery(filters?: HistoryQueryInput, defaultLimit = 50
   return url.search;
 }
 
-export async function recordHistory(payload: HistoryPayload): Promise<void> {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  const hasSession = document.cookie
-    .split(';')
-    .some((item) => item.trim().startsWith('pt_session='));
-  if (!hasSession) {
-    return;
-  }
-  try {
-    await fetch('/api/history', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    // silent fail to avoid impacting UX
+// History storage is disabled. Publish only to the currently mounted tool and
+// never retain a payload, a file URL or a reference to a previous page.
+export type PageAction = Omit<HistoryPayload, 'outputUrl'>;
+const listeners = new Set<(notice: PageAction) => void>();
+
+export function onPageAction(listener: (notice: PageAction) => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export async function recordHistory({
+  tool,
+  inputSummary,
+  outputSummary,
+}: HistoryPayload): Promise<void> {
+  for (const listener of listeners) {
+    listener({ tool, inputSummary, outputSummary });
   }
 }

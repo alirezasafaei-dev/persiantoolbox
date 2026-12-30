@@ -88,12 +88,13 @@ export default async function TopicsPage() {
         </p>
         <div className="flex flex-wrap gap-2">
           {categoryGroups.map((group) => (
-            <span
+            <Link
+              href={`#${group.id}`}
               key={group.id}
               className="rounded-full border border-(--border-light) bg-(--surface-1) px-3 py-1 text-xs font-semibold text-(--text-secondary)"
             >
               {group.title}
-            </span>
+            </Link>
           ))}
         </div>
       </header>
@@ -106,7 +107,7 @@ export default async function TopicsPage() {
           }
 
           return (
-            <section key={group.id} className="space-y-6">
+            <section id={group.id} key={group.id} className="scroll-mt-24 space-y-6">
               <div className="space-y-1 border-b border-(--border-light) pb-3">
                 <h2 className="text-2xl font-bold text-(--text-primary)">{group.title}</h2>
                 <p className="text-sm text-(--text-muted)">{group.description}</p>

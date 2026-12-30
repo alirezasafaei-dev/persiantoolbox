@@ -19,6 +19,7 @@ function FeaturedPost({ post }: { post: BlogPostMeta }) {
 
   return (
     <Link
+      prefetch={false}
       href={blogPostPath(post.slug)}
       className="group grid grid-cols-1 overflow-hidden rounded-xl border border-(--border-light) bg-(--surface-1) shadow-subtle transition-all duration-300 hover:shadow-strong hover:border-(--border-medium)"
     >
@@ -81,6 +82,7 @@ function PostCard({ post, index }: { post: BlogPostMeta; index: number }) {
 
   return (
     <Link
+      prefetch={false}
       href={blogPostPath(post.slug)}
       className="group flex flex-col rounded-lg border border-(--border-light) bg-(--surface-1) overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:border-primary hover:shadow-medium"
     >
@@ -148,6 +150,7 @@ function TopicHub({
 }) {
   return (
     <Link
+      prefetch={false}
       href={href}
       className="group flex items-start gap-3 rounded-lg border border-(--border-light) bg-(--surface-1) p-4 transition-all duration-200 hover:border-primary hover:shadow-subtle"
     >
@@ -175,6 +178,7 @@ function ToolCTA({
 }) {
   return (
     <Link
+      prefetch={false}
       href={href}
       className="group flex items-center gap-3 rounded-md border border-(--border-light) bg-(--surface-1) p-3 transition-all duration-200 hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)]"
     >
@@ -287,6 +291,7 @@ export default function BlogEditorial() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-(--text-primary)">جدیدترین مقاله‌ها</h2>
           <Link
+            prefetch={false}
             href="/blog"
             className="text-sm font-semibold text-primary hover:text-(--color-primary-hover)"
           >
@@ -308,6 +313,7 @@ export default function BlogEditorial() {
             {series.map((post) => (
               <Link
                 key={blogPostPath(post.slug)}
+                prefetch={false}
                 href={blogPostPath(post.slug)}
                 className="group flex items-center gap-3 rounded-lg border border-(--border-light) bg-(--surface-1) p-4 transition-all duration-200 hover:border-primary"
               >

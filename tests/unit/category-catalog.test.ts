@@ -30,6 +30,8 @@ describe('category catalog', () => {
 
   it('resolves landing paths from registry', () => {
     expect(getCategoryLandingPath('pdf-tools')).toBe('/pdf-tools');
-    expect(getCategoryLandingPath('finance-tools')).toBe('/tools');
+    const finance = new URL(getCategoryLandingPath('finance-tools'), 'https://example.invalid');
+    expect(finance.pathname).toBe('/tools');
+    expect(finance.search).toBe('?category=finance-tools');
   });
 });

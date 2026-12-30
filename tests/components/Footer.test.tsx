@@ -65,6 +65,9 @@ describe('Footer', () => {
     render(<Footer />);
     expect(screen.getByText('۰۲۱۱۲۳۴۵۶۷۸').closest('a')).toHaveAttribute('href', 'tel:02112345678');
     expect(screen.getByRole('link', { name: /^خدمات$/ })).toHaveAttribute('href', '/services');
+    const blog = screen.getByRole('link', { name: 'بلاگ' });
+    expect(blog).toHaveAttribute('href', '/blog');
+    expect(blog).toHaveAttribute('data-prefetch', 'false');
   });
 
   it('keeps all trust links crawlable without prefetching them', async () => {
@@ -73,6 +76,7 @@ describe('Footer', () => {
     const trust = screen.getByRole('navigation', { name: 'سایر لینک‌ها' });
     const links = within(trust).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/privacy#cookie-settings',
       '/privacy',
       '/trust',
       '/terms',

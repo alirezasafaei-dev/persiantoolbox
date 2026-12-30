@@ -30,7 +30,6 @@ export default function ToolSearch() {
     setIsOpen(true);
     setActiveIndex(-1);
     trackAnalyticsEvent(ANALYTICS_EVENTS.SEARCH_USE, {
-      query: value.trim(),
       result_count: found.length,
     });
   }, []);
@@ -46,6 +45,15 @@ export default function ToolSearch() {
   }, []);
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing) {
+      return;
+    }
+    if (isOpen && e.key === 'Escape') {
+      e.preventDefault();
+      setIsOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
     if (!isOpen || results.length === 0) {
       return;
     }
@@ -56,9 +64,6 @@ export default function ToolSearch() {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((prev) => (prev > 0 ? prev - 1 : results.length - 1));
-    } else if (e.key === 'Escape') {
-      setIsOpen(false);
-      setActiveIndex(-1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const selected = results[activeIndex >= 0 ? activeIndex : 0];
@@ -66,7 +71,6 @@ export default function ToolSearch() {
         return;
       }
       trackAnalyticsEvent(ANALYTICS_EVENTS.SEARCH_USE, {
-        query: query.trim(),
         result_count: results.length,
         click_position: activeIndex >= 0 ? activeIndex + 1 : 1,
       });
@@ -76,6 +80,14 @@ export default function ToolSearch() {
     }
   }
 
+  useEffect(() => {
+    if (isOpen && activeIndex >= 0) {
+      document
+        .getElementById(`tool-search-option-${activeIndex}`)
+        ?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeIndex, isOpen]);
+
   function getCategoryLabel(tool: ToolEntry): string {
     if (tool.kind === 'hub') {
       return 'بخش تخصصی';
@@ -84,7 +96,16 @@ export default function ToolSearch() {
   }
 
   return (
-    <div ref={containerRef} className="tool-search-container">
+    <div
+      ref={containerRef}
+      className="tool-search-container"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setIsOpen(false);
+          setActiveIndex(-1);
+        }
+      }}
+    >
       <div className="tool-search-wrapper">
         <svg
           className="tool-search-icon"
@@ -109,7 +130,7 @@ export default function ToolSearch() {
           onChange={(e) => doSearch(e.target.value)}
           onKeyDown={handleKeyDown}
           onFocus={() => {
-            if (query.trim().length > 0 && results.length > 0) {
+            if (query.trim().length > 0) {
               setIsOpen(true);
             }
           }}
@@ -117,9 +138,11 @@ export default function ToolSearch() {
           className="tool-search-input"
           aria-label="جستجوی ابزار"
           aria-autocomplete="list"
-          aria-controls="tool-search-listbox"
+          aria-controls={isOpen ? 'tool-search-listbox' : undefined}
           aria-expanded={isOpen}
-          aria-activedescendant={activeIndex >= 0 ? `tool-search-option-${activeIndex}` : undefined}
+          aria-activedescendant={
+            isOpen && activeIndex >= 0 ? `tool-search-option-${activeIndex}` : undefined
+          }
           role="combobox"
         />
         {query ? (
@@ -146,20 +169,18 @@ export default function ToolSearch() {
           aria-label="نتایج جستجو"
         >
           {results.map((tool, index) => (
-            <li
-              id={`tool-search-option-${index}`}
-              key={tool.id}
-              role="option"
-              aria-selected={index === activeIndex}
-            >
+            <li key={tool.path} role="presentation">
               <Link
+                id={`tool-search-option-${index}`}
+                role="option"
+                aria-selected={index === activeIndex}
+                prefetch={false}
                 href={tool.path}
                 className={`tool-search-result ${index === activeIndex ? 'active' : ''}`}
                 onClick={() => {
                   setIsOpen(false);
                   setQuery('');
                   trackAnalyticsEvent(ANALYTICS_EVENTS.SEARCH_USE, {
-                    query: query.trim(),
                     result_count: results.length,
                     click_position: index + 1,
                   });
@@ -178,8 +199,14 @@ export default function ToolSearch() {
         </ul>
       ) : null}
       {isOpen && query.trim().length > 0 && results.length === 0 ? (
-        <div className="tool-search-empty" role="status">
-          <p>ابزاری پیدا نشد. نام ابزار یا دسته‌بندی را ساده‌تر بنویسید.</p>
+        <div id="tool-search-listbox" className="tool-search-empty" role="status">
+          <p>
+            ابزاری پیدا نشد. عبارت کوتاه‌تری بنویسید یا{' '}
+            <Link prefetch={false} href="/topics" className="text-primary underline">
+              دسته‌بندی ابزارها
+            </Link>{' '}
+            را ببینید.
+          </p>
         </div>
       ) : null}
     </div>

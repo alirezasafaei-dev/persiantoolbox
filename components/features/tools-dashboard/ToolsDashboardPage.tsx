@@ -24,22 +24,12 @@ const iconByCategory: Record<string, string> = {
   'seo-tools': '🔎',
 };
 
-const allTools = getIndexableTools()
-  .filter((tool) => tool.kind === 'tool')
-  .map((tool) => ({
-    id: tool.id,
-    title: tool.title.replace(' - جعبه ابزار فارسی', ''),
-    description: tool.description,
-    path: tool.path,
-    categoryId: tool.category?.id ?? 'other',
-    categoryName: tool.category?.name ?? 'سایر ابزارها',
-    icon: iconByCategory[tool.category?.id ?? ''] ?? '🛠️',
-  }));
+const allTools = getIndexableTools().filter((tool) => tool.kind === 'tool');
 
 const categoryOptions = [
   { id: 'all', name: 'همه ابزارها', icon: '🧰' },
   ...getCategories()
-    .filter((category) => allTools.some((tool) => tool.categoryId === category.id))
+    .filter((category) => allTools.some((tool) => tool.category?.id === category.id))
     .map((category) => ({
       id: category.id,
       name: category.name,
@@ -47,14 +37,22 @@ const categoryOptions = [
     })),
 ];
 
-function normalizeSearch(value: string): string {
-  return value.trim().toLocaleLowerCase('fa-IR').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
-}
-
 export default function ToolsDashboardPage() {
   const searchParams = useSearchParams();
-  const initialCategory = searchParams.get('category') ?? 'all';
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
+  const requested = searchParams.get('category');
+  const selectedCategory = categoryOptions.find((item) => item.id === requested)?.id ?? 'all';
+  function setSelectedCategory(id: string) {
+    const url = new URL(window.location.href);
+    if (id === 'all') {
+      url.searchParams.delete('category');
+    } else {
+      url.searchParams.set('category', id);
+    }
+    if (url.href !== window.location.href) {
+      window.history.pushState(null, '', url.pathname + url.search + url.hash);
+    }
+  }
+
   const [query, setQuery] = useState('');
   const filteredSpecialists = useMemo(() => {
     if (selectedCategory !== 'all') {
@@ -64,13 +62,17 @@ export default function ToolsDashboardPage() {
   }, [query, selectedCategory]);
 
   const filteredTools = useMemo(() => {
-    const normalizedQuery = normalizeSearch(query);
-    return allTools.filter((tool) => {
-      const matchesCategory = selectedCategory === 'all' || tool.categoryId === selectedCategory;
-      const searchable = normalizeSearch(`${tool.title} ${tool.description} ${tool.categoryName}`);
-      const matchesSearch = !normalizedQuery || searchable.includes(normalizedQuery);
-      return matchesCategory && matchesSearch;
-    });
+    const tools =
+      selectedCategory === 'all'
+        ? allTools
+        : allTools.filter((tool) => tool.category?.id === selectedCategory);
+    const matches = query.trim() ? searchTools(tools, query, tools.length) : tools;
+    return matches.map((tool) => ({
+      ...tool,
+      title: tool.title.replace(' - جعبه ابزار فارسی', ''),
+      categoryName: tool.category?.name ?? 'سایر ابزارها',
+      icon: iconByCategory[tool.category?.id ?? ''] ?? '🛠️',
+    }));
   }, [query, selectedCategory]);
 
   return (
@@ -150,6 +152,7 @@ export default function ToolsDashboardPage() {
               className="group min-w-0 h-full transition-all duration-(--motion-medium) hover:-translate-y-1 hover:shadow-strong"
             >
               <Link
+                prefetch={false}
                 href={tool.path}
                 className="flex min-w-0 h-full flex-col p-6"
                 aria-label={`استفاده از ${tool.title}`}
@@ -191,18 +194,23 @@ export default function ToolsDashboardPage() {
         </section>
       )}
       {filteredTools.length === 0 && filteredSpecialists.length === 0 && (
-        <EmptyState
-          icon="🔍"
-          title="ابزاری پیدا نشد"
-          description="عبارت جست‌وجو یا دسته‌بندی را تغییر دهید."
-          action={{
-            label: 'پاک‌کردن فیلترها',
-            onClick: () => {
-              setQuery('');
-              setSelectedCategory('all');
-            },
-          }}
-        />
+        <div className="space-y-3 text-center">
+          <EmptyState
+            icon="🔍"
+            title="ابزاری پیدا نشد"
+            description="عبارت جست‌وجو یا دسته‌بندی را تغییر دهید."
+            action={{
+              label: 'پاک‌کردن فیلترها',
+              onClick: () => {
+                setQuery('');
+                setSelectedCategory('all');
+              },
+            }}
+          />
+          <Link prefetch={false} href="/topics" className="text-primary underline">
+            دسته‌بندی ابزارها
+          </Link>
+        </div>
       )}
     </div>
   );

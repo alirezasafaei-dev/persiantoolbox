@@ -21,19 +21,38 @@ export function readAnalyticsConsent(): AnalyticsConsentState | null {
       return null;
     }
     const parsed = JSON.parse(raw) as Partial<AnalyticsConsentState>;
-    if (parsed.version !== 'v2') {
+    if (parsed?.version !== 'v2' || typeof parsed.analytics_storage !== 'boolean') {
       return null;
     }
-    return {
-      ad_storage: parsed.ad_storage === true,
-      ad_user_data: parsed.ad_user_data === true,
-      ad_personalization: parsed.ad_personalization === true,
-      analytics_storage: parsed.analytics_storage === true,
-      version: 'v2',
-    };
+    return consentState(parsed.analytics_storage);
   } catch {
     return null;
   }
+}
+
+function consentState(allowed: boolean): AnalyticsConsentState {
+  return {
+    version: 'v2',
+    analytics_storage: allowed,
+    ad_storage: false,
+    ad_user_data: false,
+    ad_personalization: false,
+  };
+}
+
+export function analyticsChoice() {
+  if (consentWriteFailed) {
+    return 'failed' as const;
+  }
+  const decision = readAnalyticsConsent();
+  if (!decision) {
+    return 'unset' as const;
+  }
+  return decision.analytics_storage ? ('granted' as const) : ('denied' as const);
+}
+
+export function chooseAnalytics(allowed: boolean) {
+  return writeAnalyticsConsent(consentState(allowed));
 }
 
 export function writeAnalyticsConsent(state: AnalyticsConsentState): boolean {
@@ -41,12 +60,13 @@ export function writeAnalyticsConsent(state: AnalyticsConsentState): boolean {
     return false;
   }
 
+  const decision = consentState(state.version === 'v2' && state.analytics_storage === true);
   let persisted = false;
   try {
-    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, JSON.stringify(state));
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, JSON.stringify(decision));
     persisted = true;
   } catch {
-    if (!state.analytics_storage) {
+    if (!decision.analytics_storage) {
       try {
         window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
       } catch {
@@ -56,15 +76,7 @@ export function writeAnalyticsConsent(state: AnalyticsConsentState): boolean {
   }
 
   consentWriteFailed = !persisted;
-  const detail: AnalyticsConsentState = persisted
-    ? state
-    : {
-        analytics_storage: false,
-        ad_storage: false,
-        ad_user_data: false,
-        ad_personalization: false,
-        version: 'v2',
-      };
+  const detail = persisted ? decision : consentState(false);
   window.dispatchEvent(new CustomEvent<AnalyticsConsentState>(ANALYTICS_CONSENT_EVENT, { detail }));
   return persisted;
 }

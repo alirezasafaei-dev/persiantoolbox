@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { getCategoryLinks } from '@/lib/category-catalog';
 import ToolCard from '@/shared/ui/ToolCard';
 import PageHero from '@/shared/ui/PageHero';
 import ToolSeoContent from '@/components/seo/ToolSeoContent';
@@ -10,12 +11,11 @@ import { getCategoryContent, getToolByPathOrThrow } from '@/lib/tools-registry';
 const tool = getToolByPathOrThrow('/validation-tools');
 const categoryContent = getCategoryContent('validation-tools');
 
-const validatorTools = [
+const validatorLabels = [
   {
     id: 'national-id-validator',
     title: 'اعتبارسنجی کد ملی',
     description: 'بررسی صحت کد ملی ۱۰ رقمی ایران با الگوریتم استاندارد',
-    path: '/validation-tools/national-id',
     icon: (
       <svg
         className="h-7 w-7"
@@ -37,7 +37,6 @@ const validatorTools = [
     id: 'mobile-validator',
     title: 'اعتبارسنجی موبایل',
     description: 'بررسی صحت شماره موبایل ایران و نرمال‌سازی فرمت',
-    path: '/validation-tools/mobile',
     icon: (
       <svg
         className="h-7 w-7"
@@ -59,7 +58,6 @@ const validatorTools = [
     id: 'bank-card-validator',
     title: 'اعتبارسنجی کارت بانکی',
     description: 'بررسی صحت شماره کارت بانکی ۱۶ رقمی با الگوریتم Luhn',
-    path: '/validation-tools/bank-card',
     icon: (
       <svg
         className="h-7 w-7"
@@ -81,7 +79,6 @@ const validatorTools = [
     id: 'sheba-validator',
     title: 'اعتبارسنجی شبا',
     description: 'بررسی صحت شماره شبا (IBAN) ایران',
-    path: '/validation-tools/sheba',
     icon: (
       <svg
         className="h-7 w-7"
@@ -103,7 +100,6 @@ const validatorTools = [
     id: 'postal-code-validator',
     title: 'اعتبارسنجی کدپستی',
     description: 'بررسی صحت کدپستی ۱۰ رقمی ایران',
-    path: '/validation-tools/postal-code',
     icon: (
       <svg
         className="h-7 w-7"
@@ -126,7 +122,6 @@ const validatorTools = [
     id: 'plate-validator',
     title: 'اعتبارسنجی پلاک خودرو',
     description: 'بررسی صحت فرمت پلاک خودروی ایران',
-    path: '/validation-tools/plate',
     icon: (
       <svg
         className="h-7 w-7"
@@ -146,6 +141,17 @@ const validatorTools = [
   },
 ];
 
+const validatorTools = getCategoryLinks('validation-tools').map((tool) => {
+  const label = validatorLabels.find((item) => item.id === tool.id);
+  if (label) {
+    return { ...tool, ...label };
+  }
+  return {
+    ...tool,
+    icon: <span aria-hidden="true">{tool.id === 'image-to-qr' ? '▦' : '🔑'}</span>,
+  };
+});
+
 export const metadata = buildMetadata({
   title: tool.title,
   description: tool.description,
@@ -164,9 +170,9 @@ export default function ValidationToolsRoute() {
       />
       <PageHero
         title="ابزارهای اعتبارسنجی"
-        description="کد ملی، موبایل، کارت بانکی، شبا، کدپستی و پلاک خودرو را سریع بررسی کنید."
+        description="قالب شماره‌ها را بررسی کنید یا با ابزارهای تولید رمز عبور و کد QR خروجی بسازید."
         badges={[
-          { text: 'کاملاً آفلاین', color: 'success' },
+          { text: 'پردازش در مرورگر', color: 'success' },
           { text: 'رایگان', color: 'info' },
         ]}
       />

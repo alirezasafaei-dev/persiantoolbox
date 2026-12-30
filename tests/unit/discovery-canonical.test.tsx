@@ -1,0 +1,148 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import ToolSearch from '@/components/home/ToolSearch';
+import SearchContent from '@/app/search/SearchContent';
+import CategoryGrid from '@/components/home/CategoryGrid';
+import ToolsDashboardPage from '@/components/features/tools-dashboard/ToolsDashboardPage';
+import {
+  getCategories,
+  getCategoryDisplayEntries,
+  getToolCountForDisplay,
+  toolsRegistry,
+} from '@/lib/tools-registry';
+import { getCategoryLandingPath } from '@/lib/category-catalog';
+import { searchTools } from '@/lib/tool-search';
+
+const { track, push } = vi.hoisted(() => ({ track: vi.fn(), push: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(location.search),
+  useRouter: () => ({ push }),
+}));
+vi.mock('@/shared/analytics/events', () => ({
+  trackAnalyticsEvent: track,
+  ANALYTICS_EVENTS: { SEARCH_USE: 'search' },
+}));
+
+afterEach(() => {
+  history.replaceState(null, '', '/');
+  vi.clearAllMocks();
+});
+
+const toPdf = '/pdf-tools/convert/image-to-pdf';
+const toImage = '/pdf-tools/convert/pdf-to-image';
+it.each([
+  ...[
+    'عکس به PDF',
+    'تبدیل عکس به پی دی اف',
+    'تصویر به پی‌دی‌اف',
+    'PNG به PDF',
+    'تبدیل تصویر به pdf',
+    'image to pdf',
+    'عکس‌به‌پی‌دی‌اف',
+  ].map((q) => [q, toPdf] as const),
+  ...['PDF به عکس', 'پی‌دی‌اف به عکس', 'پی دی اف به تصویر', 'pdf to image', 'PDF به PNG'].map(
+    (q) => [q, toImage] as const,
+  ),
+  ...['کدملی', 'كد ملي', 'کد‌ملی', 'کُد مِلّی', 'اعتبارسنجی کدملی'].map(
+    (q) => [q, '/validation-tools/national-id'] as const,
+  ),
+  ['رزومه ساز', '/career-tools/resume-builder'],
+  ['افزودن متن به عکس', '/image-tools/text-on-image'],
+  ['تولید رمز', '/validation-tools/persian-password'],
+  ['شماره شبا', '/validation-tools/sheba'],
+  ['QR code', '/validation-tools/image-to-qr'],
+  ['ابزار QR', '/validation-tools/image-to-qr'],
+  ['نیم فاصله', '/writing-tools/persian-writing-studio'],
+  ['مبایعه‌نامه', '/contract-tools/sale-agreement'],
+  ['تبدیل رقم', '/text-tools/number-converter'],
+  ['وب پی', '/image-tools/image-format-converter'],
+  ['PNG به JPG', '/image-tools/image-format-converter'],
+  ['نقشه سایت', '/seo-tools/sitemap-checker'],
+] as const)('respects direction and canonical intent in %s', (q, path) => {
+  for (const entries of [
+    toolsRegistry,
+    [...toolsRegistry].reverse(),
+    toolsRegistry.filter((t) => t.kind === 'tool'),
+  ]) {
+    expect(searchTools(entries, q, 1).map((t) => t.path)).toEqual([path]);
+  }
+});
+
+it('does not turn punctuation, format marks or a removed alias into results', () => {
+  for (const q of ['‌', '   َ  ', '!؟', 'پدافزارناشناخته۱۲۳'])
+    expect(searchTools(undefined, q)).toEqual([]);
+  expect(searchTools(undefined, 'رزومه', 200).every((t) => t.indexable)).toBe(true);
+  expect(
+    searchTools(undefined, 'رزومه', 200).some((t) => t.path === '/text-tools/resume-builder'),
+  ).toBe(false);
+  expect(searchTools([], 'عکس به PDF')).toEqual([]);
+  expect(searchTools(undefined, 'PNG', 200).map((t) => t.path)).not.toContain(
+    '/image-tools/rotate-image',
+  );
+  expect(searchTools(undefined, 'عکس به PDF', 200).map((t) => t.path)).not.toContain(toImage);
+});
+
+it('counts and links each canonical indexable tool exactly once across all eleven groups', () => {
+  const categories = getCategories();
+  expect(categories).toHaveLength(11);
+  const items = categories.flatMap((c) => getCategoryDisplayEntries(c.id));
+  const canonical = toolsRegistry.filter((t) => t.indexable && t.kind === 'tool');
+  expect(items).toHaveLength(getToolCountForDisplay());
+  expect(new Set(items.map((t) => t.path))).toEqual(new Set(canonical.map((t) => t.path)));
+  expect(getCategoryLandingPath('finance-tools')).toBe('/tools?category=finance-tools');
+  render(<CategoryGrid />);
+  const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+  for (const c of categories) {
+    expect(links).toContain(`/topics/${c.id}`);
+    expect(links).toContain(getCategoryLandingPath(c.id));
+  }
+  expect(links).not.toContain('/text-tools/resume-builder');
+});
+
+it('provides a navigable empty state without sending raw text for typed or selected results', () => {
+  const marker = 'آزمایش‌ناشناخته۵۴۳۲۱';
+  render(<ToolSearch />);
+  const box = screen.getByRole('combobox');
+  fireEvent.change(box, { target: { value: marker } });
+  expect(screen.getByRole('link', { name: /دسته‌بندی/ })).toHaveAttribute('href', '/topics');
+  expect(JSON.stringify(track.mock.calls)).not.toContain(marker);
+  fireEvent.keyDown(box, { key: 'Escape' });
+  expect(box).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.change(box, { target: { value: 'عکس به PDF' } });
+  const options = within(screen.getByRole('listbox')).getAllByRole('option');
+  expect(options[0]).toHaveAttribute('href', toPdf);
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(push).toHaveBeenCalledWith(toPdf);
+  expect(JSON.stringify(track.mock.calls)).not.toContain('عکس به PDF');
+});
+
+it('links the empty full-page search to categories and ranks the inverse directions', () => {
+  render(<SearchContent />);
+  const box = screen.getByLabelText('جستجوی ابزارها');
+  fireEvent.change(box, { target: { value: 'پدافزارناشناخته۱۲۳' } });
+  expect(screen.getByRole('link', { name: /دسته‌بندی/ })).toHaveAttribute('href', '/topics');
+  fireEvent.change(box, { target: { value: 'عکس به PDF' } });
+  expect(screen.getAllByRole('link')[0]).toHaveAttribute('href', toPdf);
+  fireEvent.change(box, { target: { value: 'پی دی اف به تصویر' } });
+  expect(screen.getAllByRole('link')[0]).toHaveAttribute('href', toImage);
+});
+
+it('syncs the category with native history while preserving unrelated state and keeping search local', () => {
+  history.replaceState(null, '', '/tools?category=finance-tools&from=local#list');
+  const view = render(<ToolsDashboardPage />);
+  const all = () => screen.getByRole('button', { name: /همه ابزارها/ });
+  fireEvent.click(all());
+  expect(location.pathname + location.search + location.hash).toBe('/tools?from=local#list');
+  view.rerender(<ToolsDashboardPage />);
+  expect(all()).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'عکس به PDF' } });
+  expect(
+    screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/pdf-tools/'))[0],
+  ).toHaveAttribute('href', toPdf);
+  expect(location.search).toBe('?from=local');
+  fireEvent.click(screen.getByRole('button', { name: /ابزارهای تصویر/ }));
+  expect(new URL(location.href).searchParams.get('category')).toBe('image-tools');
+  history.replaceState(null, '', '/tools?category=unknown');
+  view.rerender(<ToolsDashboardPage />);
+  expect(all()).toHaveAttribute('aria-pressed', 'true');
+});

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   clearSavedFinanceCalculations,
   getSavedFinanceCalculations,
@@ -7,17 +7,25 @@ import {
 
 describe('finance saved calculations', () => {
   beforeEach(() => {
-    clearSavedFinanceCalculations();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ ok: true, scope: 'guest' })),
+    );
+    clearSavedFinanceCalculations(undefined, 'guest');
   });
 
-  it('saves and reads finance calculations from local storage', () => {
-    saveFinanceCalculation({
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+  it('saves and reads finance calculations from local storage', async () => {
+    await saveFinanceCalculation({
       tool: 'loan',
       title: 'وام سناریو ۱',
       summary: 'قسط: ۱,۰۰۰,۰۰۰ تومان',
     });
 
-    const items = getSavedFinanceCalculations();
+    const items = getSavedFinanceCalculations(undefined, 'guest');
     expect(items.length).toBe(1);
     expect(items[0]?.tool).toBe('loan');
     expect(items[0]?.title).toContain('وام');

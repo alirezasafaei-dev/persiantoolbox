@@ -1,0 +1,204 @@
+import { expect, test, type Page, type Request } from '@playwright/test';
+import { getCategories, getCategoryDisplayEntries } from '@/lib/tools-registry';
+
+const localOnly = async (page: Page, baseURL: string | undefined) => {
+  const local = new URL(baseURL ?? '');
+  expect(['localhost', '127.0.0.1', '[::1]']).toContain(local.hostname);
+  await page.context().route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== local.origin || !['HEAD', 'GET'].includes(route.request().method()))
+      return route.abort();
+    return route.continue();
+  });
+};
+const banner = (page: Page) => page.getByRole('dialog', { name: 'cookie consent' });
+const rejectFirst = async (page: Page) => {
+  await banner(page).getByRole('button', { name: 'رد همه کوکی‌ها' }).click();
+  await expect(banner(page)).toHaveCount(0);
+};
+const consent = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('pt-consent') ?? 'null') as unknown);
+
+test.use({ serviceWorkers: 'block', viewport: { width: 360, height: 800 } });
+test.beforeEach(async ({ page, baseURL }) => localOnly(page, baseURL));
+
+test('home makes online services explicit, keeps both PDF directions and links all categories', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await rejectFirst(page);
+  await expect(page.locator('#testimonials-heading')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(
+    /نرخ لحظه‌ای|بدون افت کیفیت|ثبت‌نام فقط برای ذخیره تاریخچه|همه چیز در همین صفحه می‌ماند/,
+  );
+  const grid = page.locator('section[aria-labelledby="quick-tools-heading"]');
+  for (const category of getCategories()) {
+    await expect(grid.locator(`a[href="/topics/${category.id}"]`).first()).toBeVisible();
+  }
+  const input = page.getByRole('combobox', { name: 'جستجوی ابزار' });
+  for (const [query, path] of [
+    ['عکس به پی‌دی‌اف', 'image-to-pdf'],
+    ['PDF به عکس', 'pdf-to-image'],
+  ] as const) {
+    await input.fill(query);
+    await expect(page.getByRole('option').first()).toHaveAttribute(
+      'href',
+      `/pdf-tools/convert/${path}`,
+    );
+  }
+  await input.fill('عبارت تست ناموجود۹۹۹');
+  await expect(
+    page
+      .getByRole('link', { name: /دسته‌بندی/ })
+      .filter({ visible: true })
+      .and(page.locator('a[href="/topics"]'))
+      .first(),
+  ).toBeVisible();
+  await input.press('Escape');
+  await input.fill('کدملی');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/validation-tools\/national-id$/);
+  await expect(page.locator('main h1').first()).toBeVisible();
+});
+
+test('filter history follows the URL across reload and back without sharing search text', async ({
+  page,
+}) => {
+  await page.goto('/tools?from=sample&category=finance-tools#list');
+  await rejectFirst(page);
+  const group = page.getByRole('navigation', { name: 'دسته‌بندی ابزارها' });
+  const selected = (name: RegExp) => group.getByRole('button', { name, pressed: true });
+  await expect(selected(/مالی/)).toBeVisible();
+  await group.getByRole('button', { name: /همه ابزارها/ }).click();
+  await expect(page).toHaveURL(/\/tools\?from=sample#list$/);
+  await page.locator('#tools-search').fill('عکس به PDF');
+  await expect(
+    page.locator('main a[href="/pdf-tools/convert/image-to-pdf"]').first(),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/tools\?from=sample#list$/);
+  await page.locator('#tools-search').clear();
+  await group.getByRole('button', { name: /تصویر/ }).click();
+  await expect(page).toHaveURL(/\/tools\?from=sample&category=image-tools#list$/);
+  await page.reload();
+  await expect(selected(/تصویر/)).toBeVisible();
+  await page.goBack();
+  await expect(selected(/همه ابزارها/)).toBeVisible();
+  await page.goBack();
+  await expect(selected(/مالی/)).toBeVisible();
+  await page.goForward();
+  await expect(selected(/همه ابزارها/)).toBeVisible();
+});
+
+test('a guest can update analytics on return, including in an already open tab, with ads always denied', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await expect(banner(page)).toBeVisible();
+  expect(await consent(page)).toBeNull();
+  const state = {
+    version: 'v2',
+    analytics_storage: true,
+    ad_storage: false,
+    ad_user_data: false,
+    ad_personalization: false,
+  };
+  await banner(page).getByRole('button', { name: 'پذیرش همه کوکی‌ها' }).click();
+  expect(await consent(page)).toEqual(state);
+  await page.reload();
+  await expect(
+    page.getByRole('contentinfo').last().getByRole('link', { name: 'تنظیمات کوکی‌ها' }),
+  ).toHaveAttribute('href', '/privacy#cookie-settings');
+  await page.getByRole('contentinfo').last().getByRole('link', { name: 'تنظیمات کوکی‌ها' }).click();
+  await expect(page).toHaveURL(/\/privacy#cookie-settings$/);
+  const settings = (p: Page) => p.getByRole('region', { name: 'تنظیمات کوکی‌ها' });
+  await expect(settings(page).getByRole('button', { name: /لغو رضایت تحلیل/ })).toBeVisible();
+  const second = await context.newPage();
+  await second.goto('/privacy');
+  await expect(settings(second).getByRole('button', { name: /لغو رضایت تحلیل/ })).toBeVisible();
+  await settings(page)
+    .getByRole('button', { name: /لغو رضایت تحلیل/ })
+    .click();
+  await expect(settings(second).getByRole('status')).toContainText('غیرفعال');
+  expect(await consent(second)).toEqual({ ...state, analytics_storage: false });
+  await second.reload();
+  await expect(settings(second).getByRole('status')).toContainText('غیرفعال');
+  await expect(banner(second)).toHaveCount(0);
+  await second.close();
+});
+
+test('category landings link their canonical child tools and preserve the resume redirect', async ({
+  page,
+}) => {
+  for (const [category, path] of [
+    ['text-tools', '/text-tools'],
+    ['image-tools', '/image-tools'],
+    ['writing-tools', '/writing-tools'],
+    ['validation-tools', '/validation-tools'],
+  ] as const) {
+    expect((await page.goto(path))?.ok()).toBe(true);
+    if (category === 'text-tools') await rejectFirst(page);
+    const region = page.locator('main');
+    const entries = getCategoryDisplayEntries(category).filter((t) => t.indexable);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      await expect(region.locator(`a[href="${entry.path}"]`).first()).toBeVisible();
+    }
+    await expect(region.locator('a[href="/text-tools/resume-builder"]')).toHaveCount(0);
+    await expect(region).not.toContainText(
+      /تمام ابزارهای تصویر.*آفلاین|همه ابزارهای تصویر.*آفلاین/,
+    );
+  }
+  await page.goto('/text-tools/resume-builder');
+  await expect(page).toHaveURL(/\/career-tools\/resume-builder$/);
+  await expect(page.locator('main h1').first()).toBeVisible();
+});
+for (const path of ['/blog', '/blog/free-llm-api']) {
+  test(`blog discovery waits for navigation before fetching another post or taxonomy route from ${
+    path
+  }`, async ({ page }) => {
+    const speculative: string[] = [];
+    const capture = (request: Request) => {
+      const url = new URL(request.url());
+      const h = request.headers();
+      if (
+        (url.pathname === '/blog' || url.pathname.startsWith('/blog/')) &&
+        (h['next-router-prefetch'] === '1' || h['next-router-segment-prefetch'])
+      )
+        speculative.push(url.pathname);
+    };
+    page.on('request', capture);
+    await page.setViewportSize({ width: 1440, height: 930 });
+    await page.goto(path);
+    await rejectFirst(page);
+    const main = page.locator('main');
+    const first = main.locator('a[href^="/blog/"]:visible').first();
+    await expect(first).toBeVisible();
+    await expect(main.locator('h1').first()).toBeVisible();
+    for (const fraction of [0, 0.5, 1]) {
+      await page.evaluate(
+        (f) =>
+          window.scrollTo({
+            top: f * document.documentElement.scrollHeight,
+            behavior: 'instant',
+          }),
+        fraction,
+      );
+      await page.waitForTimeout(500);
+    }
+    await first.hover();
+    await page.waitForTimeout(400);
+    page.off('request', capture);
+    expect(speculative).toEqual([]);
+    const href = await first.getAttribute('href');
+    expect(href).toMatch(/^\/blog\//);
+    await first.click();
+    await expect
+      .poll(() => decodeURIComponent(new URL(page.url()).pathname))
+      .toEqual(decodeURIComponent(href ?? ''));
+    await expect(main.locator('h1').first()).toBeVisible();
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+    await expect(first).toBeVisible();
+  });
+}

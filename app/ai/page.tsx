@@ -37,7 +37,7 @@ export default async function AiHubPage() {
           <p>{cards ? 'در حال حاضر کارتی منتشر نشده است.' : 'کاتالوگ موقتاً در دسترس نیست.'}</p>
         )}
         <nav aria-label="منابع مرتبط با هوش مصنوعی" className="flex flex-wrap gap-4">
-          <Link className="text-primary underline" href="/blog/api-key-security">
+          <Link className="text-primary underline" prefetch={false} href="/blog/api-key-security">
             راهنمای حفاظت از کلید API
           </Link>
           <Link className="text-primary underline" href="/developers/api">

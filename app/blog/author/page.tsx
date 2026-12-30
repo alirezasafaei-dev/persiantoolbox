@@ -32,7 +32,7 @@ export default function AuthorIndexPage() {
           خانه
         </Link>
         <span aria-hidden="true">/</span>
-        <Link href="/blog" className="hover:text-primary">
+        <Link prefetch={false} href="/blog" className="hover:text-primary">
           بلاگ
         </Link>
         <span aria-hidden="true">/</span>
@@ -59,6 +59,7 @@ export default function AuthorIndexPage() {
                 <div>
                   <h2 className="text-lg font-bold text-(--text-primary)">
                     <Link
+                      prefetch={false}
                       href={`/blog/author/${author.id}`}
                       className="hover:text-primary transition-colors"
                     >
@@ -75,6 +76,7 @@ export default function AuthorIndexPage() {
                   {posts.slice(0, 3).map((post) => (
                     <Link
                       key={blogPostPath(post.slug)}
+                      prefetch={false}
                       href={blogPostPath(post.slug)}
                       className="block rounded-md p-2 text-sm text-primary hover:bg-(--surface-2) transition-colors"
                     >
@@ -83,6 +85,7 @@ export default function AuthorIndexPage() {
                   ))}
                   {posts.length > 3 && (
                     <Link
+                      prefetch={false}
                       href={`/blog/author/${author.id}`}
                       className="block rounded-md p-2 text-xs font-semibold text-primary hover:bg-(--surface-2) transition-colors"
                     >

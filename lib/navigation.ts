@@ -137,6 +137,7 @@ export const footerPageLinks = [
 ];
 
 export const footerTrustLinks = [
+  { label: 'تنظیمات کوکی‌ها', href: '/privacy#cookie-settings' },
   { label: 'حریم خصوصی', href: '/privacy' },
   { label: 'شفافیت فنی', href: '/trust' },
   { label: 'قوانین', href: '/terms' },

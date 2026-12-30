@@ -1,3 +1,4 @@
+import { watchDownloadSummary } from './helpers/download-summary';
 import { readFile } from 'node:fs/promises';
 import { attribute, elementText, htmlElements } from '@/lib/seo-markup';
 import { expect, test, type Locator } from '@playwright/test';
@@ -201,23 +202,9 @@ test('downloading the image ZIP preserves separate PDF page downloads', async ({
   await expect(consent).toBeHidden();
   const history: unknown[] = [];
   const outbound: string[] = [];
-  await page.exposeFunction('captureRasterHistory', (payload: unknown) => {
-    history.push(payload);
-  });
+  const summary = await watchDownloadSummary(page);
   await page.evaluate(() => {
     document.cookie = 'pt_session=synthetic-history-fixture; Path=/; SameSite=Lax';
-    const capture = (
-      window as Window & { captureRasterHistory?: (payload: unknown) => Promise<void> }
-    ).captureRasterHistory;
-    if (!capture) throw new Error('Missing raster history capture');
-    const fetch = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      if (input === '/api/history' && init?.method === 'POST' && typeof init.body === 'string') {
-        await capture(JSON.parse(init.body));
-        return Response.json({});
-      }
-      return fetch(input, init);
-    };
   });
   expect(await page.evaluate(() => document.cookie.includes('pt_session='))).toBe(true);
   page.on('request', (request) => {
@@ -239,6 +226,7 @@ test('downloading the image ZIP preserves separate PDF page downloads', async ({
   await page.getByRole('button', { name: 'تبدیل به تصویر', exact: true }).click();
   const link = page.locator('a[download="page-1.png"]');
   const first = await downloadBytes(link);
+  history.push(await summary(/دانلود تصویر صفحه 1/));
   expect(first.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
   expect(fontResponses).toContain(
     new URL('/pdfjs/standard_fonts/FoxitSymbol.pfb', page.url()).href,
@@ -249,10 +237,12 @@ test('downloading the image ZIP preserves separate PDF page downloads', async ({
   const data = await downloadBytes(
     page.getByRole('link', { name: 'دانلود فایل ZIP', exact: true }),
   );
+  history.push(await summary(/دانلود فایل ZIP تصاویر/));
   const zip = await JSZip.loadAsync(data);
   const archived = await zip.file('page-1.png')?.async('nodebuffer');
   expect(archived?.equals(first)).toBe(true);
   expect((await downloadBytes(link)).equals(first)).toBe(true);
+  history.push(await summary(/دانلود تصویر صفحه 1/));
   const imageHistory = {
     tool: 'pdf-to-image',
     inputSummary: 'صفحه 1',

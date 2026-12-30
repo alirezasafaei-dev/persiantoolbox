@@ -145,4 +145,17 @@ describe('loan calculator workflows', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('مبلغ وام');
     expect(screen.queryByRole('button', { name: 'ذخیره محاسبه' })).toBeNull();
   });
+
+  it('immediately invalidates the displayed result and save action on editing a field', () => {
+    render(<LoanPage />);
+    setInstallment('۹');
+    click('محاسبه کن');
+    expect(screen.getByRole('button', { name: 'ذخیره محاسبه' })).toBeVisible();
+    fill(/مبلغ وام/, '۲۴۰۰۰۰۰۰');
+    expect(screen.queryByRole('button', { name: 'ذخیره محاسبه' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /دانلود نتیجه/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'کپی قسط ماهانه' })).toBeNull();
+    click('محاسبه کن');
+    expect(screen.getByRole('button', { name: 'ذخیره محاسبه' })).toBeVisible();
+  });
 });

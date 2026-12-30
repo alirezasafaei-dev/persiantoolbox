@@ -288,6 +288,7 @@ export default function BlogCard({ post, isNewest }: Props) {
   return (
     <article className="group relative overflow-hidden rounded-lg border border-(--border-light) bg-(--surface-1) shadow-subtle transition-all duration-(--motion-medium) hover:scale-[1.01] hover:shadow-strong hover:border-(--border-medium)">
       <Link
+        prefetch={false}
         href={`/blog/${post.slug}`}
         className={`relative block aspect-1200/630 overflow-hidden bg-linear-to-br ${categoryColor.gradient}`}
         aria-label={post.title}
@@ -359,7 +360,7 @@ export default function BlogCard({ post, isNewest }: Props) {
         </div>
 
         <h2 className="mt-3 text-lg font-bold text-(--text-primary)">
-          <Link href={`/blog/${post.slug}`} className="focus-ring rounded-sm">
+          <Link prefetch={false} href={`/blog/${post.slug}`} className="focus-ring rounded-sm">
             {post.title}
           </Link>
         </h2>
@@ -370,7 +371,7 @@ export default function BlogCard({ post, isNewest }: Props) {
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {visibleTags.map((tag) => (
-            <Link key={tag} href={`/blog/tag/${tag}`}>
+            <Link key={tag} prefetch={false} href={`/blog/tag/${tag}`}>
               <Tag size="sm">{tag}</Tag>
             </Link>
           ))}
@@ -384,12 +385,14 @@ export default function BlogCard({ post, isNewest }: Props) {
         <div className="mt-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
+              prefetch={false}
               href={getCategoryRoute(post.category)}
               className="text-xs text-(--text-muted) transition-colors hover:text-primary"
             >
               {categoryLabel}
             </Link>
             <Link
+              prefetch={false}
               href={`/blog/${post.slug}`}
               className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-(--color-primary-hover)"
             >

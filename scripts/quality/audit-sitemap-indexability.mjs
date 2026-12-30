@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { setTimeout as delay } from 'node:timers/promises';
+
 const args = process.argv.slice(2);
 
 const getArgValue = (flag, fallback) => {
@@ -57,9 +59,7 @@ const isBlockedByRobots = (url, disallows) => {
 };
 
 const extractCanonical = (html) => {
-  const match = html.match(
-    /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["'][^>]*>/i,
-  );
+  const match = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["'][^>]*>/i);
   return match?.[1]?.trim() ?? '';
 };
 
@@ -76,13 +76,61 @@ const hasNoindex = (html, xRobotsHeader) => {
   return robotsMeta.includes('noindex') || xRobots.includes('noindex');
 };
 
-const fetchText = async (url, options = {}) => {
-  const response = await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const text = await response.text();
-  return { response, text };
+// Every worker reserves a start immediately before fetch. A 429 changes the
+// shared deadline, including for workers already waiting for their turn.
+let nextStart = 0;
+let nextBlogStart = 0;
+let retryAt = 0;
+let stopForCooldown = false;
+const waitForStart = async (url) => {
+  const pathname = new URL(url).pathname;
+  const blog = pathname === '/blog' || pathname.startsWith('/blog/');
+  for (;;) {
+    if (stopForCooldown) throw new Error('audit stopped for Retry-After');
+    const now = Date.now();
+    const wait = Math.max(nextStart, blog ? nextBlogStart : 0, retryAt) - now;
+    if (wait <= 0) {
+      nextStart = now + 200;
+      if (blog) nextBlogStart = now + 1000;
+      return;
+    }
+    await delay(wait);
+  }
+};
+
+const recordThrottle = (response) => {
+  const header = response.headers.get('retry-after')?.trim() ?? '';
+  const now = Date.now();
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+  const wait = Number.isNaN(ms) ? 5000 : Math.max(1000, ms);
+  console.warn('[audit] 429 Retry-After pause_ms=' + wait);
+  if (wait > 60000) {
+    // Exit 2 also stops an outer workflow retry. Never shorten the cooldown.
+    stopForCooldown = true;
+  } else {
+    retryAt = Math.max(retryAt, now + wait);
+  }
+};
+
+const fetchText = async (url) => {
+  for (let attempt = 0; ; attempt++) {
+    await waitForStart(url);
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.status === 429) recordThrottle(response);
+    const text = await response.text();
+    if (response.status !== 429 || attempt > 0 || stopForCooldown) return { response, text };
+  }
+};
+
+const auditInput = async (url) => {
+  const { response, text } = await fetchText(url);
+  if (response.status !== 200 || !text.trim()) {
+    throw new Error(new URL(url).pathname + ' unavailable, status:' + response.status);
+  }
+  return text;
 };
 
 const auditUrl = async (url, disallows) => {
@@ -95,7 +143,7 @@ const auditUrl = async (url, disallows) => {
   let response;
   let text;
   try {
-    const result = await fetchText(url, { redirect: 'manual' });
+    const result = await fetchText(url);
     response = result.response;
     text = result.text;
   } catch (error) {
@@ -136,7 +184,7 @@ const runQueue = async (items, worker, concurrency) => {
   const results = [];
   let cursor = 0;
 
-  const runners = Array.from({ length: Math.max(1, concurrency) }, async () => {
+  const runners = Array.from({ length: Math.min(items.length, concurrency, 6) }, async () => {
     while (cursor < items.length) {
       const currentIndex = cursor;
       cursor += 1;
@@ -149,19 +197,35 @@ const runQueue = async (items, worker, concurrency) => {
 };
 
 const run = async () => {
+  const base = new URL(BASE_URL);
+  if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password)
+    throw new Error('invalid audit origin');
   const robotsUrl = new URL('/robots.txt', BASE_URL).toString();
   const sitemapUrl = new URL('/sitemap.xml', BASE_URL).toString();
 
-  const [{ text: robotsText }, { text: sitemapText }] = await Promise.all([
-    fetchText(robotsUrl),
-    fetchText(sitemapUrl),
-  ]);
+  if (
+    ![CONCURRENCY, TIMEOUT_MS, ...(FULL_SCAN ? [] : [LIMIT])].every(
+      (value) => Number.isSafeInteger(value) && value > 0,
+    )
+  ) {
+    throw new Error('invalid audit options');
+  }
+  const robotsText = await auditInput(robotsUrl);
+  const sitemapText = await auditInput(sitemapUrl);
 
   const disallows = parseRobotsDisallows(robotsText);
   const sitemapLocs = parseSitemapLocs(sitemapText);
+  if (!sitemapLocs.length) throw new Error('sitemap has no URLs');
+  const origin = base.origin;
+  for (const loc of sitemapLocs) {
+    const target = new URL(loc);
+    if (target.origin !== origin || target.username || target.password) {
+      throw new Error('sitemap entry outside the audit origin');
+    }
+  }
   const selectedUrls = FULL_SCAN ? sitemapLocs : sitemapLocs.slice(0, LIMIT);
 
-  console.log(`[audit] base=${BASE_URL}`);
+  console.log(`[audit] base=${origin}`);
   console.log(
     `[audit] sitemap_urls=${sitemapLocs.length} scanned=${selectedUrls.length} timeout_ms=${TIMEOUT_MS}`,
   );
@@ -189,7 +253,12 @@ const run = async () => {
   process.exitCode = 1;
 };
 
-run().catch((error) => {
+try {
+  await run();
+} catch (error) {
   console.error('[audit] failed', error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+  process.exitCode = 1;
+} finally {
+  if (stopForCooldown) process.exitCode = 2;
+  else if (retryAt > Date.now()) await delay(retryAt - Date.now());
+}

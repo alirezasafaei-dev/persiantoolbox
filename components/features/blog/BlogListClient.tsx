@@ -213,6 +213,7 @@ export default function BlogListClient({ initialPosts, totalPosts, categories, c
       {!category && categories.length > 1 && (
         <div className="flex flex-wrap gap-2">
           <Link
+            prefetch={false}
             href="/blog"
             className="rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
           >
@@ -221,6 +222,7 @@ export default function BlogListClient({ initialPosts, totalPosts, categories, c
           {categories.map((cat) => (
             <Link
               key={cat}
+              prefetch={false}
               href={getCategoryRoute(cat)}
               className="rounded-full border border-(--border-light) bg-(--surface-2) px-3 py-1 text-xs font-semibold text-(--text-secondary) hover:border-(--border-strong)"
             >
@@ -274,6 +276,7 @@ export default function BlogListClient({ initialPosts, totalPosts, categories, c
           {paginated.map((post) => (
             <Link
               key={post.slug}
+              prefetch={false}
               href={`/blog/${post.slug}`}
               className="flex items-center gap-4 rounded-lg border border-(--border-light) bg-(--surface-1) p-4 hover:border-(--border-strong) transition-colors"
             >

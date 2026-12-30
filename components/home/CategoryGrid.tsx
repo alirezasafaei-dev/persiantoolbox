@@ -3,8 +3,6 @@ import CategoryCard from '@/components/home/CategoryCard';
 import { categoryGroups, getCategoriesByGroup } from '@/lib/category-catalog';
 import { getHomeSectionCopy } from '@/lib/home-copy';
 
-const initialCategoryLimitByGroup = 2;
-
 export default function CategoryGrid() {
   const sections = getHomeSectionCopy();
 
@@ -28,7 +26,6 @@ export default function CategoryGrid() {
       <div className="space-y-8">
         {categoryGroups.map((group) => {
           const entries = getCategoriesByGroup(group.id);
-          const visibleEntries = entries.slice(0, initialCategoryLimitByGroup);
           if (entries.length === 0) {
             return null;
           }
@@ -44,11 +41,11 @@ export default function CategoryGrid() {
                   <p className="mt-1 text-sm leading-6 text-(--text-muted)">{group.description}</p>
                 </div>
                 <span className="w-fit rounded-full bg-[rgb(var(--color-success-rgb)/0.1)] px-3 py-1 text-xs font-bold text-success">
-                  همه ابزارها رایگان برای شروع
+                  شروع رایگان در مرورگر
                 </span>
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visibleEntries.map((entry) => (
+                {entries.map((entry) => (
                   <CategoryCard key={entry.id} categoryId={entry.id} />
                 ))}
               </div>

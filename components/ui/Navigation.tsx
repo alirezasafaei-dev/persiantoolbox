@@ -331,7 +331,12 @@ export default function Navigation() {
               isPathActive(pathname, item.href) ? 'text-primary' : 'text-(--text-primary)',
             ].join(' ');
             return (
-              <Link key={item.href} href={item.href} className={navLinkClass}>
+              <Link
+                key={item.href}
+                prefetch={item.href === '/blog' ? false : null}
+                href={item.href}
+                className={navLinkClass}
+              >
                 {item.label}
               </Link>
             );
@@ -582,6 +587,7 @@ export default function Navigation() {
                   {primaryNavLinks.map((item) => (
                     <Link
                       key={item.href}
+                      prefetch={item.href === '/blog' ? false : null}
                       href={item.href}
                       onClick={() => setIsMobileMenuOpen(false)}
                       className={`flex items-center gap-3 rounded-full border px-4 py-3 text-sm font-semibold transition-all duration-(--motion-fast) ${

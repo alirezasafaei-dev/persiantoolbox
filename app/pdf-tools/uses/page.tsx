@@ -108,6 +108,7 @@ export default function PdfUseCasesPage() {
               </div>
               {useCase.guide ? (
                 <Link
+                  prefetch={false}
                   href={useCase.guide.path}
                   className="inline-block text-sm font-semibold text-primary underline"
                 >
