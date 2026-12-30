@@ -211,6 +211,44 @@ for (const path of ['/blog', '/blog/free-llm-api']) {
   });
 }
 
+test('search category links wait for a click even after clearing the query', async ({ page }) => {
+  const speculative: string[] = [];
+  const categories = new Set(getCategories().map((category) => category.path));
+  // The shared /tools destination also appears in the site navigation.
+  categories.delete('/tools');
+  const capture = (request: Request) => {
+    const { pathname } = new URL(request.url());
+    const headers = request.headers();
+    if (
+      categories.has(pathname) &&
+      (headers['next-router-prefetch'] === '1' || headers['next-router-segment-prefetch'])
+    )
+      speculative.push(pathname);
+  };
+  expect(categories.has('/pdf-tools')).toBe(true);
+  page.on('request', capture);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/search');
+  await rejectFirst(page);
+  const entry = page.locator('#search-input');
+  await entry.fill('SAMPLE-EMPTY-99');
+  await expect(page.locator('main a[href="/topics"]')).toBeVisible();
+  await entry.clear();
+  const link = page
+    .getByRole('region', { name: 'ابزارها بر اساس دسته‌بندی' })
+    .locator('a[href="/pdf-tools"]');
+  await link.hover();
+  await page.waitForTimeout(600);
+  page.off('request', capture);
+  expect(speculative).toEqual([]);
+  await link.click();
+  await expect(page).toHaveURL(/\/pdf-tools$/);
+  await expect(page.locator('main h1').first()).toContainText(/PDF|پی‌دی‌اف/i);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(link).toBeVisible();
+});
+
 for (const [path, selector, result] of [
   ['/search', '#search-input', 'main p[role=status] + div a'],
   ['/tools', '#tools-search', 'main [aria-label="فهرست ابزارها"] a'],

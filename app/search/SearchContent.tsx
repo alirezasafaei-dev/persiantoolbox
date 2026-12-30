@@ -186,6 +186,7 @@ export default function SearchContent() {
                 <div className="flex items-center gap-2">
                   <span aria-hidden="true">{categoryIcons[cat.id] ?? '🔧'}</span>
                   <Link
+                    prefetch={false}
                     href={getCategoryLandingPath(cat.id)}
                     className="text-sm font-bold text-primary hover:underline"
                   >
