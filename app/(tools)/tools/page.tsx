@@ -24,8 +24,7 @@ const ToolsDashboardPage = dynamic(() =>
 
 const tool = getToolByPathOrThrow('/tools');
 const toolsHubTitle = 'همه ابزارهای آنلاین رایگان فارسی';
-const toolsHubDescription =
-  'فهرست کامل ابزارهای آنلاین رایگان فارسی برای PDF، متن، تصویر، تاریخ، محاسبات مالی، اعتبارسنجی و اسناد؛ بدون نصب نرم‌افزار.';
+const toolsHubDescription = tool.description;
 const toolCount = getIndexableTools().filter((entry) => entry.kind === 'tool').length;
 
 export const metadata = buildMetadata({
@@ -89,12 +88,12 @@ export default function ToolsDashboardRoute() {
       <div className="min-h-screen min-w-0 space-y-10 overflow-x-hidden">
         <PageHero
           title={toolsHubTitle}
-          description="ابزارهای PDF، متن، تصویر، تاریخ، محاسبات مالی، اعتبارسنجی و اسناد؛ بدون نصب نرم‌افزار و با دسترسی مستقیم."
+          description="برخی امکانات به اینترنت، ورود یا اعتبار نیاز دارند."
+          className="max-md:[&_:is(h1,p)]:mx-auto max-md:[&_:is(h1,p)]:max-w-60 max-md:[&_:is(h1,p)]:text-balance max-md:[&_h1]:min-h-16 max-md:[&_h1]:text-2xl! max-md:[&_h1]:leading-8!"
           gradient="primary"
           badges={[
-            { text: `${toolCount} ابزار قابل استفاده`, color: 'primary' },
-            { text: 'بدون ثبت‌نام اجباری', color: 'success' },
-            { text: 'پردازش محلی در ابزارهای پشتیبانی‌شده', color: 'info' },
+            { text: `${toolCount.toLocaleString('fa-IR')} ابزار`, color: 'primary' },
+            { text: 'بدون نصب', color: 'success' },
           ]}
         />
         <Suspense fallback={<ToolsDashboardFallback />}>

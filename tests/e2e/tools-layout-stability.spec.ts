@@ -77,6 +77,101 @@ for (const viewport of [
   });
 }
 
+test('keeps mobile category tap targets in place when the Persian font arrives', async ({
+  page,
+}) => {
+  let releaseFonts!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    releaseFonts = resolve;
+  });
+  let requests = 0;
+  await page.route('**/*.woff2', async (route) => {
+    requests++;
+    await pending;
+    await route.continue();
+  });
+  const categories = page.getByRole('navigation', { name: 'دسته‌بندی ابزارها' });
+  const buttons = categories.getByRole('button');
+  const settings = page
+    .getByRole('dialog', { name: 'cookie consent' })
+    .getByRole('link', { name: 'جزئیات و تغییر انتخاب' });
+  const positions = async () => {
+    const samples = [];
+    for (const width of [320, 360, 390, 412, 420, 480]) {
+      await page.setViewportSize({ width, height: 844 });
+      const link = await settings.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return {
+          fragments: el.getClientRects().length,
+          x: Math.round(rect.right),
+          y: Math.round(rect.top),
+        };
+      });
+      expect(link.fragments, `consent settings at ${width}px`).toBe(1);
+      samples.push(link);
+      samples.push(
+        await buttons.evaluateAll((elements) =>
+          elements.map((el) => {
+            const rect = el.getBoundingClientRect();
+            return [rect.x, rect.y, rect.width, rect.height].map(Math.round);
+          }),
+        ),
+      );
+    }
+    return samples;
+  };
+
+  try {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto('/tools', { waitUntil: 'domcontentloaded' });
+    await expect(buttons.first()).toBeVisible();
+    await expect(settings).toBeVisible();
+    await expect.poll(() => requests).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.fonts.status)).toBe('loading');
+    const before = await positions();
+    releaseFonts();
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+      await page.evaluate(() =>
+        Array.from(document.fonts).some(
+          (font) => font.family.includes('Vazirmatn') && font.status === 'loaded',
+        ),
+      ),
+    ).toBe(true);
+    expect(await positions()).toEqual(before);
+  } finally {
+    releaseFonts();
+  }
+});
+
+test('keeps the header home link named and clear of controls on narrow screens without web fonts', async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL('/tools', baseURL).origin;
+  await page.route('**/*', (route) => {
+    const request = route.request();
+    return new URL(request.url()).origin === origin && request.resourceType() !== 'font'
+      ? route.continue()
+      : route.abort();
+  });
+  await page.goto('/tools', { waitUntil: 'load' });
+  const home = page.getByRole('banner').locator('a[href="/"]').first();
+  for (const width of [320, 360, 390, 412, 420, 480]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(home).toBeVisible();
+    const overflow = await home.evaluate((link) => {
+      const label = document.createRange();
+      label.selectNodeContents(link);
+      const bounds = link.getBoundingClientRect();
+      const rect = label.getBoundingClientRect();
+      return Math.max(bounds.left - rect.left, rect.right - bounds.right, 0);
+    });
+    expect.soft(overflow, `brand at ${width}px`).toBeLessThanOrEqual(1);
+    await expect.soft(home, `home link at ${width}px`).toHaveAccessibleName(/جعبه ابزار فارسی/);
+  }
+});
+
 for (const path of [
   '/blog',
   '/topics/seo-tools',

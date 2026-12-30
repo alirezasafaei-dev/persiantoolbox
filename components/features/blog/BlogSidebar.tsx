@@ -111,6 +111,7 @@ export default function BlogSidebar({ tags }: Props) {
             {recommendedPosts.map((post, index) => (
               <li key={blogPostPath(post.slug)}>
                 <Link
+                  prefetch={false}
                   href={blogPostPath(post.slug)}
                   className="group flex gap-3 rounded-sm p-1 text-right transition-colors hover:bg-(--surface-2)"
                 >
@@ -138,6 +139,7 @@ export default function BlogSidebar({ tags }: Props) {
           {sortedCategories.map((cat) => (
             <li key={cat.name}>
               <Link
+                prefetch={false}
                 href={getCategoryRoute(cat.hrefCategory)}
                 className="flex items-center justify-between rounded-sm px-2 py-1.5 text-xs text-(--text-secondary) hover:bg-(--surface-2) hover:text-(--text-primary) transition-colors"
               >
@@ -160,6 +162,7 @@ export default function BlogSidebar({ tags }: Props) {
           {tagsWithCount.map(({ tag, count }) => (
             <Link
               key={tag}
+              prefetch={false}
               href={`/blog/tag/${tag}`}
               className="inline-flex items-center gap-1 rounded-full bg-(--surface-2) px-2 py-0.5 text-xs text-(--text-muted) transition-colors hover:bg-primary/10 hover:text-primary"
             >

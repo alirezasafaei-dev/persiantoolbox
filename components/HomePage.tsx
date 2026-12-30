@@ -42,16 +42,6 @@ import {
 import { getHomePack3FaqAnswer } from '@/lib/pricing/pricingSnippets';
 import homeStyles from '@/components/home/HomeRefresh.module.css';
 
-const LazyTestimonials = dynamic(() => import('@/components/home/TestimonialsSection'), {
-  loading: () => (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="h-32 animate-pulse rounded-lg bg-(--surface-1)" />
-      ))}
-    </div>
-  ),
-});
-
 const LazyBlogPreview = dynamic(() => import('@/components/home/BlogPreviewSection'), {
   loading: () => <div className="h-64 animate-pulse rounded-lg bg-(--surface-1)" />,
 });
@@ -182,7 +172,7 @@ export default async function HomePage() {
     {
       question: 'آیا برای استفاده باید ثبت‌نام کنم؟',
       answer:
-        'خیر. می‌توانید بلافاصله از ابزارها استفاده کنید؛ ثبت‌نام فقط برای ذخیره تاریخچه و مزایای حساب است.',
+        'برای شروع بیشتر ابزارها نیازی به ثبت‌نام ندارید. خرید، مدیریت اشتراک و استفاده از اعتبار خروجی به ورود نیاز دارند.',
     },
     {
       question: 'آیا ابزارها روی موبایل کار می‌کنند؟',
@@ -592,7 +582,6 @@ export default async function HomePage() {
         FREE_TOOLS_DISPLAY_LABEL={FREE_TOOLS_DISPLAY_LABEL}
       />
 
-      <LazyTestimonials />
       <LazyBlogPreview />
       <LazyFAQ items={homeFaq} />
     </div>

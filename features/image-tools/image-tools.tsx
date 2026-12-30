@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { getCategoryLinks } from '@/lib/category-catalog';
 import Image from 'next/image';
 import { AsyncState, Button, Card, EmptyState, ProgressBar } from '@/components/ui';
 import PageHero from '@/shared/ui/PageHero';
@@ -24,6 +25,23 @@ import type {
   ImageOutputFormat,
   ImageQueueItem,
 } from './types/image-tools';
+
+const editorIcons: Record<string, string> = {
+  'image-format-converter': '🔄',
+  'image-background-remover': '✂️',
+  'rotate-image': '↩️',
+  'resize-image': '📐',
+  'text-on-image': '✍️',
+  'persian-ocr': '🔍',
+};
+const imageLinks = getCategoryLinks('image-tools').map(({ id, title, description, path }) => ({
+  href: path,
+  icon: editorIcons[id] ?? '🖼️',
+  label: `شروع ${title}`,
+  title: id === 'persian-ocr' ? 'استخراج متن از عکس (OCR)' : title,
+  description:
+    id === 'persian-ocr' ? 'خواندن متن فارسی و انگلیسی در مرورگر و بازبینی نتیجه' : description,
+}));
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const MAX_FILES = 8;
@@ -331,20 +349,7 @@ export default function ImageToolsPage() {
               href: '#compress',
               label: 'رفتن به بخش فشرده‌سازی تصویر',
             },
-            {
-              title: 'تبدیل فرمت تصویر',
-              description: 'تصاویر را بین فرمت‌های JPG، PNG، WebP تبدیل کنید',
-              icon: '🔄',
-              href: '/image-tools/image-format-converter',
-              label: 'شروع تبدیل فرمت تصویر',
-            },
-            {
-              title: 'حذف پس‌زمینه',
-              description: 'زمینهٔ یک‌دست متصل به لبه‌های تصویر را شفاف کنید',
-              icon: '✂️',
-              href: '/image-tools/image-background-remover',
-              label: 'شروع حذف پس‌زمینه تصویر',
-            },
+            ...imageLinks,
           ].map((tool) => (
             <a
               key={tool.title}

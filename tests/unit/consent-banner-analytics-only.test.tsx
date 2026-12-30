@@ -86,6 +86,50 @@ describe('analytics banner never grants advertising consent', () => {
     }
   });
 
+  it.each([
+    { top: 96, margin: 96, scroll: 0 },
+    { top: -25, margin: 0, scroll: 0 },
+    { top: 635, margin: 96, scroll: 539 },
+    { top: 635, margin: 0, scroll: 549 },
+  ])(
+    'keeps the start of a tall focused region above the banner and below the header ($top, $margin)',
+    ({ top, margin, scroll }) => {
+      const move = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      const frame = vi.spyOn(window, 'requestAnimationFrame');
+      const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+      try {
+        render(
+          <>
+            <header role="banner" />
+            <section aria-label="Receipts" tabIndex={-1} style={{ scrollMarginTop: margin }}>
+              <h3>Receipts</h3>
+            </section>
+            <ConsentBanner />
+          </>,
+        );
+        const region = screen.getByRole('region', { name: 'Receipts' });
+        const dialog = screen.getByRole('dialog');
+        const header = screen.getByRole('banner');
+        rect.mockImplementation(function (this: HTMLElement) {
+          if (this === dialog) return new DOMRect(0, 620, 400, 220);
+          if (this === region) return new DOMRect(20, top, 300, 2163);
+          if (this === header) return new DOMRect(0, 0, 400, 78);
+          return new DOMRect();
+        });
+
+        region.focus();
+        frame.mock.lastCall?.[0](0);
+        expect(region).toHaveFocus();
+        if (scroll) expect(move).toHaveBeenCalledWith({ top: scroll, behavior: 'instant' });
+        else expect(move).not.toHaveBeenCalled();
+      } finally {
+        rect.mockRestore();
+        frame.mockRestore();
+        move.mockRestore();
+      }
+    },
+  );
+
   it('reveals obscured page focus and leaves consent and unobscured focus alone', () => {
     const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
     const frame = vi.spyOn(window, 'requestAnimationFrame');

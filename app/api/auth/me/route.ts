@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { isFeatureEnabled } from '@/lib/features/availability';
 import { disabledApiResponse } from '@/lib/server/feature-flags';
@@ -17,6 +18,17 @@ export async function GET(request: Request) {
 
   try {
     const user = await getUserFromRequest(request);
+    const include = new URL(request.url).searchParams.get('include');
+    if (include === 'browser-storage') {
+      // Only a local storage namespace. Never accepted for authentication or authorisation.
+      const scope = user
+        ? createHash('sha256').update(`finance:${user.id}`).digest('hex')
+        : 'guest';
+      return NextResponse.json(
+        { ok: true, scope },
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
     if (!user) {
       return NextResponse.json({ ok: false, error: 'NOT_AUTHENTICATED' }, { status: 401 });
     }
@@ -28,7 +40,7 @@ export async function GET(request: Request) {
     });
     const { passwordHash: _pw, ...safeUser } = user;
     void _pw;
-    if (new URL(request.url).searchParams.get('include') !== 'subscription') {
+    if (include !== 'subscription') {
       return NextResponse.json({ ok: true, user: safeUser });
     }
 

@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
+import { useToolSearchQuery } from '@/shared/hooks/useToolSearchQuery';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, EmptyState } from '@/components/ui';
@@ -24,22 +25,12 @@ const iconByCategory: Record<string, string> = {
   'seo-tools': '🔎',
 };
 
-const allTools = getIndexableTools()
-  .filter((tool) => tool.kind === 'tool')
-  .map((tool) => ({
-    id: tool.id,
-    title: tool.title.replace(' - جعبه ابزار فارسی', ''),
-    description: tool.description,
-    path: tool.path,
-    categoryId: tool.category?.id ?? 'other',
-    categoryName: tool.category?.name ?? 'سایر ابزارها',
-    icon: iconByCategory[tool.category?.id ?? ''] ?? '🛠️',
-  }));
+const allTools = getIndexableTools().filter((tool) => tool.kind === 'tool');
 
 const categoryOptions = [
   { id: 'all', name: 'همه ابزارها', icon: '🧰' },
   ...getCategories()
-    .filter((category) => allTools.some((tool) => tool.categoryId === category.id))
+    .filter((category) => allTools.some((tool) => tool.category?.id === category.id))
     .map((category) => ({
       id: category.id,
       name: category.name,
@@ -47,15 +38,45 @@ const categoryOptions = [
     })),
 ];
 
-function normalizeSearch(value: string): string {
-  return value.trim().toLocaleLowerCase('fa-IR').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+// A second Back action can reach the browser before the router has committed
+// the previous transition. Read the actual address on each traversal.
+const categoryChanged = 'pt-tools-category-changed';
+
+function subscribeToCategory(onChange: () => void) {
+  window.addEventListener('popstate', onChange);
+  window.addEventListener('pageshow', onChange);
+  window.addEventListener(categoryChanged, onChange);
+  return () => {
+    window.removeEventListener('popstate', onChange);
+    window.removeEventListener('pageshow', onChange);
+    window.removeEventListener(categoryChanged, onChange);
+  };
+}
+
+function browserCategory() {
+  return new URLSearchParams(window.location.search).get('category');
 }
 
 export default function ToolsDashboardPage() {
   const searchParams = useSearchParams();
-  const initialCategory = searchParams.get('category') ?? 'all';
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
-  const [query, setQuery] = useState('');
+  const requested = useSyncExternalStore(subscribeToCategory, browserCategory, () =>
+    searchParams.get('category'),
+  );
+  const selectedCategory = categoryOptions.find((item) => item.id === requested)?.id ?? 'all';
+  function setSelectedCategory(id: string) {
+    const url = new URL(window.location.href);
+    if (id === 'all') {
+      url.searchParams.delete('category');
+    } else {
+      url.searchParams.set('category', id);
+    }
+    if (url.href !== window.location.href) {
+      window.history.pushState(null, '', url.pathname + url.search + url.hash);
+      window.dispatchEvent(new Event(categoryChanged));
+    }
+  }
+
+  const { query, setQuery, inputRef } = useToolSearchQuery();
   const filteredSpecialists = useMemo(() => {
     if (selectedCategory !== 'all') {
       return [];
@@ -64,13 +85,17 @@ export default function ToolsDashboardPage() {
   }, [query, selectedCategory]);
 
   const filteredTools = useMemo(() => {
-    const normalizedQuery = normalizeSearch(query);
-    return allTools.filter((tool) => {
-      const matchesCategory = selectedCategory === 'all' || tool.categoryId === selectedCategory;
-      const searchable = normalizeSearch(`${tool.title} ${tool.description} ${tool.categoryName}`);
-      const matchesSearch = !normalizedQuery || searchable.includes(normalizedQuery);
-      return matchesCategory && matchesSearch;
-    });
+    const tools =
+      selectedCategory === 'all'
+        ? allTools
+        : allTools.filter((tool) => tool.category?.id === selectedCategory);
+    const matches = query.trim() ? searchTools(tools, query, tools.length) : tools;
+    return matches.map((tool) => ({
+      ...tool,
+      title: tool.title.replace(' - جعبه ابزار فارسی', ''),
+      categoryName: tool.category?.name ?? 'سایر ابزارها',
+      icon: iconByCategory[tool.category?.id ?? ''] ?? '🛠️',
+    }));
   }, [query, selectedCategory]);
 
   return (
@@ -83,14 +108,16 @@ export default function ToolsDashboardPage() {
           جست‌وجوی ابزار
         </label>
         <input
+          ref={inputRef}
           id="tools-search"
+          autoComplete="off"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="مثلاً PDF، محاسبه حقوق، تبدیل تاریخ یا کد ملی"
           className="min-w-0 w-full rounded-md border border-(--border-light) bg-(--surface-2) px-4 py-3 text-(--text-primary) outline-hidden transition-colors placeholder:text-(--text-muted) focus:border-primary"
         />
-        <p className="mt-2 text-xs text-(--text-muted)" aria-live="polite">
+        <p className="mt-2 text-xs text-(--text-muted) max-sm:min-h-8" aria-live="polite">
           {filteredSpecialists.length > 0 && `${filteredSpecialists.length} بخش تخصصی و `}
           {filteredTools.length} ابزار نمایش داده می‌شود.
         </p>
@@ -98,7 +125,7 @@ export default function ToolsDashboardPage() {
 
       <nav
         aria-label="دسته‌بندی ابزارها"
-        className="flex min-w-0 max-w-full flex-wrap gap-2 md:grid md:grid-cols-3 xl:grid-cols-4"
+        className="grid min-w-0 max-w-full grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4"
       >
         {categoryOptions.map((category) => (
           <button
@@ -106,7 +133,7 @@ export default function ToolsDashboardPage() {
             key={category.id}
             onClick={() => setSelectedCategory(category.id)}
             aria-pressed={selectedCategory === category.id}
-            className={`max-w-full wrap-break-word rounded-full px-4 py-2 text-sm font-semibold whitespace-normal transition-all duration-(--motion-fast) ${
+            className={`min-w-0 max-w-full wrap-break-word rounded-2xl px-2 py-2 text-sm font-semibold whitespace-normal transition-colors duration-(--motion-fast) max-md:min-h-15 md:rounded-full md:px-4 ${
               selectedCategory === category.id
                 ? 'bg-primary text-(--text-inverted) shadow-medium'
                 : 'border border-(--border-light) bg-(--surface-1) text-(--text-primary) hover:bg-(--bg-subtle)'
@@ -150,6 +177,7 @@ export default function ToolsDashboardPage() {
               className="group min-w-0 h-full transition-all duration-(--motion-medium) hover:-translate-y-1 hover:shadow-strong"
             >
               <Link
+                prefetch={false}
                 href={tool.path}
                 className="flex min-w-0 h-full flex-col p-6"
                 aria-label={`استفاده از ${tool.title}`}
@@ -191,18 +219,23 @@ export default function ToolsDashboardPage() {
         </section>
       )}
       {filteredTools.length === 0 && filteredSpecialists.length === 0 && (
-        <EmptyState
-          icon="🔍"
-          title="ابزاری پیدا نشد"
-          description="عبارت جست‌وجو یا دسته‌بندی را تغییر دهید."
-          action={{
-            label: 'پاک‌کردن فیلترها',
-            onClick: () => {
-              setQuery('');
-              setSelectedCategory('all');
-            },
-          }}
-        />
+        <div className="space-y-3 text-center">
+          <EmptyState
+            icon="🔍"
+            title="ابزاری پیدا نشد"
+            description="عبارت جست‌وجو یا دسته‌بندی را تغییر دهید."
+            action={{
+              label: 'پاک‌کردن فیلترها',
+              onClick: () => {
+                setQuery('');
+                setSelectedCategory('all');
+              },
+            }}
+          />
+          <Link prefetch={false} href="/topics" className="text-primary underline">
+            دسته‌بندی ابزارها
+          </Link>
+        </div>
       )}
     </div>
   );

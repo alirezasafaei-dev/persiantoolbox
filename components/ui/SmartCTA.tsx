@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import Button from '@/shared/ui/Button';
+import { getButtonClasses } from '@/shared/ui/buttonStyles';
 import { FREE_TOOLS_DISPLAY_LABEL } from '@/lib/tools-registry';
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/shared/analytics/events';
 import {
@@ -52,7 +52,7 @@ function getCtaContent(): Record<Exclude<SmartCtaVariant, null>, CtaContent> {
     account: {
       icon: '🧰',
       title: 'حساب کاربری بسازید',
-      description: 'نتایج محاسبات خود را ذخیره و مدیریت کنید.',
+      description: 'برای پیگیری پرداخت‌ها و مدیریت اشتراک وارد حساب شوید.',
       href: '/account',
       buttonLabel: 'ثبت‌نام رایگان',
       dismissLabel: 'بعداً',
@@ -61,7 +61,7 @@ function getCtaContent(): Record<Exclude<SmartCtaVariant, null>, CtaContent> {
     premium: {
       icon: '⭐',
       title: 'پریمیوم شوید!',
-      description: 'با اشتراک پریمیوم به تمام ابزارها بدون محدودیت دسترسی داشته باشید.',
+      description: 'برای دریافت خروجی حرفه‌ای، امکانات اشتراک و بسته‌های اعتباری را مقایسه کنید.',
       href: '/pricing',
       buttonLabel: 'مشاهده پلن‌ها',
       dismissLabel: 'نه متشکرم',
@@ -100,13 +100,14 @@ function SmartCtaCard({
             <div className="mt-3 flex items-center gap-2">
               <Link
                 href={content.href}
+                className={getButtonClasses({ size: 'sm' })}
                 onClick={() =>
                   trackAnalyticsEvent(ANALYTICS_EVENTS.CTA_CLICK, {
                     location: content.analyticsLocation,
                   })
                 }
               >
-                <Button size="sm">{content.buttonLabel}</Button>
+                {content.buttonLabel}
               </Link>
               <button
                 type="button"
@@ -300,23 +301,24 @@ export function ExitIntentPopup() {
           <div className="flex flex-col gap-2 pt-2">
             <Link
               href="/tools"
+              className={getButtonClasses({ fullWidth: true })}
               onClick={() => {
                 handleDismiss();
                 trackAnalyticsEvent(ANALYTICS_EVENTS.CTA_CLICK, { location: 'exit-popup' });
               }}
             >
-              <Button fullWidth>مشاهده همه ابزارها</Button>
+              مشاهده همه ابزارها
             </Link>
             <Link
+              prefetch={false}
               href="/blog"
+              className={getButtonClasses({ fullWidth: true, variant: 'secondary' })}
               onClick={() => {
                 handleDismiss();
                 trackAnalyticsEvent(ANALYTICS_EVENTS.CTA_CLICK, { location: 'exit-popup' });
               }}
             >
-              <Button variant="secondary" fullWidth>
-                مقالات آموزشی
-              </Button>
+              مقالات آموزشی
             </Link>
           </div>
           <button

@@ -1,9 +1,11 @@
 'use client';
 
 import { getIndexableTools, getCategories } from '@/lib/tools-registry';
+import { getCategoryLandingPath } from '@/lib/category-catalog';
 import { searchTools } from '@/lib/tool-search';
 import Link from 'next/link';
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
+import { useToolSearchQuery } from '@/shared/hooks/useToolSearchQuery';
 
 const categoryIcons: Record<string, string> = {
   'pdf-tools': '📄',
@@ -19,7 +21,7 @@ const categoryIcons: Record<string, string> = {
 };
 
 export default function SearchContent() {
-  const [searchQuery, setSearchQuery] = useState('');
+  const { query: searchQuery, setQuery: setSearchQuery, inputRef } = useToolSearchQuery();
   const indexableTools = useMemo(() => getIndexableTools(), []);
   const categories = useMemo(() => getCategories(), []);
 
@@ -81,7 +83,9 @@ export default function SearchContent() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="چه ابزاری نیاز دارید؟ تایپ کنید... (مثال: محاسبه حقوق، PDF، OCR)"
             className="w-full rounded-md border border-(--border-light) bg-(--surface-1) ps-12 pe-4 py-3.5 text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--border-strong) focus:outline-hidden focus:ring-2 focus:ring-primary transition-colors"
+            ref={inputRef}
             id="search-input"
+            autoComplete="off"
             aria-describedby="search-hint"
           />
           {searchQuery ? (
@@ -112,9 +116,15 @@ export default function SearchContent() {
           className="rounded-md border border-(--border-light) bg-(--surface-1) px-6 py-8 text-center"
           role="status"
         >
-          <p className="text-(--text-secondary)">نتیجه‌ای برای «{searchQuery}» پیدا نشد</p>
+          <p className="text-(--text-secondary) wrap-anywhere">
+            نتیجه‌ای برای «{searchQuery}» پیدا نشد
+          </p>
           <p className="mt-2 text-sm text-(--text-muted)">
-            لطفاً با کلمات کلیدی دیگری امتحان کنید یا از دسته‌بندی‌های زیر استفاده کنید
+            عبارت دیگری بنویسید یا{' '}
+            <Link prefetch={false} href="/topics" className="text-primary underline">
+              دسته‌بندی ابزارها
+            </Link>{' '}
+            را ببینید.
           </p>
         </div>
       ) : null}
@@ -152,6 +162,7 @@ export default function SearchContent() {
               {indexableTools.slice(0, 6).map((tool) => (
                 <Link
                   key={tool.path}
+                  prefetch={false}
                   href={tool.path}
                   className="group rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3 hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)] transition-all"
                 >
@@ -175,7 +186,11 @@ export default function SearchContent() {
               <div key={cat.id} className="space-y-3">
                 <div className="flex items-center gap-2">
                   <span aria-hidden="true">{categoryIcons[cat.id] ?? '🔧'}</span>
-                  <Link href={cat.path} className="text-sm font-bold text-primary hover:underline">
+                  <Link
+                    prefetch={false}
+                    href={getCategoryLandingPath(cat.id)}
+                    className="text-sm font-bold text-primary hover:underline"
+                  >
                     {cat.name}
                   </Link>
                 </div>
@@ -183,6 +198,7 @@ export default function SearchContent() {
                   {cat.tools.map((tool) => (
                     <Link
                       key={tool.path}
+                      prefetch={false}
                       href={tool.path}
                       className="group rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3 hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)] transition-all"
                     >
@@ -210,6 +226,7 @@ export default function SearchContent() {
             {filteredTools.map((tool) => (
               <Link
                 key={tool.path}
+                prefetch={false}
                 href={tool.path}
                 className="group rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3 hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)] transition-all"
               >

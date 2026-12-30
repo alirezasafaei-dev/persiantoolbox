@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 import { getUserFromRequest } from '@/lib/server/auth';
 import { cookies } from 'next/headers';
 import FinancialDashboard from '@/components/features/finance/FinancialDashboard';
-import SiteShell from '@/components/ui/SiteShell';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -25,10 +24,8 @@ export default async function FinancialDashboardPage() {
   }
 
   return (
-    <SiteShell>
-      <div className="container mx-auto px-4 py-8">
-        <FinancialDashboard />
-      </div>
-    </SiteShell>
+    <div className="container mx-auto px-4 py-8">
+      <FinancialDashboard />
+    </div>
   );
 }

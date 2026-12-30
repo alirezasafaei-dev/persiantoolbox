@@ -18,6 +18,7 @@ export default function RelatedPosts({ posts }: Props) {
         {posts.map((post) => (
           <Link
             key={post.slug}
+            prefetch={false}
             href={`/blog/${post.slug}`}
             className="group flex flex-col rounded-md border border-(--border-light) bg-(--surface-2) p-4 transition-all hover:border-primary/30 hover:shadow-subtle"
           >

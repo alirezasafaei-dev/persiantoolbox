@@ -94,7 +94,9 @@ test('real account receipts: retry, page history, isolation and PDF download wit
     });
     await page.goto('/account');
     const cookie = page.getByRole('button', { name: 'رد همه کوکی‌ها', exact: true });
-    if (await cookie.isVisible()) await cookie.click();
+    await expect(cookie).toBeVisible();
+    await cookie.click();
+    await expect(cookie).toBeHidden();
     await expect(
       page.getByRole('button', { name: 'تلاش دوباره برای دریافت پرداخت‌ها' }),
     ).toBeVisible();
@@ -165,6 +167,32 @@ test('real account receipts: retry, page history, isolation and PDF download wit
     await expect(page).toHaveURL(/\/account#payment-history$/);
     await expect(confirmed).toBeVisible();
     await expect(page.locator('#payment-history h3')).toBeInViewport();
+    // A choice can disappear in another tab after the full ledger has loaded.
+    // Reopening the consent banner must not scroll to the bottom of the region.
+    const other = await page.context().newPage();
+    try {
+      await other.goto('/robots.txt');
+      await other.evaluate(() => localStorage.removeItem('pt-consent'));
+    } finally {
+      await other.close();
+    }
+    await expect(page.getByRole('dialog', { name: 'cookie consent' })).toBeVisible();
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+    await expect(page.locator('#payment-history')).toBeFocused();
+    await expect(page.locator('#payment-history h3')).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.locator('#payment-history h3').evaluate((heading) => {
+        const box = heading.getBoundingClientRect();
+        return heading.contains(
+          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+        );
+      }),
+    ).toBe(true);
     await expect(page.getByText(foreignPayment, { exact: true })).toHaveCount(0);
     expect(mutations).toEqual([]);
     const counts = await client.query('SELECT COUNT(*)::int AS n FROM payments WHERE user_id=$1', [

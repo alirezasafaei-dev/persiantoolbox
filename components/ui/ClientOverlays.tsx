@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import { useAnalyticsChoice } from '@/shared/consent/useAnalyticsChoice';
 import ScrollToTop from '@/components/ui/ScrollToTop';
 
 const SmartCTA = dynamic(() => import('@/components/ui/SmartCTA').then((m) => m.SmartCTA), {
@@ -15,17 +16,19 @@ const ConsentBanner = dynamic(() => import('@/components/ui/ConsentBanner'), { s
 const QuickToolsFAB = dynamic(() => import('@/components/ui/QuickToolsFAB'), { ssr: false });
 
 export default function ClientOverlays() {
+  const choice = useAnalyticsChoice();
+  const decisionMade = choice === 'granted' || choice === 'denied';
   const isChatWorkspace = usePathname() === '/ai/chat';
   return (
     <>
-      {!isChatWorkspace && (
+      {!isChatWorkspace && decisionMade ? (
         <>
           <SmartCTA />
           <ExitIntentPopup />
           <ScrollToTop />
           <QuickToolsFAB />
         </>
-      )}
+      ) : null}
       <ConsentBanner />
     </>
   );

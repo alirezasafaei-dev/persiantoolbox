@@ -80,7 +80,7 @@ export default async function BlogTagPage({ params }: PageProps) {
       <BreadcrumbSchema items={breadcrumbItems} />
       <section className="space-y-3">
         <nav className="flex items-center gap-2 text-xs text-(--text-muted)">
-          <Link href="/blog" className="hover:text-primary">
+          <Link prefetch={false} href="/blog" className="hover:text-primary">
             بلاگ
           </Link>
           <span aria-hidden="true">/</span>
@@ -101,6 +101,7 @@ export default async function BlogTagPage({ params }: PageProps) {
           {relatedTags.map((item) => (
             <Link
               key={item.tag}
+              prefetch={false}
               href={`/blog/tag/${encodeURIComponent(item.tag)}`}
               className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                 item.tag === tag

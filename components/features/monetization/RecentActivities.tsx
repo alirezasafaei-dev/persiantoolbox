@@ -21,22 +21,25 @@ export default function RecentActivities({ recentActivities }: RecentActivitiesP
   return (
     <section>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-bold text-(--text-primary)">فعالیت اخیر</h2>
-        <Link href="/history" className="text-xs font-semibold text-primary hover:underline">
-          مشاهده همه
-        </Link>
+        <h3 className="text-lg font-bold text-(--text-primary)">آخرین بازدیدهای ثبت‌شده</h3>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5">
         {recentActivities.map((activity, index) => (
           <Link
             key={`${activity.path}-${index}`}
             href={activity.path}
-            className="rounded-lg border border-(--border-light) bg-(--surface-1) px-4 py-3 hover:bg-(--surface-2) hover:border-primary/30 transition-all duration-(--motion-normal)"
+            prefetch={false}
+            className="min-w-0 rounded-lg border border-(--border-light) bg-(--surface-1) px-4 py-3 hover:bg-(--surface-2) hover:border-primary/30 transition-all duration-(--motion-normal)"
           >
-            <div className="text-sm font-semibold text-(--text-primary) truncate">
+            <div className="text-sm font-semibold text-(--text-primary) wrap-anywhere">
               {activity.name}
             </div>
-            <div className="text-xs text-(--text-muted) mt-1">{formatDate(activity.timestamp)}</div>
+            <time
+              className="block text-xs text-(--text-muted) mt-1"
+              dateTime={new Date(activity.timestamp).toISOString()}
+            >
+              {formatDate(activity.timestamp)}
+            </time>
           </Link>
         ))}
       </div>

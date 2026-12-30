@@ -72,7 +72,11 @@ export default function DiscoverCatalogSections({ cards }: { cards: readonly Cat
                     منبع رسمی <bdi>{tool.name}</bdi>
                   </a>
                   {tool.guideSlug ? (
-                    <Link className="text-primary underline" href={`/blog/${tool.guideSlug}`}>
+                    <Link
+                      className="text-primary underline"
+                      prefetch={false}
+                      href={`/blog/${tool.guideSlug}`}
+                    >
                       راهنمای <bdi>{tool.name}</bdi>
                     </Link>
                   ) : null}

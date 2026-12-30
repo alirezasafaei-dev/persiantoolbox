@@ -39,6 +39,7 @@ export default function BlogSeries({ series, currentSlug }: Props) {
           return (
             <li key={blogPostPath(post.slug)}>
               <Link
+                prefetch={false}
                 href={blogPostPath(post.slug)}
                 className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${
                   isCurrent
@@ -70,6 +71,7 @@ export default function BlogSeries({ series, currentSlug }: Props) {
       <div className="flex items-center justify-between pt-2 border-t border-(--border-light)">
         {series.prevPost ? (
           <Link
+            prefetch={false}
             href={blogPostPath(series.prevPost.slug)}
             className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-(--color-primary-hover)"
           >
@@ -81,6 +83,7 @@ export default function BlogSeries({ series, currentSlug }: Props) {
         )}
         {series.nextPost ? (
           <Link
+            prefetch={false}
             href={blogPostPath(series.nextPost.slug)}
             className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-(--color-primary-hover)"
           >

@@ -31,6 +31,7 @@ export default function AddressFaToEnRoute() {
           Street Valiasr, No. 12, Tehran, Tehran, Iran
         </p>
         <Link
+          prefetch={false}
           href="/blog/2026-06-27-address-converter-guide"
           className="inline-block text-sm font-semibold text-primary underline underline-offset-4"
         >

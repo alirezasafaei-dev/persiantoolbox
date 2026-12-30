@@ -9,7 +9,7 @@ import {
   formatDateShort,
   loadNotificationPrefs,
   saveNotificationPrefs,
-  NOTIFICATION_STORAGE_KEY,
+  preferenceKey,
   type HistoryEntry,
   type UsageData,
 } from '@/components/features/monetization/account-utils';
@@ -178,27 +178,30 @@ describe('Account Page Utilities', () => {
     });
 
     it('loadNotificationPrefs returns defaults when empty', () => {
-      const prefs = loadNotificationPrefs();
+      const prefs = loadNotificationPrefs('fixture');
       expect(prefs.emailNotifications).toBe(true);
       expect(prefs.historyReminders).toBe(true);
       expect(prefs.pushNotifications).toBe(false);
     });
 
     it('saveNotificationPrefs persists and loadNotificationPrefs reads', () => {
-      saveNotificationPrefs({
-        emailNotifications: false,
-        historyReminders: false,
-        pushNotifications: true,
-      });
-      const prefs = loadNotificationPrefs();
+      saveNotificationPrefs(
+        {
+          emailNotifications: false,
+          historyReminders: false,
+          pushNotifications: true,
+        },
+        'fixture',
+      );
+      const prefs = loadNotificationPrefs('fixture');
       expect(prefs.emailNotifications).toBe(false);
       expect(prefs.historyReminders).toBe(false);
       expect(prefs.pushNotifications).toBe(true);
     });
 
     it('handles corrupted localStorage gracefully', () => {
-      localStorage.setItem(NOTIFICATION_STORAGE_KEY, 'invalid json{{{');
-      const prefs = loadNotificationPrefs();
+      localStorage.setItem(preferenceKey('fixture'), 'invalid json{{{');
+      const prefs = loadNotificationPrefs('fixture');
       expect(prefs.emailNotifications).toBe(true);
     });
   });

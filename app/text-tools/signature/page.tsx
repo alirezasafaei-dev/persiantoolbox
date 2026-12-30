@@ -63,6 +63,7 @@ export default function SignaturePage() {
           </p>
           <Link
             className="inline-flex min-h-11 items-center font-semibold text-(--color-info) underline underline-offset-4"
+            prefetch={false}
             href="/blog/2026-06-12-signature-tool-guide"
           >
             راهنمای درج تصویر امضا در Word و بررسی پس‌زمینه

@@ -79,6 +79,7 @@ export default function DateDifferenceRoute() {
             هیچ‌کدام از این دو شمارش، تعطیلات را از بازه کم نمی‌کند. برای ثبت مدت پروژه یا سابقهٔ
             همکاری، نمونه‌های{' '}
             <Link
+              prefetch={false}
               href="/blog/calculate-date-difference-for-projects-and-hr"
               className="font-semibold text-primary underline underline-offset-4"
             >

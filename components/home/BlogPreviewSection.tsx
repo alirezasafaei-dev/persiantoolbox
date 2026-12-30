@@ -22,6 +22,7 @@ export default function BlogPreviewSection() {
           مقاله‌های آموزشی، راهنماها و نکات کاربردی
         </p>
         <Link
+          prefetch={false}
           href="/blog"
           className="text-sm font-semibold text-[var(--color-primary)] transition-opacity hover:opacity-80"
         >
@@ -33,6 +34,7 @@ export default function BlogPreviewSection() {
         {posts.map((post, index) => (
           <Link
             key={blogPostPath(post.slug)}
+            prefetch={false}
             href={blogPostPath(post.slug)}
             className="group flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-light)] bg-[var(--surface-1)] p-5 transition-all duration-200 hover:-translate-y-1 hover:border-[var(--color-primary)] hover:shadow-[var(--shadow-medium)]"
           >
@@ -95,6 +97,7 @@ export default function BlogPreviewSection() {
 
       <div className="flex justify-center">
         <Link
+          prefetch={false}
           href="/blog"
           className="inline-flex items-center gap-2 rounded-full border border-[var(--border-light)] bg-[var(--surface-1)] px-6 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
         >

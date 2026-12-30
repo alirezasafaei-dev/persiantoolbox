@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import TextToolsPage from '@/components/features/text-tools/TextToolsPage';
+import { getCategoryDisplayEntries } from '@/lib/tools-registry';
 
 describe('TextToolsPage landing page', () => {
   it('renders tool cards with links to individual pages', () => {
@@ -17,6 +18,12 @@ describe('TextToolsPage landing page', () => {
     expect(hrefs).toContain('/text-tools/number-converter');
     expect(hrefs).toContain('/text-tools/remove-spaces');
     expect(hrefs).toContain('/text-tools/case-converter');
+    expect(hrefs).not.toContain('/text-tools/resume-builder');
+    expect(hrefs.sort()).toEqual(
+      getCategoryDisplayEntries('text-tools')
+        .map((item) => item.path)
+        .sort(),
+    );
   });
 
   it('does not render inline tool controls', () => {

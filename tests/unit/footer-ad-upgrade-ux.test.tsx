@@ -43,6 +43,13 @@ describe('footer UX', () => {
     expect(screen.getByText('فایل و رسانه')).toBeInTheDocument();
     expect(screen.getByText('محاسبه و داده')).toBeInTheDocument();
     expect(screen.getByText('اسناد و نگارش')).toBeInTheDocument();
+    for (const [label, id] of [
+      ['فایل و رسانه', 'media'],
+      ['محاسبه و داده', 'compute'],
+      ['اسناد و نگارش', 'professional'],
+    ] as const) {
+      expect(screen.getByText(label).closest('a')).toHaveAttribute('href', `/topics#${id}`);
+    }
     expect(screen.getByRole('link', { name: 'نقشه کامل همه ابزارها' })).toHaveAttribute(
       'href',
       '/topics',

@@ -16,6 +16,9 @@ function StarRating({ rating }: { rating: number }) {
 }
 
 export default function TestimonialsSection() {
+  if (!testimonials.length) {
+    return null;
+  }
   return (
     <section className="space-y-8" aria-labelledby="testimonials-heading">
       <div className="flex flex-col items-center gap-3 text-center">

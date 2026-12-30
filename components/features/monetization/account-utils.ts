@@ -58,6 +58,7 @@ export type UsageData = {
   lastUpdated: number;
   totalViews: number;
   paths: Record<string, number>;
+  viewedAt?: Record<string, number>;
 };
 
 export const TOOL_NAMES: Record<string, string> = {
@@ -97,27 +98,40 @@ export function getToolDisplayName(path: string): string {
   return slug.replace(/-/g, ' ');
 }
 
-export function loadNotificationPrefs(): NotificationPrefs {
-  if (typeof window === 'undefined') {
-    return { emailNotifications: true, historyReminders: true, pushNotifications: false };
-  }
-  try {
-    const raw = window.localStorage.getItem(NOTIFICATION_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as NotificationPrefs;
-      return { ...parsed, pushNotifications: parsed.pushNotifications ?? false };
-    }
-  } catch {
-    // ignore
-  }
-  return { emailNotifications: true, historyReminders: true, pushNotifications: false };
+export const defaultPreferences: NotificationPrefs = {
+  emailNotifications: true,
+  historyReminders: true,
+  pushNotifications: false,
+};
+
+export function preferenceKey(owner: string) {
+  return `${NOTIFICATION_STORAGE_KEY}:${owner}`;
 }
 
-export function saveNotificationPrefs(prefs: NotificationPrefs) {
+export function loadNotificationPrefs(owner: string): NotificationPrefs {
   if (typeof window === 'undefined') {
-    return;
+    return { ...defaultPreferences };
   }
-  window.localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(prefs));
+  try {
+    const raw = window.localStorage.getItem(preferenceKey(owner));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        emailNotifications:
+          typeof parsed?.emailNotifications === 'boolean' ? parsed.emailNotifications : true,
+        historyReminders:
+          typeof parsed?.historyReminders === 'boolean' ? parsed.historyReminders : true,
+        pushNotifications: parsed?.pushNotifications === true,
+      };
+    }
+  } catch {
+    // Don't read an older installation's unowned preferences.
+  }
+  return { ...defaultPreferences };
+}
+
+export function saveNotificationPrefs(prefs: NotificationPrefs, owner: string) {
+  window.localStorage.setItem(preferenceKey(owner), JSON.stringify(prefs));
 }
 
 export function buildActivityTimeline(history: HistoryEntry[], usage: UsageData): ActivityItem[] {
@@ -143,7 +157,7 @@ export function buildActivityTimeline(history: HistoryEntry[], usage: UsageData)
         id: `usage-${path}`,
         type: 'tool_use',
         title: `بازدید ${count} بار از ${getToolDisplayName(path)}`,
-        timestamp: usage.lastUpdated,
+        timestamp: usage.viewedAt?.[path] ?? 0,
       });
     }
   }

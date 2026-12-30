@@ -11,7 +11,8 @@ interface ProfileHeaderProps {
   pricing: PublicPricingConfig | null;
   user: UserInfo;
   subscription: SubscriptionInfo | null;
-  uniqueToolsUsed: number;
+  logoutBusy: boolean;
+  logoutError: boolean;
   accountRecoveryNotice: string | null;
   handleLogout: () => Promise<void>;
 }
@@ -20,7 +21,8 @@ export default function ProfileHeader({
   pricing,
   user,
   subscription,
-  uniqueToolsUsed,
+  logoutBusy,
+  logoutError,
   accountRecoveryNotice,
   handleLogout,
 }: ProfileHeaderProps) {
@@ -50,9 +52,6 @@ export default function ProfileHeader({
             <span className="inline-flex items-center gap-1 rounded-full bg-(--surface-2) px-2.5 py-1">
               📅 عضویت از {formatDateShort(user.createdAt)}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-(--surface-2) px-2.5 py-1">
-              🔧 {uniqueToolsUsed.toLocaleString('fa-IR')} ابزار استفاده‌شده
-            </span>
             {subscription && subscription.status === 'active' ? (
               <>
                 <span className="rounded-full bg-(--surface-2) px-2.5 py-1">
@@ -70,7 +69,7 @@ export default function ProfileHeader({
             </p>
           ) : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {user.role && (user.role === 'admin' || user.role === 'editor') ? (
             <Link
               href="/admin"
@@ -80,11 +79,22 @@ export default function ProfileHeader({
               <span>پنل مدیریت</span>
             </Link>
           ) : null}
-          <Button type="button" variant="tertiary" onClick={handleLogout}>
-            خروج
+          <Button
+            type="button"
+            variant="tertiary"
+            onClick={handleLogout}
+            disabled={logoutBusy}
+            aria-busy={logoutBusy}
+          >
+            {logoutBusy ? 'در حال خروج…' : 'خروج'}
           </Button>
         </div>
       </div>
+      {logoutError ? (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          خروج از حساب تأیید نشد. اتصال را بررسی کنید و دوباره روی خروج بزنید.
+        </p>
+      ) : null}
     </section>
   );
 }

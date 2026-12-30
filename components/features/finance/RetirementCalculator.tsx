@@ -1,215 +1,176 @@
 'use client';
 
-import { useState, useCallback, type ChangeEvent } from 'react';
-import { Card } from '@/components/ui';
-import { formatMoneyFa } from '@/shared/utils';
+import { useState } from 'react';
+import { Button, Card } from '@/components/ui';
+import {
+  estimateRetirement,
+  retirementFields,
+  type RetirementField,
+  type RetirementForm,
+} from '@/features/finance/retirement';
+import { formatMoneyFa } from '@/shared/utils/numbers';
 import SaveScenarioButton from '@/shared/ui/SaveScenarioButton';
 
-type Result = {
-  monthlyPension: number;
-  totalContributions: number;
-  yearsOfService: number;
-  pensionPercentage: number;
-  finalSalary: number;
-  replacementRatio: number;
+const initial: RetirementForm = {
+  'current-age': '30',
+  'retirement-age': '60',
+  'current-salary': '15000000',
+  'annual-increase': '15',
+  'contribution-rate': '7',
+  'insured-years': '',
+  'insured-months': '0',
+  'insured-average': '',
 };
 
-function calculateRetirement(params: {
-  currentAge: number;
-  retirementAge: number;
-  currentSalary: number;
-  annualIncrease: number;
-  contributionRate: number;
-}): Result {
-  const { currentAge, retirementAge, currentSalary, annualIncrease, contributionRate } = params;
-  const yearsOfService = retirementAge - currentAge;
-  const years = Math.max(yearsOfService, 0);
-
-  let finalSalary = currentSalary;
-  let totalContributions = 0;
-  const increaseRate = annualIncrease / 100;
-
-  for (let y = 0; y < years; y++) {
-    finalSalary = finalSalary * (1 + increaseRate);
-    totalContributions += finalSalary * contributionRate * 12;
-  }
-
-  const pensionPercentage = Math.min(35, yearsOfService * 1 + (yearsOfService > 30 ? 5 : 0));
-  const monthlyPension = finalSalary * (pensionPercentage / 100);
-  const replacementRatio = (monthlyPension / finalSalary) * 100;
-
-  return {
-    monthlyPension: Math.round(monthlyPension),
-    totalContributions: Math.round(totalContributions),
-    yearsOfService,
-    pensionPercentage,
-    finalSalary: Math.round(finalSalary),
-    replacementRatio: Math.round(replacementRatio * 10) / 10,
-  };
+function Amount({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="min-w-0 space-y-2 rounded-lg border border-(--border-light) bg-(--surface-1) p-4">
+      <p className="text-sm text-(--text-secondary)">{label}</p>
+      <p className="text-xl font-bold text-(--text-primary) wrap-anywhere">
+        {formatMoneyFa(value)} تومان
+      </p>
+    </div>
+  );
 }
 
 export default function RetirementCalculator({ showTitle = true }: { showTitle?: boolean } = {}) {
-  const [currentAge, setCurrentAge] = useState<string>('30');
-  const [retirementAge, setRetirementAge] = useState<string>('60');
-  const [currentSalary, setCurrentSalary] = useState<string>('15000000');
-  const [annualIncrease, setAnnualIncrease] = useState<string>('15');
-  const [contributionRate, setContributionRate] = useState<string>('7');
-  const [result, setResult] = useState<Result | null>(null);
+  const [form, setForm] = useState(initial);
+  const [calculation, setCalculation] = useState<ReturnType<typeof estimateRetirement> | null>(
+    null,
+  );
+  const result = calculation?.ok ? calculation.result : null;
+  const error = calculation && !calculation.ok ? calculation : null;
 
-  const calculate = useCallback(() => {
-    const ca = parseInt(currentAge);
-    const ra = parseInt(retirementAge);
-    const cs = parseFloat(currentSalary);
-    const ai = parseFloat(annualIncrease);
-    const cr = parseFloat(contributionRate);
-    if (isNaN(ca) || isNaN(ra) || isNaN(cs) || ra <= ca) {
-      return;
-    }
-    setResult(
-      calculateRetirement({
-        currentAge: ca,
-        retirementAge: ra,
-        currentSalary: cs,
-        annualIncrease: ai,
-        contributionRate: cr,
-      }),
+  function field(id: RetirementField, mode: 'numeric' | 'decimal' = 'numeric') {
+    const invalid = error?.field === id;
+    return (
+      <div className="min-w-0">
+        <label htmlFor={id} className="mb-1 block text-sm font-medium text-(--text-primary)">
+          {retirementFields[id]}
+        </label>
+        <input
+          id={id}
+          inputMode={mode}
+          dir="ltr"
+          autoComplete="off"
+          value={form[id]}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? 'retirement-error' : undefined}
+          className="min-h-11 w-full rounded-md border border-(--border-medium) bg-(--surface-1) px-3 py-2 text-start text-(--text-primary)"
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setForm((previous) => ({ ...previous, [id]: value }));
+            setCalculation(null);
+          }}
+        />
+      </div>
     );
-  }, [currentAge, retirementAge, currentSalary, annualIncrease, contributionRate]);
-
+  }
   return (
-    <div className="space-y-6">
-      <Card className="p-6 space-y-4">
-        {showTitle ? (
-          <h2 className="text-2xl font-bold text-(--text-primary)">محاسبه حقوق بازنشستگی</h2>
-        ) : null}
-        <p className="text-sm text-(--text-muted)">
-          بر اساس قانون تأمین اجتماعی ایران، حقوق بازنشستگی بر درصدی از آخرین حقوق پایه محاسبه
-          می‌شود.
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[
-            { label: 'سن فعلی', value: currentAge, set: setCurrentAge, inputId: 'current-age' },
-            {
-              label: 'سن بازنشستگی',
-              value: retirementAge,
-              set: setRetirementAge,
-              inputId: 'retirement-age',
-            },
-            {
-              label: 'حقوق فعلی ماهانه (تومان)',
-              value: currentSalary,
-              set: setCurrentSalary,
-              inputId: 'current-salary',
-            },
-            {
-              label: 'افزایش حقوق سالانه (%)',
-              value: annualIncrease,
-              set: setAnnualIncrease,
-              inputId: 'annual-increase',
-            },
-            {
-              label: 'نرخ حق بیمه (%)',
-              value: contributionRate,
-              set: setContributionRate,
-              inputId: 'contribution-rate',
-            },
-          ].map((item) => (
-            <div key={item.label}>
-              <label
-                htmlFor={item.inputId}
-                className="block text-sm font-medium text-(--text-primary) mb-1"
-              >
-                {item.label}
-              </label>
-              <input
-                id={item.inputId}
-                type="number"
-                value={item.value}
-                min="0"
-                onChange={(e: ChangeEvent<HTMLInputElement>) => item.set(e.target.value)}
-                aria-label={item.label}
-                className="w-full px-3 py-2 bg-(--surface-1) border border-(--border-medium) rounded-md text-(--text-primary) text-sm"
-              />
-            </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={calculate}
-          className="w-full py-3 px-6 bg-primary text-(--text-inverted) rounded-lg font-semibold hover:opacity-90 transition"
-        >
-          محاسبه کن
-        </button>
-      </Card>
-
-      {result ? (
-        <>
-          <div
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
-            role="region"
-            aria-label="نتایج محاسبه"
-            aria-live="polite"
-          >
-            <Card className="p-4 text-center">
-              <p className="text-xs text-(--text-muted)">حقوق ماهانه بازنشستگی</p>
-              <p className="text-xl font-bold text-success mt-1">
-                {formatMoneyFa(result.monthlyPension)} تومان
-              </p>
-            </Card>
-            <Card className="p-4 text-center">
-              <p className="text-xs text-(--text-muted)">درصد جایگزینی حقوق</p>
-              <p className="text-xl font-bold text-info mt-1">%{result.replacementRatio}</p>
-            </Card>
-            <Card className="p-4 text-center">
-              <p className="text-xs text-(--text-muted)">سنوات خدمت</p>
-              <p className="text-xl font-bold text-info mt-1">{result.yearsOfService} سال</p>
-            </Card>
-            <Card className="p-4 text-center">
-              <p className="text-xs text-(--text-muted)">حقوق نهایی قبل بازنشستگی</p>
-              <p className="text-xl font-bold text-warning mt-1">
-                {formatMoneyFa(result.finalSalary)} تومان
-              </p>
-            </Card>
-          </div>
-
-          <Card className="p-6">
-            <h3 className="font-bold text-(--text-primary) mb-3">توضیح محاسبه</h3>
-            <div className="space-y-2 text-sm text-(--text-secondary)">
-              <p>
-                • طبق قانون تأمین اجتماعی، نرخ بازنشستگی{' '}
-                <strong>{result.pensionPercentage}%</strong> آخرین حقوق پایه است.
-              </p>
-              <p>
-                • هر سال سابقه خدمت حدود <strong>۱٪</strong> به درصد بازنشستگی اضافه می‌شود.
-              </p>
-              <p>
-                • سقف نرخ بازنشستگی <strong>۳۵٪</strong> آخرین حقوق پایه است.
-              </p>
-              <p>
-                • مجموع حق بیمه پرداختی:{' '}
-                <strong>{formatMoneyFa(result.totalContributions)} تومان</strong>
-              </p>
-            </div>
-            <div className="pt-2">
-              <SaveScenarioButton
-                tool="retirement-calculator"
-                title={`بازنشستگی ${currentAge}→${retirementAge} سال`}
-                summary={`حقوق بازنشستگی: ${formatMoneyFa(result.monthlyPension)} | نرخ: ${result.pensionPercentage}%`}
-                input={{
-                  currentAge,
-                  retirementAge,
-                  currentSalary,
-                  annualIncrease,
-                  contributionRate,
-                }}
-                output={result}
-              />
-            </div>
-          </Card>
-        </>
+    <div className="space-y-5">
+      {showTitle ? (
+        <h2 className="text-2xl font-bold text-(--text-primary)">محاسبه حقوق بازنشستگی</h2>
       ) : null}
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = estimateRetirement(form);
+          setCalculation(next);
+          if (!next.ok) {
+            document.getElementById(next.field)?.focus();
+          }
+        }}
+      >
+        <Card className="space-y-4 p-4 sm:p-6">
+          <fieldset className="min-w-0 space-y-3">
+            <legend className="font-bold">پیش‌بینی حق بیمه</legend>
+            <p className="text-sm text-(--text-secondary)">
+              مقادیر اولیه نمونه‌اند. سن را به سال کامل از ۱ تا ۱۲۰ وارد کنید. برای مبلغ و درصد،
+              حداکثر دو رقم اعشار بنویسید.
+            </p>
+            <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {field('current-age')}
+              {field('retirement-age')}
+              {field('current-salary', 'decimal')}
+              {field('annual-increase', 'decimal')}
+              {field('contribution-rate', 'decimal')}
+            </div>
+            <p className="text-sm text-(--text-secondary)">
+              سال اول با حقوق فعلی محاسبه می‌شود. از ابتدای سال دوم حقوق سالانه رشد می‌کند. نرخ حق
+              بیمه در کل دوره ثابت است.
+            </p>
+          </fieldset>
+          <fieldset className="min-w-0 space-y-3 border-t border-(--border-light) pt-3">
+            <legend className="font-bold">اطلاعات بیمه برای مستمری پایه (اختیاری)</legend>
+            <p className="text-sm text-(--text-secondary)">
+              کل سابقه پرداخت حق بیمه را تا زمان مورد نظر وارد کنید. فاصلهٔ دو سن به سابقه اضافه
+              نمی‌شود. برای میانگین، مجموع مزد مشمول بیمه در ۲۴ ماه آخر پرداخت را بر ۲۴ تقسیم کنید.
+            </p>
+            <div className="grid items-end gap-4 sm:grid-cols-2">
+              {field('insured-years')}
+              {field('insured-months')}
+              <div className="sm:col-span-2">{field('insured-average', 'decimal')}</div>
+            </div>
+          </fieldset>
+          {error ? (
+            <p id="retirement-error" role="alert" className="text-sm text-danger">
+              {error.message}
+            </p>
+          ) : null}
+          <Button type="submit" className="w-full">
+            محاسبه کن
+          </Button>
+        </Card>
+      </form>
+      {result ? (
+        <section aria-label="نتایج محاسبه" aria-live="polite" className="space-y-4">
+          <h3 className="font-bold">برآورد دورهٔ {result.years.toLocaleString('fa-IR')} ساله</h3>
+          <div className="grid gap-3 md:grid-cols-3">
+            <Amount label="حق بیمه ماهانه سال اول" value={result.monthlyContribution} />
+            <Amount label="مجموع حق بیمه پرداختی" value={result.totalContributions} />
+            <Amount label="حقوق ماهانه سال آخر دوره" value={result.finalSalary} />
+          </div>
+          {result.monthlyPension === null ? (
+            <p>برای برآورد مستمری پایه، سابقه پرداخت و میانگین مزد مشمول بیمه را وارد کنید.</p>
+          ) : (
+            <Card className="space-y-3 p-4">
+              <Amount label="برآورد مستمری پایه ماهانه" value={result.monthlyPension} />
+              <p>
+                میانگین مزد مشمول بیمه × سنوات بیمه‌پردازی ÷ ۳۰. سقف پایه معادل ۳۵ سی‌ام میانگین
+                است.
+              </p>
+              {(result.insuredMonths ?? 0) > 420 && <p>سقف ۳۵ سال در فرمول پایه اعمال شد.</p>}
+              <p>
+                این برآورد شرایط احراز بازنشستگی را بررسی نمی‌کند. حداقل مستمری، تعدیلات قانونی و
+                موارد خاص در آن لحاظ نشده‌اند. مبلغ نهایی را سازمان تأمین اجتماعی تعیین می‌کند.
+              </p>
+            </Card>
+          )}
+          <p className="text-sm text-(--text-muted)">
+            مبالغ پس از محاسبه به نزدیک‌ترین تومان گرد شده‌اند.
+          </p>
+          <SaveScenarioButton
+            tool="retirement-calculator"
+            title={`برآورد بازنشستگی از ${form['current-age']} تا ${form['retirement-age']} سالگی`}
+            summary={`جمع حق بیمه: ${formatMoneyFa(result.totalContributions)} تومان${
+              result.monthlyPension === null
+                ? ''
+                : ` | برآورد مستمری پایه: ${formatMoneyFa(result.monthlyPension)} تومان`
+            }`}
+            input={{ ...form }}
+            output={{ ...result }}
+          />
+        </section>
+      ) : null}
+      <a
+        href="https://ssor.ir/i/%D8%A8%D8%AE%D8%B4%D9%86%D8%A7%D9%85%D9%87%20%D9%87%D8%A7%DB%8C%20%D8%AA%D9%86%D9%82%DB%8C%D8%AD/Bakhshname%20bazneshastegi%28Final%29.pdf#page=13"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-block text-sm text-primary underline"
+      >
+        بخشنامه بازنشستگی سازمان تأمین اجتماعی، بندهای ۳‌ـ۱ و ۳‌ـ۲ (PDF)
+      </a>
     </div>
   );
 }

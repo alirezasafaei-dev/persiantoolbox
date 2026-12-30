@@ -1,4 +1,8 @@
-import { getCategories, getCategoryDisplayCount } from '@/lib/tools-registry';
+import {
+  getCategories,
+  getCategoryDisplayCount,
+  getCategoryDisplayEntries,
+} from '@/lib/tools-registry';
 
 export type CategoryGroupId = 'media' | 'compute' | 'professional';
 
@@ -175,7 +179,20 @@ export function getCategoryCatalogEntry(categoryId: string): CategoryCatalogEntr
 
 export function getCategoryLandingPath(categoryId: string): string {
   const category = getCategories().find((item) => item.id === categoryId);
+  if (category?.id === 'finance-tools') {
+    return `${category.path}?category=${category.id}`;
+  }
   return category?.path ?? `/topics/${categoryId}`;
+}
+
+// Landings can supply short labels and icons without maintaining a second route list.
+export function getCategoryLinks(categoryId: string) {
+  return getCategoryDisplayEntries(categoryId).map(({ id, path, title, description }) => ({
+    id,
+    path,
+    description,
+    title: (title.split(/ - | \| /)[0] ?? title).replace(/(?: آنلاین)? رایگان$/, ''),
+  }));
 }
 
 export function getCategoryCatalogEntries(): CategoryCatalogEntry[] {

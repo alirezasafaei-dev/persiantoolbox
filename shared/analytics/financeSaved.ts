@@ -1,22 +1,24 @@
-export type FinanceToolId =
-  | 'loan'
-  | 'salary'
-  | 'interest'
-  | 'currency-converter'
-  | 'inflation-calculator'
-  | 'investment-calculator'
-  | 'tax-calculator'
-  | 'bank-rate-comparator'
-  | 'living-cost'
-  | 'insurance-calculator'
-  | 'bonus-calculator'
-  | 'severance-calculator'
-  | 'leave-calculator'
-  | 'real-purchasing-power'
-  | 'overtime-calculator'
-  | 'rent-vs-buy'
-  | 'loan-vs-investment'
-  | 'retirement-calculator';
+const tools = [
+  'loan',
+  'salary',
+  'interest',
+  'currency-converter',
+  'inflation-calculator',
+  'investment-calculator',
+  'tax-calculator',
+  'bank-rate-comparator',
+  'living-cost',
+  'insurance-calculator',
+  'bonus-calculator',
+  'severance-calculator',
+  'leave-calculator',
+  'real-purchasing-power',
+  'overtime-calculator',
+  'rent-vs-buy',
+  'loan-vs-investment',
+  'retirement-calculator',
+] as const;
+export type FinanceToolId = (typeof tools)[number];
 
 export type SavedFinanceCalculation = {
   id: string;
@@ -32,85 +34,149 @@ const STORAGE_KEY = 'persiantoolbox.finance.saved.v1';
 const MAX_ITEMS = 50;
 const UPDATE_EVENT = 'finance-saved-updated';
 
-function readStore(): SavedFinanceCalculation[] {
-  if (typeof window === 'undefined') {
+function validScope(scope: unknown): scope is string {
+  return typeof scope === 'string' && (scope === 'guest' || /^[a-f0-9]{64}$/.test(scope));
+}
+
+function storageKey(scope: string) {
+  if (scope === 'legacy') {
+    return STORAGE_KEY;
+  }
+  if (!validScope(scope)) {
+    throw new Error('Invalid browser storage scope');
+  }
+  return `${STORAGE_KEY}:${scope}`;
+}
+
+// Empty tool pages work offline. Inspect only key names, never a different
+// account's stored notes, before deciding whether an identity check is needed.
+export function hasScopedFinanceRecords() {
+  const prefix = `${STORAGE_KEY}:`;
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(prefix) && validScope(key.slice(prefix.length))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Never include form fields or calculated amounts in this read. A failed
+// identity check must not expose guest data or the previous browser profile.
+export async function financeScope(): Promise<string> {
+  const response = await fetch('/api/auth/me?include=browser-storage', {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  });
+  const result = response.ok ? await response.json() : null;
+  if (result?.ok !== true || !validScope(result.scope)) {
+    throw new Error('Unknown browser scope');
+  }
+  return result.scope;
+}
+
+function readStore(scope: string): SavedFinanceCalculation[] {
+  const raw = localStorage.getItem(storageKey(scope));
+  if (raw === null) {
     return [];
   }
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return [];
-    }
-    const parsed = JSON.parse(raw) as SavedFinanceCalculation[];
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.filter(
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    !Array.isArray(parsed) ||
+    !parsed.every(
       (item) =>
-        typeof item?.id === 'string' &&
-        typeof item?.tool === 'string' &&
-        typeof item?.title === 'string' &&
-        typeof item?.summary === 'string' &&
-        typeof item?.createdAt === 'number',
-    );
-  } catch {
-    return [];
+        item &&
+        typeof item.id === 'string' &&
+        item.id.length > 0 &&
+        tools.includes(item.tool) &&
+        typeof item.title === 'string' &&
+        typeof item.summary === 'string' &&
+        Number.isSafeInteger(item.createdAt) &&
+        Number.isFinite(new Date(item.createdAt).getTime()),
+    ) ||
+    new Set(parsed.map((item) => item.id)).size !== parsed.length
+  ) {
+    throw new Error('Cannot safely read browser records');
   }
+  return parsed;
 }
 
-function writeStore(items: SavedFinanceCalculation[]): void {
-  if (typeof window === 'undefined') {
-    return;
+function writeStore(scope: string, items: SavedFinanceCalculation[]) {
+  const key = storageKey(scope);
+  if (items.length === 0) {
+    localStorage.removeItem(key);
+  } else {
+    localStorage.setItem(key, JSON.stringify(items));
   }
-  try {
-    const trimmed = items.slice(0, MAX_ITEMS);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
-    window.dispatchEvent(new Event(UPDATE_EVENT));
-  } catch {
-    // ignore quota errors
-  }
+  window.dispatchEvent(new Event(UPDATE_EVENT));
 }
 
-export function saveFinanceCalculation(
+export async function saveFinanceCalculation(
   calc: Omit<SavedFinanceCalculation, 'id' | 'createdAt'>,
-): SavedFinanceCalculation {
-  const entry: SavedFinanceCalculation = {
-    ...calc,
-    id: `fin_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    createdAt: Date.now(),
-  };
-  const store = readStore();
-  writeStore([entry, ...store]);
+) {
+  const scope = await financeScope();
+  const records = readStore(scope);
+  if (records.length >= MAX_ITEMS) {
+    throw new Error('Browser storage limit');
+  }
+  const entry = { ...calc, id: crypto.randomUUID(), createdAt: Date.now() };
+  writeStore(scope, [entry, ...records]);
   return entry;
 }
 
-export function getSavedFinanceCalculations(tool?: FinanceToolId): SavedFinanceCalculation[] {
-  const store = readStore();
-  if (tool) {
-    return store.filter((item) => item.tool === tool);
+export function getSavedFinanceCalculations(tool: FinanceToolId | undefined, scope: string) {
+  const records = readStore(scope);
+  return tool ? records.filter((item) => item.tool === tool) : records;
+}
+
+export function deleteSavedFinanceCalculation(
+  id: string,
+  scope: string,
+  tool: FinanceToolId | undefined,
+) {
+  const records = readStore(scope);
+  const remaining = records.filter(
+    (item) => item.id !== id || (tool !== undefined && tool !== item.tool),
+  );
+  if (remaining.length !== records.length) {
+    writeStore(scope, remaining);
   }
-  return store;
 }
 
-export function deleteSavedFinanceCalculation(id: string): void {
-  const store = readStore();
-  writeStore(store.filter((item) => item.id !== id));
+export function clearSavedFinanceCalculations(tool: FinanceToolId | undefined, scope: string) {
+  const remaining = readStore(scope).filter((item) => tool !== undefined && item.tool !== tool);
+  writeStore(scope, remaining);
 }
 
-export function clearSavedFinanceCalculations(): void {
-  writeStore([]);
-}
-
-export function onFinanceSavedUpdate(callback: () => void): () => void {
-  if (typeof window === 'undefined') {
-    return () => {};
-  }
+export function onFinanceSavedUpdate(callback: () => void) {
+  const updated = (event: StorageEvent) => {
+    if (!event.key || event.key.startsWith(STORAGE_KEY)) {
+      callback();
+    }
+  };
   window.addEventListener(UPDATE_EVENT, callback);
-  return () => window.removeEventListener(UPDATE_EVENT, callback);
+  window.addEventListener('storage', updated);
+  return () => {
+    window.removeEventListener(UPDATE_EVENT, callback);
+    window.removeEventListener('storage', updated);
+  };
 }
 
-export function exportSavedCalculations(format: 'json' | 'csv' = 'json'): void {
-  const items = readStore();
+function csvCell(value: string) {
+  const safe =
+    /^[\s\p{Cf}]*[=+@\-＝＋＠－]/u.test(value) || /^[\t\r\n]/.test(value) ? `'${value}` : value;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+export function exportSavedCalculations(
+  format: 'json' | 'csv',
+  tool: FinanceToolId | undefined,
+  scope: string,
+) {
+  const items = getSavedFinanceCalculations(tool, scope);
   if (items.length === 0) {
     return;
   }
@@ -128,7 +194,7 @@ export function exportSavedCalculations(format: 'json' | 'csv' = 'json'): void {
     item.summary,
     new Date(item.createdAt).toLocaleString('fa-IR'),
   ]);
-  const csv = [headers, ...rows].map((row) => row.map((c) => `"${c}"`).join(',')).join('\n');
+  const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
   downloadBlob(blob, 'persiantoolbox-scenarios.csv');
 }
@@ -139,7 +205,10 @@ function downloadBlob(blob: Blob, filename: string): void {
   a.href = url;
   a.download = filename;
   document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeAll, afterAll } from 'vitest';
 import ImageToolsPage from '@/features/image-tools/image-tools';
+import { getCategoryDisplayEntries } from '@/lib/tools-registry';
 
 const compressMock = vi.fn();
 
@@ -54,6 +55,12 @@ vi.mock('@/components/features/history/RecentHistoryCard', () => ({
 }));
 
 describe('ImageToolsPage AsyncState regressions', () => {
+  it('links every canonical editor while keeping compression on the same page', () => {
+    render(<ImageToolsPage />);
+    const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(links).toContain('#compress');
+    for (const tool of getCategoryDisplayEntries('image-tools')) expect(links).toContain(tool.path);
+  });
   const createObjectUrl = vi.fn(() => 'blob:test-url');
   const revokeObjectUrl = vi.fn();
 

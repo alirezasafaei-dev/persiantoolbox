@@ -1,6 +1,7 @@
 import FeatureDisabledPage from '@/components/features/availability/FeatureDisabledPage';
 import { readPurchaseContext } from '@/lib/pricing/purchase';
 import AccountPage from '@/components/features/monetization/AccountPage';
+import { getVapidPublicKey } from '@/lib/server/push';
 import { phoneOtpEnabled } from '@/lib/server/transactional-sms';
 import SiteShell from '@/components/ui/SiteShell';
 import { featurePageMetadata, isFeatureEnabled } from '@/lib/features/availability';
@@ -35,9 +36,16 @@ export default async function AccountRoute({
     }
   }
   const context = readPurchaseContext(params);
+  const publicKey = getVapidPublicKey();
+  const pushEnabled = !!publicKey && publicKey === process.env['NEXT_PUBLIC_VAPID_PUBLIC_KEY'];
   return (
     <SiteShell>
-      <AccountPage phoneEnabled={phoneOtpEnabled()} key={JSON.stringify(context)} {...context} />
+      <AccountPage
+        pushEnabled={pushEnabled}
+        phoneEnabled={phoneOtpEnabled()}
+        key={JSON.stringify(context)}
+        {...context}
+      />
     </SiteShell>
   );
 }

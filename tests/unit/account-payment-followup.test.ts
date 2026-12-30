@@ -70,3 +70,30 @@ it('returns a verified active subscription but fails closed on payment lookup fa
     subscription: null,
   });
 });
+
+it('provides an opaque local partition only, without an identity, payment, or reusable session', async () => {
+  const local = async () => {
+    const reply = await GET(request('?include=browser-storage'));
+    expect(reply.headers.get('cache-control')).toBe('private, no-store');
+    expect(reply.status).toBe(200);
+    const data = await reply.json();
+    expect(data).toEqual({ ok: true, scope: expect.stringMatching(/^(?:[a-f0-9]{64}|guest)$/) });
+    return data.scope;
+  };
+  const initial = await local();
+  expect(initial).not.toBe('guest');
+  expect(await local()).toBe(initial);
+  mocks.user.mockResolvedValue({ id: 'other-owner', email: 'other@example.invalid' });
+  expect(await local()).not.toBe(initial);
+  mocks.user.mockResolvedValue(null);
+  expect(await local()).toEqual('guest');
+  expect(mocks.subscription).not.toHaveBeenCalled();
+  expect(mocks.query).not.toHaveBeenCalled();
+});
+
+it('does not present a storage lookup error as the guest profile', async () => {
+  mocks.user.mockRejectedValueOnce(new Error('offline'));
+  const r = await GET(request('?include=browser-storage'));
+  expect(r.status).toBeGreaterThanOrEqual(500);
+  expect(await r.json()).not.toHaveProperty('scope');
+});

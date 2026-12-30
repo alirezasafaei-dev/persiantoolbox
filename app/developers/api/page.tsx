@@ -279,7 +279,12 @@ const data = await response.json();`}
 
         <nav aria-label="راهنماها و ابزارهای هوش مصنوعی" className="flex flex-wrap gap-4 text-sm">
           {aiApiGuides.map((guide) => (
-            <Link key={guide.slug} href={`/blog/${guide.slug}`} className="text-primary underline">
+            <Link
+              key={guide.slug}
+              prefetch={false}
+              href={`/blog/${guide.slug}`}
+              className="text-primary underline"
+            >
               {guide.title}
             </Link>
           ))}

@@ -33,7 +33,8 @@ const synonyms: Record<string, string[]> = {
   OCR: ['تشخیص متن', 'استخراج متن', 'text recognition', 'تبدیل عکس به متن'],
   'تشخیص متن': ['OCR', 'استخراج متن', 'text recognition'],
   رزومه: ['cv', 'resume', 'résumé'],
-  QR: ['qr code', 'بارکد', 'کد پاسخ سریع'],
+  QR: ['qr code', 'بارکد', 'کد پاسخ سریع', 'ابزار QR'],
+  WebP: ['وب پی'],
   بارکد: ['QR', 'qr code'],
   امضا: ['signature', 'امضای دیجیتال'],
   'تبدیل عدد': ['عدد به حروف', 'number to words'],
@@ -54,83 +55,122 @@ const synonyms: Record<string, string[]> = {
 export function normalizeToolSearchText(text: string): string {
   return text
     .toLowerCase()
-    .replace(/\p{M}/gu, '')
-    .replace(/\u064A/g, '\u06CC') // Arabic Yeh → Persian Yeh
-    .replace(/\u0643/g, '\u06A9') // Arabic Kaf → Persian Kaf
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/[\p{M}ـ]/gu, '')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/پی *دی *اف/g, 'pdf');
 }
 
-function expandQuery(query: string): string[] {
-  const normalized = normalizeToolSearchText(query);
-  const terms = [normalized];
-
-  for (const [key, values] of Object.entries(synonyms)) {
-    if (normalized.includes(normalizeToolSearchText(key))) {
-      terms.push(...values.map(normalizeToolSearchText));
-    }
-    for (const value of values) {
-      if (normalized.includes(normalizeToolSearchText(value))) {
-        terms.push(normalizeToolSearchText(key));
-        terms.push(...values.map(normalizeToolSearchText));
+const alternatives = new Map<string, Set<string>>();
+for (const [key, words] of Object.entries(synonyms)) {
+  const group = [key, ...words].map(normalizeToolSearchText);
+  for (const word of group) {
+    const same = alternatives.get(word) ?? new Set<string>();
+    for (const entry of group) {
+      if (word !== entry) {
+        same.add(entry);
       }
     }
+    alternatives.set(word, same);
   }
-
-  return [...new Set(terms)];
 }
 
-function scoreMatch(tool: ToolEntry, queryTerms: string[]): number {
-  const title = normalizeToolSearchText(tool.title.replace(/ - جعبه ابزار فارسی/g, ''));
-  const description = normalizeToolSearchText(tool.description);
-  const keywords = (tool.keywords ?? []).map(normalizeToolSearchText).join(' ');
-  const category = tool.category?.name ? normalizeToolSearchText(tool.category.name) : '';
-
-  let score = 0;
-
-  for (const term of queryTerms) {
-    if (title.includes(term)) {
-      score += 10;
-    }
-    if (description.includes(term)) {
-      score += 5;
-    }
-    if (keywords.includes(term)) {
-      score += 8;
-    }
-    if (category.includes(term)) {
-      score += 6;
-    }
-    if (title.startsWith(term)) {
-      score += 3;
-    }
+// Keep a conversion's direction and the rest of the phrase when substituting
+// an image synonym. Matching two isolated words would rank both routes alike.
+function phrase(text: string) {
+  const words = text.split(' ');
+  const pdf = words.includes('pdf');
+  return words
+    .map((word) => {
+      if (
+        ['عکس', 'تصویر', 'image', 'photo'].includes(word) ||
+        (pdf && ['png', 'jpg', 'jpeg'].includes(word))
+      ) {
+        return 'تصویر';
+      }
+      if (word === 'to') {
+        return 'به';
+      }
+      return word;
+    })
+    .join('');
+}
+type SearchFields = { title: string; description: string; keywords: string[]; category: string };
+function searchable(tool: ToolEntry): SearchFields {
+  return {
+    title: normalizeToolSearchText(tool.title.replace(' - جعبه ابزار فارسی', '')),
+    description: normalizeToolSearchText(tool.description),
+    keywords: (tool.keywords ?? []).map(normalizeToolSearchText),
+    category: normalizeToolSearchText(tool.category?.name ?? ''),
+  };
+}
+const indexed = new WeakMap<ToolEntry, SearchFields>();
+function scoreMatch(tool: ToolEntry, query: string, terms: Set<string>, compact: string): number {
+  let fields = indexed.get(tool);
+  if (!fields) {
+    fields = searchable(tool);
+    indexed.set(tool, fields);
   }
-
-  return score;
+  const { title, description, keywords, category } = fields;
+  const titlePhrase = phrase(title);
+  const matchesTitle = titlePhrase.includes(compact);
+  const matchesKeyword = keywords.some((word) => phrase(word) === compact);
+  let score = 0;
+  if (title === query) {
+    score = 180;
+  } else if (matchesKeyword) {
+    score = 165;
+  } else if (title.includes(query)) {
+    score = 145;
+  } else if (matchesTitle) {
+    score = 125;
+  } else if (keywords.some((term) => term.includes(query))) {
+    score = 95;
+  } else if (phrase(description).includes(compact)) {
+    score = 70;
+  } else if (category.includes(query)) {
+    score = 55;
+  }
+  if (title.startsWith(query)) {
+    score += 8;
+  }
+  // Synonyms supply fallback matches. A broad alias must not swamp the phrase.
+  let fallback = 0;
+  for (const term of terms) {
+    const weight =
+      (title.includes(term) ? 12 : 0) +
+      (keywords.some((word) => word.includes(term)) ? 8 : 0) +
+      (description.includes(term) ? 5 : 0) +
+      (category.includes(term) ? 3 : 0);
+    fallback = Math.max(fallback, weight);
+  }
+  // A direct tool match should precede its category's identical keyword.
+  return score + fallback + (score > 0 && tool.kind === 'tool' ? 30 : 0);
 }
 
 export function searchTools(
   tools: ToolEntry[] = toolsRegistry,
   query: string,
   limit = 8,
-): Array<ToolEntry> {
-  if (query.trim().length === 0) {
+): ToolEntry[] {
+  const normalized = normalizeToolSearchText(query);
+  if (!normalized || limit <= 0) {
     return [];
   }
-
-  const queryTerms = expandQuery(query);
+  const compact = phrase(normalized);
+  const terms = new Set([normalized, ...(alternatives.get(normalized) ?? [])]);
   const results: Array<{ tool: ToolEntry; score: number }> = [];
-
   for (const tool of tools) {
-    if (tool.kind === 'hub' && !tool.indexable) {
+    if (!tool.indexable) {
       continue;
     }
-    const score = scoreMatch(tool, queryTerms);
+    const score = scoreMatch(tool, normalized, terms, compact);
     if (score > 0) {
       results.push({ tool, score });
     }
   }
-
-  results.sort((a, b) => b.score - a.score);
+  results.sort((a, b) => b.score - a.score || a.tool.path.localeCompare(b.tool.path, 'en'));
   return results.slice(0, limit).map((result) => result.tool);
 }

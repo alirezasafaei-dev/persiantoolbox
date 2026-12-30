@@ -38,13 +38,13 @@ const popularTools: Array<{
   {
     path: '/pdf-tools/compress/compress-pdf',
     title: 'فشرده‌سازی PDF',
-    desc: 'کاهش حجم فایل PDF بدون افت کیفیت',
+    desc: 'کاهش حجم PDF با احتمال تغییر کیفیت تصاویر',
     icon: IconPdf,
   },
   {
     path: '/tools/currency-converter',
     title: 'مبدل ارز',
-    desc: 'تبدیل ارزهای مختلف با نرخ لحظه‌ای',
+    desc: 'محاسبه با نرخ دستی یا دریافت نرخ مرجع از اینترنت',
     icon: IconMoney,
   },
 ];

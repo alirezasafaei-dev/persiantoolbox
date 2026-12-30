@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PortfolioCTA } from '@/shared/cross-site/PortfolioCTA';
 import { DEFAULT_SITE_SETTINGS, contactPhoneHref } from '@/lib/siteSettings';
+import { categoryGroups } from '@/lib/category-catalog';
 import { getFooterBrandCopy } from '@/lib/home-copy';
 import { footerPageLinks, footerTrustLinks } from '@/lib/navigation';
 import { IconLock, IconShield, IconZap } from '@/shared/ui/icons';
@@ -17,23 +18,11 @@ const popularTools = [
   { label: 'فشرده‌سازی PDF', href: '/pdf-tools/compress/compress-pdf' },
 ];
 
-const footerCategoryGroups = [
-  {
-    label: 'فایل و رسانه',
-    href: '/topics',
-    description: 'PDF، تصویر و تبدیل فایل',
-  },
-  {
-    label: 'محاسبه و داده',
-    href: '/topics/finance-tools',
-    description: 'مالی، تاریخ، متن و اعتبارسنجی',
-  },
-  {
-    label: 'اسناد و نگارش',
-    href: '/topics/business-tools',
-    description: 'فاکتور، رزومه، قرارداد و ویرایش فارسی',
-  },
-];
+const footerCategoryGroups = categoryGroups.map(({ id, title, description }) => ({
+  href: `/topics#${id}`,
+  label: id === 'professional' ? 'اسناد و نگارش' : title,
+  description,
+}));
 
 const trustSignals: Array<{ icon: ReactNode; text: string }> = [
   {
@@ -119,7 +108,12 @@ export default function Footer() {
             <h3 className="text-sm font-black text-(--text-primary)">کاوش سایت</h3>
             <div className="grid grid-cols-1 gap-2 text-sm">
               {footerPageLinks.map((item) => (
-                <Link key={item.href} href={item.href} className="interactive-link inline-flex">
+                <Link
+                  key={item.href}
+                  prefetch={item.href === '/blog' ? false : null}
+                  href={item.href}
+                  className="interactive-link inline-flex"
+                >
                   {item.label}
                 </Link>
               ))}

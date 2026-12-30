@@ -134,7 +134,7 @@ export default async function TopicHubPage({ params }: PageProps) {
           خانه
         </Link>
         <span aria-hidden="true">/</span>
-        <Link href="/blog" className="hover:text-primary">
+        <Link prefetch={false} href="/blog" className="hover:text-primary">
           بلاگ
         </Link>
         <span aria-hidden="true">/</span>
@@ -170,6 +170,7 @@ export default async function TopicHubPage({ params }: PageProps) {
             {posts.map((post, index) => (
               <Link
                 key={blogPostPath(post.slug)}
+                prefetch={false}
                 href={blogPostPath(post.slug)}
                 className="group flex flex-col rounded-lg border border-(--border-light) bg-(--surface-1) overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:border-primary"
               >

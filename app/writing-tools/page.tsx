@@ -1,3 +1,4 @@
+import { getCategoryLinks } from '@/lib/category-catalog';
 import Link from 'next/link';
 import Script from 'next/script';
 import SiteShell from '@/components/ui/SiteShell';
@@ -27,7 +28,7 @@ const faqItems = [
   },
   {
     q: 'آیا متن من به سرور ارسال می‌شود؟',
-    a: 'ویرایش متن در مرورگر شما انجام می‌شود. برای ورود به حساب، مرورگر با سرور ارتباط می‌گیرد.',
+    a: 'ویرایش متن در مرورگر شما انجام می‌شود. ورود و بررسی اعتبار به سرور نیاز دارند. اگر از چت آنلاین استفاده کنید، پیام برای پاسخ‌گویی به سرویس ابری می‌رود.',
   },
   {
     q: 'آیا این ابزار جایگزین ویراستار انسانی است؟',
@@ -75,16 +76,17 @@ export default function WritingToolsPage() {
         </section>
 
         <div className="grid gap-6 md:grid-cols-2">
-          <Link
-            href="/writing-tools/persian-writing-studio"
-            className="block rounded-lg border border-(--border-light) bg-(--surface-1) p-6 hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.03)] transition-all"
-          >
-            <h2 className="text-lg font-bold text-(--text-primary)">ویرایشگر فارسی پیشرفته</h2>
-            <p className="text-xs text-(--text-muted) mt-2 leading-5">
-              پاک‌سازی و استانداردسازی متن فارسی با تنظیمات پیشرفته. تبدیل حروف عربی، نیم‌فاصله
-              خودکار، اصلاح علائم نگارشی و تحلیل آمار متن.
-            </p>
-          </Link>
+          {getCategoryLinks('writing-tools').map((tool) => (
+            <Link
+              key={tool.id}
+              href={tool.path}
+              prefetch={false}
+              className="block rounded-lg border border-(--border-light) bg-(--surface-1) p-6 hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.03)] transition-all"
+            >
+              <h2 className="text-lg font-bold text-(--text-primary)">{tool.title}</h2>
+              <p className="text-xs text-(--text-muted) mt-2 leading-5">{tool.description}</p>
+            </Link>
+          ))}
           {process.env['FEATURE_AI_CHAT_ENABLED'] === 'true' &&
           process.env['AI_CLOUDFLARE_FREE_PLAN_CONFIRMED'] === 'true' ? (
             <Link

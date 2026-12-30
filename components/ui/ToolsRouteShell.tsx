@@ -18,6 +18,8 @@ export default function ToolsRouteShell({ children }: { children: ReactNode }) {
 
   // Generate breadcrumbs using Persian route labels
   const entry = getToolByPath(pathname.replace(/\/$/, ''));
+  // The catalog includes both local and online tools. Its hero describes access per feature.
+  const showTier = !isDesktopGuide && entry?.path !== '/tools';
   const metadata = Object.entries(TOOL_METADATA_OVERRIDES).find(
     ([path]) => path === entry?.path,
   )?.[1];
@@ -45,16 +47,17 @@ export default function ToolsRouteShell({ children }: { children: ReactNode }) {
         </div>
         {isDesktopGuide ? (
           <span className="text-sm text-(--text-secondary)">راهنمای Word و LibreOffice</span>
-        ) : (
-          <ToolTierBadge />
-        )}
-        {!isDesktopGuide && (
-          <div className="inline-flex items-center gap-2 rounded-full border border-[rgb(var(--color-success-rgb)/0.35)] bg-[rgb(var(--color-success-rgb)/0.12)] px-3 py-1 text-xs font-semibold text-[var(--color-success)]">
-            {getTierByPath(pathname) === 'Online-Required'
-              ? 'نیازمند اتصال اینترنت'
-              : 'اجرای محلی فعال'}
-          </div>
-        )}
+        ) : null}
+        {showTier ? (
+          <>
+            <ToolTierBadge />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[rgb(var(--color-success-rgb)/0.35)] bg-[rgb(var(--color-success-rgb)/0.12)] px-3 py-1 text-xs font-semibold text-[var(--color-success)]">
+              {getTierByPath(pathname) === 'Online-Required'
+                ? 'نیازمند اتصال اینترنت'
+                : 'اجرای محلی فعال'}
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );

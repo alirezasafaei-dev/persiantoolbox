@@ -7,7 +7,6 @@ import {
   ANALYTICS_CONSENT_EVENT,
   ANALYTICS_CONSENT_KEY,
   readAnalyticsConsent,
-  type AnalyticsConsentState,
 } from '@/shared/consent/analyticsConsent';
 import { getPlausibleScriptUrl, isPlausiblePilotEnabled } from '@/lib/analytics/plausibleConfig';
 import { buildPlausiblePageUrl } from '@/shared/analytics/plausible';
@@ -51,23 +50,26 @@ export default function PlausibleAnalytics() {
     }
 
     const syncConsent = () => {
-      setHasConsent(readAnalyticsConsent()?.analytics_storage === true);
-    };
-    const handleConsent = (event: Event) => {
-      const detail = (event as CustomEvent<AnalyticsConsentState>).detail;
-      setHasConsent(detail?.analytics_storage === true);
+      const allowed = readAnalyticsConsent()?.analytics_storage === true;
+      if (!allowed) {
+        if (window.plausible?.q) {
+          window.plausible.q.length = 0;
+        }
+        setQueueReady(false);
+      }
+      setHasConsent(allowed);
     };
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === ANALYTICS_CONSENT_KEY) {
+      if (event.key === ANALYTICS_CONSENT_KEY || event.key === null) {
         syncConsent();
       }
     };
 
     syncConsent();
-    window.addEventListener(ANALYTICS_CONSENT_EVENT, handleConsent);
+    window.addEventListener(ANALYTICS_CONSENT_EVENT, syncConsent);
     window.addEventListener('storage', handleStorage);
     return () => {
-      window.removeEventListener(ANALYTICS_CONSENT_EVENT, handleConsent);
+      window.removeEventListener(ANALYTICS_CONSENT_EVENT, syncConsent);
       window.removeEventListener('storage', handleStorage);
     };
   }, [enabled]);
@@ -81,7 +83,13 @@ export default function PlausibleAnalytics() {
   }, [enabled, hasConsent]);
 
   useEffect(() => {
-    if (!enabled || !hasConsent || !queueReady || !pathname) {
+    if (
+      !enabled ||
+      !hasConsent ||
+      !queueReady ||
+      !pathname ||
+      !readAnalyticsConsent()?.analytics_storage
+    ) {
       return;
     }
     window.plausible?.('pageview', {

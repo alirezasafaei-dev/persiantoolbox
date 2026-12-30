@@ -22,6 +22,7 @@ export default function NumberConverterRoute() {
     <ToolPageShell tool={tool}>
       <NumberConverterPage />
       <Link
+        prefetch={false}
         href="/blog/2026-06-18-number-converter-guide"
         className="inline-block text-sm font-semibold text-primary underline underline-offset-4"
       >

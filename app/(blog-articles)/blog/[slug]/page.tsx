@@ -152,11 +152,15 @@ export default async function BlogPostPage({ params }: PageProps) {
           خانه
         </Link>
         <span aria-hidden="true">/</span>
-        <Link href="/blog" className="hover:text-primary">
+        <Link prefetch={false} href="/blog" className="hover:text-primary">
           بلاگ
         </Link>
         <span aria-hidden="true">/</span>
-        <Link href={getCategoryRoute(post.category)} className="hover:text-primary">
+        <Link
+          prefetch={false}
+          href={getCategoryRoute(post.category)}
+          className="hover:text-primary"
+        >
           {categoryLabel}
         </Link>
         <span aria-hidden="true">/</span>

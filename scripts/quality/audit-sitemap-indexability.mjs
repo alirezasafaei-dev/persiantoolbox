@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { createSitemapAuditClient, runAuditQueue } from './sitemap-audit-client.mjs';
+
 const args = process.argv.slice(2);
 
 const getArgValue = (flag, fallback) => {
@@ -29,11 +31,6 @@ const canonicalizeUrl = (value) => {
   }
 };
 
-const parseSitemapLocs = (xml) => {
-  const matches = xml.match(/<loc>([^<]+)<\/loc>/gi) ?? [];
-  return matches.map((match) => match.replace(/<\/?loc>/gi, '').trim()).filter(Boolean);
-};
-
 const parseRobotsDisallows = (content) =>
   content
     .split(/\r?\n/)
@@ -57,9 +54,7 @@ const isBlockedByRobots = (url, disallows) => {
 };
 
 const extractCanonical = (html) => {
-  const match = html.match(
-    /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["'][^>]*>/i,
-  );
+  const match = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["'][^>]*>/i);
   return match?.[1]?.trim() ?? '';
 };
 
@@ -76,14 +71,7 @@ const hasNoindex = (html, xRobotsHeader) => {
   return robotsMeta.includes('noindex') || xRobots.includes('noindex');
 };
 
-const fetchText = async (url, options = {}) => {
-  const response = await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const text = await response.text();
-  return { response, text };
-};
+const client = createSitemapAuditClient({ baseUrl: BASE_URL, timeoutMs: TIMEOUT_MS });
 
 const auditUrl = async (url, disallows) => {
   const issues = [];
@@ -95,7 +83,7 @@ const auditUrl = async (url, disallows) => {
   let response;
   let text;
   try {
-    const result = await fetchText(url, { redirect: 'manual' });
+    const result = await client.fetchText(url);
     response = result.response;
     text = result.text;
   } catch (error) {
@@ -132,41 +120,28 @@ const auditUrl = async (url, disallows) => {
   };
 };
 
-const runQueue = async (items, worker, concurrency) => {
-  const results = [];
-  let cursor = 0;
-
-  const runners = Array.from({ length: Math.max(1, concurrency) }, async () => {
-    while (cursor < items.length) {
-      const currentIndex = cursor;
-      cursor += 1;
-      results[currentIndex] = await worker(items[currentIndex]);
-    }
-  });
-
-  await Promise.all(runners);
-  return results;
-};
-
 const run = async () => {
-  const robotsUrl = new URL('/robots.txt', BASE_URL).toString();
-  const sitemapUrl = new URL('/sitemap.xml', BASE_URL).toString();
+  const { origin } = client;
+  const robotsUrl = new URL('/robots.txt', origin).href;
 
-  const [{ text: robotsText }, { text: sitemapText }] = await Promise.all([
-    fetchText(robotsUrl),
-    fetchText(sitemapUrl),
-  ]);
-
+  if (
+    ![CONCURRENCY, TIMEOUT_MS, ...(FULL_SCAN ? [] : [LIMIT])].every(
+      (value) => Number.isSafeInteger(value) && value > 0,
+    )
+  ) {
+    throw new Error('invalid audit options');
+  }
+  const robotsText = await client.auditInput(robotsUrl);
   const disallows = parseRobotsDisallows(robotsText);
-  const sitemapLocs = parseSitemapLocs(sitemapText);
+  const sitemapLocs = await client.readSitemap();
   const selectedUrls = FULL_SCAN ? sitemapLocs : sitemapLocs.slice(0, LIMIT);
 
-  console.log(`[audit] base=${BASE_URL}`);
+  console.log(`[audit] base=${origin}`);
   console.log(
     `[audit] sitemap_urls=${sitemapLocs.length} scanned=${selectedUrls.length} timeout_ms=${TIMEOUT_MS}`,
   );
 
-  const results = await runQueue(selectedUrls, (url) => auditUrl(url, disallows), CONCURRENCY);
+  const results = await runAuditQueue(selectedUrls, (url) => auditUrl(url, disallows), CONCURRENCY);
   const failures = results.filter((result) => result.issues.length > 0);
 
   if (failures.length === 0) {
@@ -189,7 +164,11 @@ const run = async () => {
   process.exitCode = 1;
 };
 
-run().catch((error) => {
+try {
+  await run();
+} catch (error) {
   console.error('[audit] failed', error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+  process.exitCode = 1;
+} finally {
+  await client.finish();
+}

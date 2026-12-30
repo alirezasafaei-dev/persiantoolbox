@@ -22,7 +22,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json({ ok: false, error: 'Not found' }, { status: 404 });
   }
 
-  return NextResponse.json({ ok: true, scenario: result.rows[0] });
+  return NextResponse.json(
+    { ok: true, scenario: result.rows[0] },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
 }
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -82,6 +85,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   }
 
   const { id } = await params;
-  await query('DELETE FROM financial_scenarios WHERE id = $1 AND user_id = $2', [id, user.id]);
+  const result = await query('DELETE FROM financial_scenarios WHERE id = $1 AND user_id = $2', [
+    id,
+    user.id,
+  ]);
+  if (result.rowCount !== 1) {
+    return NextResponse.json({ ok: false, error: 'Not found' }, { status: 404 });
+  }
   return NextResponse.json({ ok: true });
 }

@@ -18,7 +18,10 @@ export async function GET(request: Request) {
     [user.id],
   );
 
-  return NextResponse.json({ ok: true, scenarios: result.rows });
+  return NextResponse.json(
+    { ok: true, scenarios: result.rows },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
 }
 
 export async function POST(request: Request) {

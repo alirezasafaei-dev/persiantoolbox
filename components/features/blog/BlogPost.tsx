@@ -367,6 +367,7 @@ export default function BlogPostComponent({ post, relatedPosts, seriesInfo, adsE
         <article className="flex-1 min-w-0 space-y-6">
           <header className="space-y-4">
             <Link
+              prefetch={false}
               href="/blog"
               className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-(--color-primary-hover)"
             >
@@ -421,7 +422,7 @@ export default function BlogPostComponent({ post, relatedPosts, seriesInfo, adsE
 
             <div className="flex flex-wrap gap-1.5">
               {post.tags.map((tag) => (
-                <Link key={tag} href={`/blog/tag/${encodeURIComponent(tag)}`}>
+                <Link key={tag} prefetch={false} href={`/blog/tag/${encodeURIComponent(tag)}`}>
                   <Tag size="sm">{tag}</Tag>
                 </Link>
               ))}
@@ -488,6 +489,7 @@ export default function BlogPostComponent({ post, relatedPosts, seriesInfo, adsE
                 {relatedPosts.map((rp) => (
                   <li key={blogPostPath(rp.slug)}>
                     <Link
+                      prefetch={false}
                       href={blogPostPath(rp.slug)}
                       className="group block rounded-md p-2 transition-colors hover:bg-(--surface-2)"
                     >

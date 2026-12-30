@@ -72,11 +72,11 @@ export default async function AuthorPage({ params }: { params: Promise<{ author:
           خانه
         </Link>
         <span aria-hidden="true">/</span>
-        <Link href="/blog" className="hover:text-primary">
+        <Link prefetch={false} href="/blog" className="hover:text-primary">
           بلاگ
         </Link>
         <span aria-hidden="true">/</span>
-        <Link href="/blog/author" className="hover:text-primary">
+        <Link prefetch={false} href="/blog/author" className="hover:text-primary">
           نویسندگان
         </Link>
         <span aria-hidden="true">/</span>
@@ -99,6 +99,7 @@ export default async function AuthorPage({ params }: { params: Promise<{ author:
           {posts.map((post) => (
             <Link
               key={blogPostPath(post.slug)}
+              prefetch={false}
               href={blogPostPath(post.slug)}
               className="group rounded-lg border border-(--border-light) bg-(--surface-1) p-5 transition-all hover:border-primary/30 hover:shadow-medium"
             >

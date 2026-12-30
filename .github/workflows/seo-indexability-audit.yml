@@ -41,6 +41,10 @@ jobs:
               2>&1 | tee -a "reports/seo/live-indexability-attempt-${attempt}.log"
             status=${PIPESTATUS[0]}
             set -e
+            # A long Retry-After stops this run as a failure, including outer retries.
+            if [ "$status" -eq 2 ]; then
+              exit "$status"
+            fi
             if [ "$status" -eq 0 ]; then
               break
             fi

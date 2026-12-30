@@ -23,7 +23,7 @@ vi.mock('@/lib/category-catalog', () => ({
 }));
 
 vi.mock('@/lib/tools-registry', () => ({
-  getToolsByCategory: () => [
+  getCategoryDisplayEntries: () => [
     { id: 'tool1', title: 'ابزار اول - جعبه ابزار فارسی', path: '/tools/1', description: 'desc' },
   ],
   getCategoryDisplayCount: () => 10,

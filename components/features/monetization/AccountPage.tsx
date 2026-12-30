@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { purchasePath, purchasePlans, type PurchaseContext } from '@/lib/pricing/purchase';
 import { rememberReturn } from '@/lib/pricing/purchase-return';
 import { usePricingConfig } from '@/shared/hooks/usePricingConfig';
@@ -8,9 +8,6 @@ import { usePlanCheckout } from '@/shared/hooks/usePlanCheckout';
 import Link from 'next/link';
 import { AsyncState } from '@/components/ui';
 import { type PlanId } from '@/lib/subscriptionPlans';
-import UserBadges from '@/components/ui/UserBadges';
-import { getUsageSnapshot } from '@/shared/analytics/localUsage';
-import { usePushNotifications } from '@/shared/hooks/usePushNotifications';
 import PremiumFeatureHighlights from '@/components/features/monetization/PremiumFeatureHighlights';
 import ChangePasswordSection from './ChangePasswordSection';
 import EmailIdentitySection from './EmailIdentitySection';
@@ -20,35 +17,48 @@ import AuthForms from './AuthForms';
 import ProfileHeader from './ProfileHeader';
 import QuickAccessGrid from './QuickAccessGrid';
 import StatsCards from './StatsCards';
-import RecentActivities from './RecentActivities';
 import SubscriptionSection from './SubscriptionSection';
 import PaymentHistoryTable from './PaymentHistoryTable';
-import TopToolsSection from './TopToolsSection';
-import ActivityTimelineSection from './ActivityTimelineSection';
 import NotificationSettings from './NotificationSettings';
 import WorkHistorySection from './WorkHistorySection';
 import {
   type UserInfo,
   type SubscriptionInfo,
-  type HistoryEntry,
   type PaymentEntry,
-  type NotificationPrefs,
-  type UsageData,
-  buildActivityTimeline,
   validateEmail,
   validatePassword,
   getPasswordStrength,
-  loadNotificationPrefs,
-  saveNotificationPrefs,
-  getToolDisplayName,
 } from './account-utils';
 
 type AuthTab = 'login' | 'register';
 
+async function confirmLogout() {
+  const request = (): RequestInit => ({
+    cache: 'no-store',
+    credentials: 'same-origin',
+    signal: AbortSignal.timeout(8000),
+    redirect: 'error',
+  });
+  try {
+    const reply = await fetch('/api/auth/logout', { ...request(), method: 'POST' });
+    if (reply.ok && (await reply.json())?.ok === true) {
+      return true;
+    }
+  } catch {
+    // The session may already have been deleted even if the response was lost.
+  }
+  try {
+    return (await fetch('/api/auth/me', request())).status === 401;
+  } catch {
+    return false;
+  }
+}
+
 export default function AccountPage({
   phoneEnabled = false,
+  pushEnabled = false,
   ...context
-}: PurchaseContext & { phoneEnabled?: boolean }) {
+}: PurchaseContext & { phoneEnabled?: boolean; pushEnabled?: boolean }) {
   const { fromPricing, yearlyPricing, selectedPlanId, destination } = context;
   const { pricing, loading: pricesLoading, error: priceError } = usePricingConfig();
   const resolved = pricesLoading || priceError ? null : pricing;
@@ -57,16 +67,10 @@ export default function AccountPage({
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [subscriptionVerified, setSubscriptionVerified] = useState(false);
   const [awaitingFulfillment, setAwaitingFulfillment] = useState(false);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [accountLoadError, setAccountLoadError] = useState(false);
-  const [historyStatus, setHistoryStatus] = useState<
-    'idle' | 'loading' | 'ready' | 'empty' | 'error'
-  >('idle');
   const [accountRecoveryNotice, setAccountRecoveryNotice] = useState<string | null>(null);
   const accountRecoveryPendingRef = useRef(false);
-  const [historyRecoveryNotice, setHistoryRecoveryNotice] = useState<string | null>(null);
-  const historyRecoveryPendingRef = useRef(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AuthTab>('login');
   const [loginEmail, setLoginEmail] = useState('');
@@ -93,14 +97,6 @@ export default function AccountPage({
     (selectedPlanId !== undefined || yearlyPricing === true || planId !== 'basic')
       ? { ...context, selectedPlanId: planId }
       : context;
-  const [historyTool, setHistoryTool] = useState('pdf-merge');
-  const [historyInput, setHistoryInput] = useState('3 فایل PDF');
-  const [historyOutput, setHistoryOutput] = useState('merge.pdf');
-  const [usageSnapshot, setUsageSnapshot] = useState<UsageData>({
-    lastUpdated: 0,
-    totalViews: 0,
-    paths: {},
-  });
   const [paymentHistory, setPaymentHistory] = useState<PaymentEntry[]>([]);
   const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(true);
   const [paymentHistoryError, setPaymentHistoryError] = useState(false);
@@ -109,40 +105,13 @@ export default function AccountPage({
   const [paymentHistoryOwner, setPaymentHistoryOwner] = useState<string | null>(null);
   const paymentOwner = useRef<string | null>(null);
   const paymentRequest = useRef(0);
-  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>({
-    emailNotifications: true,
-    historyReminders: true,
-    pushNotifications: false,
-  });
-
-  const {
-    isSupported: pushSupported,
-    isSubscribed: pushSubscribed,
-    subscribe: subscribePush,
-    unsubscribe: unsubscribePush,
-    isLoading: pushLoading,
-  } = usePushNotifications();
-
-  useEffect(() => {
-    setUsageSnapshot(getUsageSnapshot());
-    setNotifPrefs(loadNotificationPrefs());
-  }, []);
-
-  useEffect(() => {
-    setNotifPrefs((prev) => ({
-      ...prev,
-      pushNotifications: pushSubscribed,
-    }));
-  }, [pushSubscribed]);
-
-  useEffect(() => {
-    setNotifPrefs((prev) => ({
-      ...prev,
-      pushNotifications: pushSubscribed,
-    }));
-  }, [pushSubscribed]);
+  const accountRequest = useRef(0);
+  const logoutPending = useRef(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
 
   const loadAccount = useCallback(async () => {
+    const requestId = ++accountRequest.current;
     setLoading(true);
     setSubscriptionVerified(false);
     setAccountLoadError(false);
@@ -157,6 +126,9 @@ export default function AccountPage({
         cache: 'no-store',
         signal: controller.signal,
       });
+      if (requestId !== accountRequest.current) {
+        return;
+      }
       if (!response.ok) {
         if (response.status !== 401) {
           setAccountLoadError(true);
@@ -166,8 +138,6 @@ export default function AccountPage({
         setUser(null);
         setSubscription(null);
         setSubscriptionVerified(false);
-        setHistory([]);
-        setHistoryStatus('idle');
         setAccountRecoveryNotice(null);
         accountRecoveryPendingRef.current = false;
         return;
@@ -178,6 +148,9 @@ export default function AccountPage({
         subscriptionState?: 'verified' | 'unavailable';
         awaitingFulfillment?: boolean;
       };
+      if (requestId !== accountRequest.current) {
+        return;
+      }
       setUser(data.user);
       setSubscription(data.subscription ?? null);
       setSubscriptionVerified(
@@ -191,6 +164,9 @@ export default function AccountPage({
         setAccountRecoveryNotice(null);
       }
     } catch (error) {
+      if (requestId !== accountRequest.current) {
+        return;
+      }
       if (error instanceof DOMException && error.name === 'AbortError' && !timedOut) {
         return;
       }
@@ -198,59 +174,11 @@ export default function AccountPage({
       setAccountRecoveryNotice(null);
     } finally {
       window.clearTimeout(timeoutId);
-      setLoading(false);
+      if (requestId === accountRequest.current) {
+        setLoading(false);
+      }
     }
   }, []);
-
-  const loadHistory = useCallback(async () => {
-    if (!subscription) {
-      setHistory([]);
-      setHistoryStatus('idle');
-      setHistoryRecoveryNotice(null);
-      historyRecoveryPendingRef.current = false;
-      return;
-    }
-    setHistoryStatus('loading');
-    setHistoryRecoveryNotice(null);
-    const controller = new AbortController();
-    let timedOut = false;
-    const timeoutId = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 8000);
-    try {
-      const response = await fetch('/api/history', {
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        setHistory([]);
-        setHistoryStatus('error');
-        setHistoryRecoveryNotice(null);
-        return;
-      }
-      const data = (await response.json()) as { entries: HistoryEntry[] };
-      const entries = data.entries ?? [];
-      setHistory(entries);
-      setHistoryStatus(entries.length > 0 ? 'ready' : 'empty');
-      if (historyRecoveryPendingRef.current) {
-        setHistoryRecoveryNotice('ارتباط مجدد برقرار شد و تاریخچه بازیابی شد.');
-        historyRecoveryPendingRef.current = false;
-      } else {
-        setHistoryRecoveryNotice(null);
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError' && !timedOut) {
-        return;
-      }
-      setHistory([]);
-      setHistoryStatus('error');
-      setHistoryRecoveryNotice(null);
-      return;
-    } finally {
-      window.clearTimeout(timeoutId);
-    }
-  }, [subscription]);
 
   const loadPaymentHistory = useCallback(async (page = 1) => {
     const owner = paymentOwner.current;
@@ -320,10 +248,6 @@ export default function AccountPage({
   }, [loadAccount]);
 
   useEffect(() => {
-    void loadHistory();
-  }, [loadHistory]);
-
-  useEffect(() => {
     paymentOwner.current = user?.id ?? null;
     if (user?.id) {
       void loadPaymentHistory();
@@ -344,11 +268,9 @@ export default function AccountPage({
   };
   const registrationEmailError = validateEmail(registerEmail);
   const registrationPasswordError = validatePassword(registerPassword);
-  const confirmationError = !registerConfirmPassword
-    ? 'تکرار رمز عبور الزامی است'
-    : registerPassword !== registerConfirmPassword
-      ? 'رمز عبور و تکرار آن مطابقت ندارند'
-      : null;
+  const mismatch =
+    registerPassword !== registerConfirmPassword ? 'رمز عبور و تکرار آن مطابقت ندارند' : null;
+  const confirmationError = registerConfirmPassword ? mismatch : 'تکرار رمز عبور الزامی است';
   const registerErrors = {
     ...(registrationEmailError ? { email: registrationEmailError } : {}),
     ...(registrationPasswordError ? { password: registrationPasswordError } : {}),
@@ -429,19 +351,47 @@ export default function AccountPage({
   };
 
   const handleLogout = async () => {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-    } catch {
-      // Ignore logout errors
+    if (logoutPending.current) {
+      return;
     }
-    setUser(null);
-    setSubscription(null);
-    setSubscriptionVerified(false);
-    paymentOwner.current = null;
-    paymentRequest.current++;
-    setPaymentHistory([]);
-    setPaymentHistoryOwner(null);
-    setHistory([]);
+    logoutPending.current = true;
+    setLogoutBusy(true);
+    setLogoutError(false);
+    try {
+      if (!(await confirmLogout())) {
+        setLogoutError(true);
+        return;
+      }
+      accountRequest.current++;
+      paymentOwner.current = null;
+      recoveryOwner.current = null;
+      paymentRequest.current++;
+      setUser(null);
+      setLoading(false);
+      setAccountLoadError(false);
+      setAccountRecoveryNotice(null);
+      setSubscription(null);
+      setSubscriptionVerified(false);
+      setAwaitingFulfillment(false);
+      setPaymentHistory([]);
+      setPaymentHistoryOwner(null);
+      setPaymentRecoveryNotice(null);
+      setAuthError(null);
+      setActiveTab('login');
+      setLoginEmail('');
+      setLoginPassword('');
+      setRegisterEmail('');
+      setRegisterPassword('');
+      setRegisterConfirmPassword('');
+      setRegisterSuccess(false);
+      setShowLoginPassword(false);
+      setShowRegisterPassword(false);
+      setShowConfirmPassword(false);
+      setTouchedFields({});
+    } finally {
+      logoutPending.current = false;
+      setLogoutBusy(false);
+    }
   };
 
   const [paymentRecoveryLoading, setPaymentRecoveryLoading] = useState(false);
@@ -455,7 +405,13 @@ export default function AccountPage({
 
   const handlePaymentRecovery = async () => {
     const owner = recoveryOwner.current;
-    if (!owner || paymentRecoveryPending.current || !subscriptionVerified || !awaitingFulfillment) {
+    if (
+      !owner ||
+      logoutPending.current ||
+      paymentRecoveryPending.current ||
+      !subscriptionVerified ||
+      !awaitingFulfillment
+    ) {
       return;
     }
     paymentRecoveryPending.current = true;
@@ -531,6 +487,7 @@ export default function AccountPage({
   const handleCheckout = async () => {
     if (
       !selected ||
+      logoutPending.current ||
       !subscriptionVerified ||
       awaitingFulfillment ||
       paymentRecoveryPending.current
@@ -540,117 +497,8 @@ export default function AccountPage({
     await checkout.handleCheckout(selected, period);
   };
 
-  const handleHistorySample = async () => {
-    try {
-      await fetch('/api/history', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tool: historyTool,
-          inputSummary: historyInput,
-          outputSummary: historyOutput,
-        }),
-      });
-      await loadHistory();
-    } catch {
-      // History error handled by UI state
-    }
-  };
-
-  const handleHistoryClear = async () => {
-    try {
-      await fetch('/api/history', { method: 'DELETE' });
-    } catch {
-      // Clear error handled by UI state
-    }
-    setHistory([]);
-  };
-
-  const toggleNotifPref = async (key: keyof NotificationPrefs) => {
-    if (key === 'pushNotifications') {
-      if (pushSubscribed) {
-        const success = await unsubscribePush();
-        if (success) {
-          setNotifPrefs((prev) => ({ ...prev, pushNotifications: false }));
-        }
-      } else {
-        const success = await subscribePush();
-        if (success) {
-          setNotifPrefs((prev) => ({ ...prev, pushNotifications: true }));
-        }
-      }
-      return;
-    }
-
-    const updated = { ...notifPrefs, [key]: !notifPrefs[key] };
-    setNotifPrefs(updated);
-    saveNotificationPrefs(updated);
-  };
-
-  const uniqueToolsUsed = useMemo(() => {
-    const toolSet = new Set<string>();
-    for (const entry of history) {
-      toolSet.add(entry.tool);
-    }
-    for (const path of Object.keys(usageSnapshot.paths ?? {})) {
-      toolSet.add(path);
-    }
-    return toolSet.size;
-  }, [history, usageSnapshot]);
-
-  const topTools = useMemo(() => {
-    const paths = usageSnapshot.paths ?? ({} as Record<string, number>);
-    return Object.entries(paths)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, 5)
-      .map(([path, count]) => ({
-        path,
-        name: getToolDisplayName(path),
-        count,
-      }));
-  }, [usageSnapshot]);
-
-  const activityTimeline = useMemo(
-    () => buildActivityTimeline(history, usageSnapshot),
-    [history, usageSnapshot],
-  );
-
   const passwordStrength = getPasswordStrength(registerPassword);
   const showPasswordStrength = registerPassword.length > 0;
-
-  const recentActivities = useMemo(() => {
-    const items: { tool: string; path: string; name: string; timestamp: number }[] = [];
-    for (const entry of history.slice(0, 5)) {
-      const toolPath = entry.tool.startsWith('/') ? entry.tool : `/${entry.tool}`;
-      items.push({
-        tool: entry.tool,
-        path: toolPath,
-        name: getToolDisplayName(entry.tool),
-        timestamp: entry.createdAt,
-      });
-    }
-    if (items.length < 5) {
-      const seen = new Set(items.map((i) => i.tool));
-      for (const [path] of Object.entries(
-        usageSnapshot.paths ?? ({} as Record<string, number>),
-      ).sort(([, a], [, b]) => b - a)) {
-        if (items.length >= 5) {
-          break;
-        }
-        const name = getToolDisplayName(path);
-        if (!seen.has(path)) {
-          items.push({ tool: path, path, name, timestamp: usageSnapshot.lastUpdated });
-          seen.add(path);
-        }
-      }
-    }
-    return items;
-  }, [history, usageSnapshot]);
-
-  const handleHistoryRetry = useCallback(async () => {
-    historyRecoveryPendingRef.current = true;
-    await loadHistory();
-  }, [loadHistory]);
 
   if (loading) {
     return (
@@ -750,12 +598,13 @@ export default function AccountPage({
   }
 
   return (
-    <div className="space-y-10">
+    <div key={user.id} className="space-y-10">
       <ProfileHeader
         pricing={resolved}
         user={user}
         subscription={subscription}
-        uniqueToolsUsed={uniqueToolsUsed}
+        logoutBusy={logoutBusy}
+        logoutError={logoutError}
         accountRecoveryNotice={accountRecoveryNotice}
         handleLogout={handleLogout}
       />
@@ -776,16 +625,7 @@ export default function AccountPage({
 
       <QuickAccessGrid userRole={user.role} />
 
-      <StatsCards
-        uniqueToolsUsed={uniqueToolsUsed}
-        usageSnapshot={usageSnapshot}
-        subscription={subscription}
-        history={history}
-      />
-
-      <RecentActivities recentActivities={recentActivities} />
-
-      <UserBadges />
+      <StatsCards />
 
       <SubscriptionSection
         subscription={subscription}
@@ -812,14 +652,13 @@ export default function AccountPage({
         plans={plans}
         notice={checkout.notice}
         checkoutBlocked={
-          checkout.blocked || !selected || (!!yearlyPricing && !checkout.annualActive)
+          logoutBusy || checkout.blocked || !selected || (!!yearlyPricing && !checkout.annualActive)
         }
         handleCheckout={handleCheckout}
         checkoutLoading={checkout.loading !== null}
       />
 
       <PaymentHistoryTable
-        key={user.id}
         paymentHistory={paymentHistoryOwner === user.id ? paymentHistory : []}
         paymentHistoryLoading={paymentHistoryOwner !== user.id || paymentHistoryLoading}
         paymentHistoryError={paymentHistoryOwner === user.id && paymentHistoryError}
@@ -836,10 +675,6 @@ export default function AccountPage({
         <PremiumFeatureHighlights />
       </section>
 
-      <TopToolsSection topTools={topTools} />
-
-      <ActivityTimelineSection activityTimeline={activityTimeline} />
-
       {phoneEnabled ? (
         <PhoneOtpSection
           attach
@@ -852,28 +687,8 @@ export default function AccountPage({
       <ChangePasswordSection />
       <SessionsSection />
 
-      <NotificationSettings
-        notifPrefs={notifPrefs}
-        toggleNotifPref={toggleNotifPref}
-        pushSupported={pushSupported}
-        pushLoading={pushLoading}
-      />
-
-      <WorkHistorySection
-        subscription={subscription}
-        historyStatus={historyStatus}
-        history={history}
-        historyRecoveryNotice={historyRecoveryNotice}
-        historyTool={historyTool}
-        setHistoryTool={setHistoryTool}
-        historyInput={historyInput}
-        setHistoryInput={setHistoryInput}
-        historyOutput={historyOutput}
-        setHistoryOutput={setHistoryOutput}
-        handleHistorySample={handleHistorySample}
-        handleHistoryClear={handleHistoryClear}
-        loadHistory={handleHistoryRetry}
-      />
+      <NotificationSettings owner={user.id} pushEnabled={pushEnabled} />
+      <WorkHistorySection subscription={subscription} />
     </div>
   );
 }
