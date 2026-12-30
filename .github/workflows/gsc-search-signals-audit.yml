@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'scripts/quality/audit-gsc-search-signals.mjs'
+      - 'scripts/quality/sitemap-audit-client.mjs'
       - '.github/workflows/gsc-search-signals-audit.yml'
   schedule:
     - cron: '37 3 * * *'

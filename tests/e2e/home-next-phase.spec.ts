@@ -61,6 +61,61 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+function taskLayout() {
+  const taskHeading = document.querySelector('#task-heading');
+  const taskSection = taskHeading?.closest('section');
+  const firstTask = taskSection?.querySelector('a');
+  const firstValueProof = document.querySelector(
+    'section[aria-label="مزیت‌های شروع رایگان"] article',
+  );
+  if (!taskHeading || !taskSection || !firstTask || !firstValueProof) {
+    throw new Error('Required homepage task/value-proof elements were not found');
+  }
+  const documentTop = (element: Element) =>
+    Math.round(element.getBoundingClientRect().top + window.scrollY);
+  return {
+    visible: [taskHeading, firstTask, firstValueProof].every((element) => {
+      const box = element.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        element.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })
+      );
+    }),
+    width: window.innerWidth,
+    taskHeadingTop: documentTop(taskHeading),
+    firstTaskTop: documentTop(firstTask),
+    firstValueProofTop: documentTop(firstValueProof),
+    taskBeforeValueProof: Boolean(
+      taskSection.compareDocumentPosition(firstValueProof) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ),
+    hasHorizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+  };
+}
+
+// A cached document can start a background revalidation while Firefox loads
+// its scripts. Verify the actual rendered page during that fast second visit.
+test('rapid mobile revisit preserves visible task ordering during cache revalidation', async ({
+  page,
+}) => {
+  for (const viewport of mobileViewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect
+      .poll(async () => {
+        const current = await page.evaluate(taskLayout);
+        return {
+          width: current.width,
+          visible: current.visible,
+          ordered:
+            current.taskBeforeValueProof && current.firstTaskTop < current.firstValueProofTop,
+          overflow: current.hasHorizontalOverflow,
+        };
+      })
+      .toEqual({ width: viewport.width, visible: true, ordered: true, overflow: false });
+  }
+});
+
 test('task routes precede value proof cards at approved mobile widths', async ({ page }) => {
   for (const viewport of mobileViewports) {
     await page.setViewportSize(viewport);
@@ -73,29 +128,9 @@ test('task routes precede value proof cards at approved mobile widths', async ({
       page.locator('section[aria-label="مزیت‌های شروع رایگان"] article').first(),
     ).toBeVisible();
 
-    const metrics = await page.evaluate(() => {
-      const taskHeading = document.querySelector('#task-heading');
-      const taskSection = taskHeading?.closest('section');
-      const firstTask = taskSection?.querySelector('a');
-      const firstValueProof = document.querySelector(
-        'section[aria-label="مزیت‌های شروع رایگان"] article',
-      );
-      if (!taskHeading || !taskSection || !firstTask || !firstValueProof) {
-        throw new Error('Required homepage task/value-proof elements were not found');
-      }
-      const documentTop = (element: Element) =>
-        Math.round(element.getBoundingClientRect().top + window.scrollY);
-      return {
-        width: window.innerWidth,
-        taskHeadingTop: documentTop(taskHeading),
-        firstTaskTop: documentTop(firstTask),
-        firstValueProofTop: documentTop(firstValueProof),
-        taskBeforeValueProof: Boolean(
-          taskSection.compareDocumentPosition(firstValueProof) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ),
-        hasHorizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
-      };
-    });
+    const metrics = await page.evaluate(taskLayout);
+    expect(metrics.width).toBe(viewport.width);
+    expect(metrics.visible).toBe(true);
 
     console.log(`HOME_NEXT_PHASE_MOBILE ${JSON.stringify(metrics)}`);
     expect.soft(metrics.taskBeforeValueProof, `${viewport.width}px DOM order`).toBe(true);
@@ -103,6 +138,10 @@ test('task routes precede value proof cards at approved mobile widths', async ({
       .soft(metrics.firstTaskTop, `${viewport.width}px first-task offset`)
       .toBeLessThan(metrics.firstValueProofTop);
     expect.soft(metrics.hasHorizontalOverflow, `${viewport.width}px overflow`).toBe(false);
+    // Also cover a repeat navigation controlled by the app's own offline worker.
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.scriptURL === new URL('/sw.js', location.href).href,
+    );
   }
 });
 

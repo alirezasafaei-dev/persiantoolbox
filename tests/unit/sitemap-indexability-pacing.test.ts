@@ -1,5 +1,9 @@
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 
@@ -10,9 +14,15 @@ const canonical = (url: string) =>
 async function fixture(
   paths: string[],
   handler: (path: string, res: ServerResponse, url: string) => void,
-  options: { sitemapStatus?: number; robotsStatus?: number; absolute?: boolean } = {},
+  options: {
+    sitemapStatus?: number;
+    robotsStatus?: number;
+    absolute?: boolean;
+    signals?: boolean;
+  } = {},
 ) {
   const events: { name: string; time: number }[] = [];
+  const report = join(tmpdir(), `pt-signals-${randomUUID()}.json`);
   let base = '';
   const server = createServer((req, res) => {
     const path = req.url ?? '';
@@ -42,17 +52,31 @@ async function fixture(
     const addr = server.address();
     if (!addr || typeof addr === 'string') throw new Error('test server not ready');
     base = `http://127.0.0.1:${addr.port}`;
-    const script = 'scripts/quality/audit-sitemap-indexability.mjs';
+    const script = options.signals
+      ? 'scripts/quality/audit-gsc-search-signals.mjs'
+      : 'scripts/quality/audit-sitemap-indexability.mjs';
     const result = await run(
       process.execPath,
-      [script, '--base-url', base, '--full', '--concurrency', '6'],
+      [
+        script,
+        '--base-url',
+        base,
+        '--full',
+        '--concurrency',
+        '6',
+        ...(options.signals ? ['--report', report, '--strict-warnings'] : []),
+      ],
       { timeout: 14000 },
     ).then(
       ({ stdout, stderr }) => ({ code: 0, log: stdout + stderr }),
       (e) => ({ code: e.code, log: String(e.stdout) + String(e.stderr) }),
     );
-    return { ...result, events };
+    const output = existsSync(report)
+      ? (JSON.parse(readFileSync(report, 'utf8')) as unknown)
+      : undefined;
+    return { ...result, events, output };
   } finally {
+    if (existsSync(report)) unlinkSync(report);
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
       server.closeAllConnections();
@@ -147,31 +171,34 @@ it.each([{ sitemapStatus: 503 }, { robotsStatus: 500 }, { sitemapStatus: 302 }])
   },
 );
 
-it('does not follow a sitemap entry outside the checked origin', async () => {
-  const foreign = createServer((_req, res) => {
-    hits++;
-    res.end('foreign');
-  });
-  let hits = 0;
-  await new Promise<void>((ready) => foreign.listen(0, '127.0.0.1', ready));
-  try {
-    const addr = foreign.address();
-    if (!addr || typeof addr === 'string') throw new Error('test server not ready');
-    const sample = await fixture(
-      [`http://127.0.0.1:${addr.port}/unrelated`],
-      (_, res) => res.end('local'),
-      { absolute: true },
-    );
-    expect(hits).toBe(0);
-    expect(sample.code).toBe(1);
-    expect(sample.log).toContain('outside the audit origin');
-  } finally {
-    await new Promise<void>((resolve) => {
-      foreign.close(() => resolve());
-      foreign.closeAllConnections();
+it.each([false, true])(
+  'does not follow a sitemap entry outside the checked origin (signals %s)',
+  async (signals) => {
+    const foreign = createServer((_req, res) => {
+      hits++;
+      res.end('foreign');
     });
-  }
-});
+    let hits = 0;
+    await new Promise<void>((ready) => foreign.listen(0, '127.0.0.1', ready));
+    try {
+      const addr = foreign.address();
+      if (!addr || typeof addr === 'string') throw new Error('test server not ready');
+      const sample = await fixture(
+        [`http://127.0.0.1:${addr.port}/unrelated`],
+        (_, res) => res.end('local'),
+        { absolute: true, signals },
+      );
+      expect(hits).toBe(0);
+      expect(sample.code).toBe(1);
+      expect(sample.log).toContain('outside the audit origin');
+    } finally {
+      await new Promise<void>((resolve) => {
+        foreign.close(() => resolve());
+        foreign.closeAllConnections();
+      });
+    }
+  },
+);
 
 it('pauses other queued URLs on a date-form retry and preserves the audit failure after throttling', async () => {
   let throttled = 0;
@@ -197,20 +224,25 @@ it('pauses other queued URLs on a date-form retry and preserves the audit failur
   expect(log).toContain('429');
 }, 18000);
 
-it('fails closed without a second request if the provider asks for a long cooldown', async () => {
-  const { events, code, log } = await fixture(
-    ['/blog/busy', '/blog/new', '/tools'],
-    (_path, res) => {
-      res.writeHead(429, { 'retry-after': '1800' });
-      res.end('busy');
-    },
-  );
-  expect(events).toHaveLength(1);
-  expect(code).toBe(2);
-  expect(log).toContain('429');
-  expect(log).toContain('Retry-After');
-  expect(log).not.toContain('indexability passed');
-}, 18000);
+it.each([false, true])(
+  'fails closed without a second request if the provider asks for a long cooldown (signals %s)',
+  async (signals) => {
+    const { events, code, log } = await fixture(
+      ['/blog/busy', '/blog/new', '/tools'],
+      (_path, res) => {
+        res.writeHead(429, { 'retry-after': '1800' });
+        res.end('busy');
+      },
+      { signals },
+    );
+    expect(events).toHaveLength(1);
+    expect(code).toBe(2);
+    expect(log).toContain('429');
+    expect(log).toContain('Retry-After');
+    expect(log).not.toContain('indexability passed');
+  },
+  18000,
+);
 
 it('observes the final cooldown before returning a failed audit to the workflow', async () => {
   const { events, code, log } = await fixture(['/blog/final'], (_path, res) => {
@@ -222,3 +254,105 @@ it('observes the final cooldown before returning a failed audit to the workflow'
   expect(log).toContain('status:429');
   expect(performance.now() - (events[1]?.time ?? NaN)).toBeGreaterThanOrEqual(940);
 }, 18000);
+
+it('preserves ordered full coverage and reports recovered throttling in the search signals audit', async () => {
+  let retried = false;
+  const paths = ['/blog', '/blog/news', '/tools', '/loan'];
+  const { events, code, log, output } = await fixture(
+    paths,
+    (path, res, url) => {
+      if (path === '/blog' && !retried) {
+        retried = true;
+        res.writeHead(429, { 'retry-after': '1' });
+        res.end('busy');
+        return;
+      }
+      res.end(canonical(url));
+    },
+    { signals: true },
+  );
+  expect(events.map((e) => e.name).sort()).toEqual([...paths, '/blog'].sort());
+  expect(blogsApart(events.filter((e) => e.name.startsWith('/blog')))).toBe(true);
+  for (const event of events.slice(1))
+    expect(event.time - (events[0]?.time ?? NaN)).toBeGreaterThanOrEqual(940);
+  expect(log).toContain('429');
+  expect(log).toContain('scanned=4');
+  expect(code).toBe(0);
+  expect(output).toMatchObject({
+    summary: {
+      sitemapUrls: 4,
+      scannedPages: 4,
+      pageIssueCount: 0,
+      pageWarningCount: 0,
+      throttledResponses: 1,
+    },
+    pages: paths.map((path) => ({
+      url: expect.stringContaining(path),
+      status: 200,
+      issues: [],
+      warnings: [],
+    })),
+  });
+}, 18000);
+
+it('retains the strict Dataset, canonical, redirect and status checks on the signals queue', async () => {
+  const { events, code, log, output } = await fixture(
+    ['/blog/busy', '/redirect', '/wrong', '/schema', '/creator'],
+    (path, res, url) => {
+      if (path === '/blog/busy') {
+        res.writeHead(429, { 'retry-after': '1' });
+        res.end('busy');
+        return;
+      }
+      if (path === '/redirect') {
+        res.writeHead(301, { location: '/wrong' });
+        res.end('Moved');
+        return;
+      }
+      const datasets: Record<string, object> = {
+        '/schema': { '@type': 'Dataset' },
+        '/creator': { '@type': 'Dataset', name: 'sample', description: 'dataset' },
+      };
+      const node = datasets[path];
+      const script = node
+        ? `<script type="application/ld+json">${JSON.stringify(node)}</script>`
+        : '';
+      res.end(canonical(path === '/wrong' ? `${url}-different` : url).replace('sample', script));
+    },
+    { signals: true },
+  );
+  expect(code).toBe(1);
+  expect(events.filter((e) => e.name === '/blog/busy')).toHaveLength(2);
+  expect(events.filter((e) => e.name === '/wrong')).toHaveLength(1);
+  expect(output).toMatchObject({
+    summary: {
+      scannedPages: 5,
+      datasetNodes: 2,
+      pageIssueCount: 4,
+      pageWarningCount: 2,
+      throttledResponses: 2,
+    },
+  });
+  for (const label of [
+    'canonical-mismatch',
+    'status:429',
+    'redirect:301',
+    'dataset-name-missing',
+    'dataset-description-missing',
+    'dataset-creator-missing',
+  ])
+    expect(log).toContain(label);
+}, 18000);
+
+it('does not allow a missing signals sitemap to look like a successful empty audit', async () => {
+  const { code, log, events } = await fixture(
+    [],
+    () => {
+      throw new Error('unexpected request');
+    },
+    { signals: true },
+  );
+  expect(events).toHaveLength(0);
+  expect(code).toBe(1);
+  expect(log).toContain('sitemap has no URLs');
+});

@@ -2,6 +2,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createSitemapAuditClient, runAuditQueue } from './sitemap-audit-client.mjs';
 import { parseJsonLd } from './report-values.mjs';
 
 const args = process.argv.slice(2);
@@ -36,11 +37,6 @@ const canonicalizeUrl = (value) => {
   } catch {
     return value;
   }
-};
-
-const parseSitemapLocs = (xml) => {
-  const matches = xml.match(/<loc>([^<]+)<\/loc>/gi) ?? [];
-  return matches.map((match) => match.replace(/<\/?loc>/gi, '').trim()).filter(Boolean);
 };
 
 const extractCanonical = (html) => {
@@ -124,18 +120,11 @@ const hasMeaningfulValue = (value) => {
   return false;
 };
 
-const fetchText = async (url, options = {}) => {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'user-agent': 'PersianToolbox-GSC-Audit/1.0',
-      ...(options.headers ?? {}),
-    },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const text = await response.text();
-  return { response, text };
-};
+const client = createSitemapAuditClient({
+  baseUrl: BASE_URL,
+  timeoutMs: TIMEOUT_MS,
+  userAgent: 'PersianToolbox-GSC-Audit/1.0',
+});
 
 const auditPage = async (url) => {
   const issues = [];
@@ -145,7 +134,7 @@ const auditPage = async (url) => {
   let response;
   let text;
   try {
-    const result = await fetchText(url, { redirect: 'manual' });
+    const result = await client.fetchText(url);
     response = result.response;
     text = result.text;
   } catch (error) {
@@ -217,42 +206,43 @@ const auditWwwVariant = async (canonicalUrl) => {
 
   let first;
   try {
-    first = await fetch(variantUrl, {
-      redirect: 'manual',
-      headers: { 'user-agent': 'PersianToolbox-GSC-Audit/1.0' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    first = (await client.fetchText(variantUrl, { variant: true })).response;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { canonicalUrl, variantUrl, issues: [`www-request-failed:${message}`] };
   }
 
   const locationHeader = first.headers.get('location');
-  const firstLocation = locationHeader ? new URL(locationHeader, variantUrl).toString() : null;
-
+  let firstLocation = null;
+  let finalUrl = null;
   if (![301, 308].includes(first.status)) {
     issues.push(`www-status:${first.status}`);
   }
-  if (!firstLocation) {
+  if (!locationHeader) {
     issues.push('www-location-missing');
-  } else if (canonicalizeUrl(firstLocation) !== canonicalizeUrl(canonicalUrl)) {
-    issues.push(`www-location-mismatch:${firstLocation}`);
-  }
-
-  let finalUrl = null;
-  try {
-    const final = await fetch(variantUrl, {
-      redirect: 'follow',
-      headers: { 'user-agent': 'PersianToolbox-GSC-Audit/1.0' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    finalUrl = final.url;
-    if (canonicalizeUrl(final.url) !== canonicalizeUrl(canonicalUrl)) {
-      issues.push(`www-final-url-mismatch:${final.url}`);
+  } else {
+    try {
+      const destination = new URL(locationHeader, variantUrl);
+      if (destination.origin !== client.origin || destination.username || destination.password) {
+        issues.push('www-location-mismatch:outside the audit origin');
+      } else {
+        firstLocation = destination.href;
+        if (canonicalizeUrl(firstLocation) !== canonicalizeUrl(canonicalUrl)) {
+          issues.push(`www-location-mismatch:${firstLocation}`);
+        } else if ([301, 308].includes(first.status)) {
+          // Follow only the verified hop. Account for the final request in the same queue.
+          const { response: final } = await client.fetchText(firstLocation);
+          finalUrl = final.url;
+          if (final.status !== 200) issues.push(`www-final-status:${final.status}`);
+          if (canonicalizeUrl(final.url) !== canonicalizeUrl(canonicalUrl)) {
+            issues.push(`www-final-url-mismatch:${final.url}`);
+          }
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      issues.push(`www-follow-failed:${message}`);
     }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    issues.push(`www-follow-failed:${message}`);
   }
 
   return {
@@ -265,53 +255,43 @@ const auditWwwVariant = async (canonicalUrl) => {
   };
 };
 
-const runQueue = async (items, worker, concurrency) => {
-  const results = [];
-  let cursor = 0;
-
-  const runners = Array.from({ length: Math.max(1, concurrency) }, async () => {
-    while (cursor < items.length) {
-      const currentIndex = cursor;
-      cursor += 1;
-      results[currentIndex] = await worker(items[currentIndex]);
-    }
-  });
-
-  await Promise.all(runners);
-  return results;
-};
-
 const run = async () => {
-  const sitemapUrl = new URL('/sitemap.xml', BASE_URL).toString();
-  const { response: sitemapResponse, text: sitemapText } = await fetchText(sitemapUrl);
-  if (!sitemapResponse.ok) {
-    throw new Error(`Sitemap request failed with HTTP ${sitemapResponse.status}`);
+  if (
+    ![
+      CONCURRENCY,
+      TIMEOUT_MS,
+      ...(FULL_SCAN ? [] : [LIMIT]),
+      ...(CHECK_WWW ? [VARIANT_LIMIT] : []),
+    ].every((value) => Number.isSafeInteger(value) && value > 0)
+  ) {
+    throw new Error('invalid audit options');
   }
-
-  const sitemapLocs = parseSitemapLocs(sitemapText);
+  const { sitemapUrl } = client;
+  const sitemapLocs = await client.readSitemap();
   const selectedUrls = FULL_SCAN ? sitemapLocs : sitemapLocs.slice(0, LIMIT);
 
-  console.log(`[gsc-audit] base=${BASE_URL}`);
+  console.log(`[gsc-audit] base=${client.origin}`);
   console.log(
     `[gsc-audit] sitemap_urls=${sitemapLocs.length} scanned=${selectedUrls.length} timeout_ms=${TIMEOUT_MS}`,
   );
 
-  const pages = await runQueue(selectedUrls, auditPage, CONCURRENCY);
+  const pages = await runAuditQueue(selectedUrls, auditPage, CONCURRENCY);
   const datasetPages = pages.filter((page) => page.datasets.length > 0);
   const pageIssues = pages.filter((page) => page.issues.length > 0);
   const pageWarnings = pages.filter((page) => page.warnings.length > 0);
 
   const variants = CHECK_WWW
-    ? await runQueue(selectedUrls.slice(0, VARIANT_LIMIT), auditWwwVariant, CONCURRENCY)
+    ? await runAuditQueue(selectedUrls.slice(0, VARIANT_LIMIT), auditWwwVariant, CONCURRENCY)
     : [];
   const variantIssues = variants.filter((variant) => variant.issues.length > 0);
 
   const report = {
     generatedAt: new Date().toISOString(),
-    baseUrl: BASE_URL,
+    baseUrl: client.origin,
     sitemapUrl,
     summary: {
       sitemapUrls: sitemapLocs.length,
+      throttledResponses: client.throttledResponses,
       scannedPages: selectedUrls.length,
       pagesWithDataset: datasetPages.length,
       datasetNodes: datasetPages.reduce((sum, page) => sum + page.datasets.length, 0),
@@ -357,7 +337,11 @@ const run = async () => {
   }
 };
 
-run().catch((error) => {
-  console.error('[gsc-audit] failed', error instanceof Error ? error.stack : String(error));
-  process.exit(1);
-});
+try {
+  await run();
+} catch (error) {
+  console.error('[gsc-audit] failed', error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+} finally {
+  await client.finish();
+}

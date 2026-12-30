@@ -51,7 +51,18 @@ export default function ConsentBanner() {
         const { top, bottom } = control.getBoundingClientRect();
         const bannerTop = banner.getBoundingClientRect().top;
         if (top < window.innerHeight && bottom > bannerTop) {
-          window.scrollBy({ top: bottom - bannerTop + 8, behavior: 'instant' });
+          // A fragment can focus a whole region taller than the viewport.
+          // Keep its start below the sticky header, even if its end cannot fit.
+          const headerBottom =
+            document.querySelector('header[role="banner"]')?.getBoundingClientRect().bottom ?? 0;
+          const margin = Number.parseFloat(getComputedStyle(control).scrollMarginTop) || 0;
+          const distance = Math.min(
+            bottom - bannerTop + 8,
+            top - Math.max(headerBottom + 8, margin),
+          );
+          if (distance > 0) {
+            window.scrollBy({ top: distance, behavior: 'instant' });
+          }
         }
       });
     };
