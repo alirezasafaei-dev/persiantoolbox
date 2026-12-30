@@ -110,6 +110,7 @@ export default function ToolsDashboardPage() {
         <input
           ref={inputRef}
           id="tools-search"
+          autoComplete="off"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}

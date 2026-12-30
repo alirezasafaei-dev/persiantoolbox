@@ -289,4 +289,30 @@ for (const [path, selector, result] of [
     await expect(input).toHaveValue('');
     expect(new URL(page.url()).search).toBe('');
   });
+
+  test(`a blank search after Back stays empty on reload at ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await rejectFirst(page);
+    const field = page.locator(selector);
+    const matches = page.locator(result);
+    const originalCount =
+      path === '/search'
+        ? 0
+        : getCategories().reduce((n, c) => n + getCategoryDisplayEntries(c.id).length, 0);
+    await expect(matches).toHaveCount(originalCount);
+    await field.pressSequentially('بازنشستگی');
+    await expect(matches.first()).toHaveAttribute('href', '/tools/retirement-calculator');
+    await matches.first().press('Enter');
+    await expect(page.locator('#current-age')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new URL(path, page.url()).href);
+    await expect(field).toHaveValue('');
+    await expect(matches).toHaveCount(originalCount);
+    await page.reload();
+    await expect(field).toHaveValue('');
+    await expect(matches).toHaveCount(originalCount);
+    await expect(field).toHaveAttribute('autocomplete', 'off');
+    await field.fill('کد ملی');
+    await expect(matches.first()).toHaveAttribute('href', '/validation-tools/national-id');
+  });
 }

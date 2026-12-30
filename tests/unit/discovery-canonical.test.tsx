@@ -196,6 +196,7 @@ it.each([
     const errors: unknown[] = [];
     let root: ReturnType<typeof hydrateRoot> | undefined;
     try {
+      expect(input).toHaveAttribute('autocomplete', 'off');
       await act(async () => {
         root = hydrateRoot(container, <Page />, {
           onRecoverableError: (error) => errors.push(error),

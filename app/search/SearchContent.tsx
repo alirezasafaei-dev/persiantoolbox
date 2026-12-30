@@ -85,6 +85,7 @@ export default function SearchContent() {
             className="w-full rounded-md border border-(--border-light) bg-(--surface-1) ps-12 pe-4 py-3.5 text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--border-strong) focus:outline-hidden focus:ring-2 focus:ring-primary transition-colors"
             ref={inputRef}
             id="search-input"
+            autoComplete="off"
             aria-describedby="search-hint"
           />
           {searchQuery ? (
