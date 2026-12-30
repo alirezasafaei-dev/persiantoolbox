@@ -40,6 +40,13 @@ describe('permanent analytics controls', () => {
     writeAnalyticsConsent(denied);
     localStorage.clear();
   });
+  it('distinguishes browser processing, optional analytics and advertising before either choice', () => {
+    renderPage();
+    expect(fresh()).toHaveTextContent('بسیاری از ابزارها در مرورگر شما اجرا می‌شوند');
+    expect(fresh()).toHaveTextContent(/تحلیل اختیاری بازدید/);
+    expect(fresh()).toHaveTextContent('رضایت تبلیغاتی داده نمی‌شود');
+    expect(readAnalyticsConsent()).toBeNull();
+  });
   it('starts unset, keeps advertising denied, honors the first choice, revokes after a return and allows re-consent', () => {
     const signal = vi.fn();
     window.addEventListener(ANALYTICS_CONSENT_EVENT, signal);

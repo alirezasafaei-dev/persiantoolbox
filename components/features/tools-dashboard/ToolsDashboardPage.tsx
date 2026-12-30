@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, EmptyState } from '@/components/ui';
@@ -37,9 +37,30 @@ const categoryOptions = [
     })),
 ];
 
+// A second Back action can reach the browser before the router has committed
+// the previous transition. Read the actual address on each traversal.
+const categoryChanged = 'pt-tools-category-changed';
+
+function subscribeToCategory(onChange: () => void) {
+  window.addEventListener('popstate', onChange);
+  window.addEventListener('pageshow', onChange);
+  window.addEventListener(categoryChanged, onChange);
+  return () => {
+    window.removeEventListener('popstate', onChange);
+    window.removeEventListener('pageshow', onChange);
+    window.removeEventListener(categoryChanged, onChange);
+  };
+}
+
+function browserCategory() {
+  return new URLSearchParams(window.location.search).get('category');
+}
+
 export default function ToolsDashboardPage() {
   const searchParams = useSearchParams();
-  const requested = searchParams.get('category');
+  const requested = useSyncExternalStore(subscribeToCategory, browserCategory, () =>
+    searchParams.get('category'),
+  );
   const selectedCategory = categoryOptions.find((item) => item.id === requested)?.id ?? 'all';
   function setSelectedCategory(id: string) {
     const url = new URL(window.location.href);
@@ -50,6 +71,7 @@ export default function ToolsDashboardPage() {
     }
     if (url.href !== window.location.href) {
       window.history.pushState(null, '', url.pathname + url.search + url.hash);
+      window.dispatchEvent(new Event(categoryChanged));
     }
   }
 

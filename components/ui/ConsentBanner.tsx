@@ -78,8 +78,8 @@ export default function ConsentBanner() {
       <div className="mx-auto max-w-2xl rounded-lg border border-(--border-light) bg-(--surface-1) p-4 shadow-medium">
         <p className="text-sm font-bold text-(--text-primary)">حریم خصوصی و کوکی‌ها</p>
         <p className="mt-2 text-xs leading-5 text-(--text-muted)">
-          برای تحلیل اختیاری بازدیدها اجازه می‌دهید؟ رد کردن، ورود و ابزارها را محدود نمی‌کند. رضایت
-          تبلیغاتی داده نمی‌شود.{' '}
+          بسیاری از ابزارها در مرورگر شما اجرا می‌شوند. برای تحلیل اختیاری بازدیدها اجازه می‌دهید؟
+          رد کردن، ورود و ابزارها را محدود نمی‌کند. رضایت تبلیغاتی داده نمی‌شود.{' '}
           <Link prefetch={false} href="/privacy#cookie-settings" className="underline">
             جزئیات و تغییر انتخاب
           </Link>

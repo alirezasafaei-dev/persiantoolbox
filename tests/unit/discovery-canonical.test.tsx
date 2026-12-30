@@ -146,3 +146,33 @@ it('syncs the category with native history while preserving unrelated state and 
   view.rerender(<ToolsDashboardPage />);
   expect(all()).toHaveAttribute('aria-pressed', 'true');
 });
+
+it('reads the current URL on each history traversal even before the router rerenders', () => {
+  const base = '/tools?from=sample';
+  history.replaceState(null, '', `${base}&category=image-tools#list`);
+  render(<ToolsDashboardPage />);
+  const selected = (name: RegExp) => screen.getByRole('button', { name, pressed: true });
+  const entries = () =>
+    within(screen.getByRole('region', { name: 'فهرست ابزارها' })).getAllByRole('link');
+  expect(selected(/تصویر/)).toBeVisible();
+  for (const [query, title, total] of [
+    ['', /همه ابزارها/, getToolCountForDisplay()],
+    ['&category=finance-tools', /مالی/, getCategoryDisplayEntries('finance-tools').length],
+    ['', /همه ابزارها/, getToolCountForDisplay()],
+  ] as const) {
+    history.replaceState(null, '', `${base}${query}#list`);
+    fireEvent(window, new PopStateEvent('popstate'));
+    expect(selected(title)).toBeVisible();
+    expect(entries()).toHaveLength(total);
+    expect(location.search + location.hash).toBe(`?from=sample${query}#list`);
+  }
+  history.replaceState(null, '', `${base}&category=image-tools#list`);
+  fireEvent(window, new Event('pageshow'));
+  expect(selected(/تصویر/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /مالی/ }));
+  expect(selected(/مالی/)).toBeVisible();
+  expect(location.search + location.hash).toBe('?from=sample&category=finance-tools#list');
+  const current = history.length;
+  fireEvent.click(selected(/مالی/));
+  expect(history.length).toBe(current);
+});

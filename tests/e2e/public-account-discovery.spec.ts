@@ -83,10 +83,18 @@ test('filter history follows the URL across reload and back without sharing sear
   await expect(selected(/تصویر/)).toBeVisible();
   await page.goBack();
   await expect(selected(/همه ابزارها/)).toBeVisible();
+  await expect(page).toHaveURL(/\/tools\?from=sample#list$/);
   await page.goBack();
+  await expect(page).toHaveURL(/\/tools\?from=sample&category=finance-tools#list$/);
   await expect(selected(/مالی/)).toBeVisible();
+  const listed = page.getByRole('region', { name: 'فهرست ابزارها' }).getByRole('link');
+  await expect(listed).toHaveCount(getCategoryDisplayEntries('finance-tools').length);
   await page.goForward();
   await expect(selected(/همه ابزارها/)).toBeVisible();
+  await expect(page).toHaveURL(/\/tools\?from=sample#list$/);
+  await expect(listed).toHaveCount(
+    getCategories().reduce((n, c) => n + getCategoryDisplayEntries(c.id).length, 0),
+  );
 });
 
 test('a guest can update analytics on return, including in an already open tab, with ads always denied', async ({
