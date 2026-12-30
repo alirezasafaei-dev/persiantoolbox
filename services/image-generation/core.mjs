@@ -116,43 +116,65 @@ export function createStore(pool, key) {
           expiresAt: new Date(row.expires_at).getTime(),
         }
       : null;
+  // One read-only snapshot for the UI. Submission checks the same rules again
+  // inside the existing lock, after looking up an idempotent retry.
+  const admission = async (db, owner, ip) => {
+    const now = Date.now();
+    const hour = Math.floor(now / 3600000);
+    const day = Math.floor(now / 86400000);
+    const limits = [
+      [digest(`ip:${ip}`, key), hour, 3],
+      [owner, hour, 3],
+      ['global-hour', hour, 10],
+      ['global-day', day, 20],
+    ];
+    const { rows } = await db.query(
+      `SELECT
+         EXISTS (
+           SELECT 1 FROM image_generation_control
+           WHERE id=1 AND heartbeat>now()-interval '20 seconds'
+             AND blocked_code IS NULL AND key_fingerprint=$2
+         ) AS healthy,
+         count(*) FILTER (WHERE owner=$1)::int AS owned,
+         count(*)::int AS pending,
+         EXISTS (
+           SELECT 1 FROM image_generation_quota q
+           JOIN unnest($3::text[], $4::bigint[], $5::integer[]) AS lim(bucket,window_id,cap)
+             USING (bucket,window_id)
+           WHERE q.count>=lim.cap
+         ) AS limited
+       FROM image_generation_jobs
+       WHERE expires_at>now() AND status IN ('queued','running')`,
+      [
+        owner,
+        digest('worker-key', key),
+        limits.map((entry) => entry[0]),
+        limits.map((entry) => entry[1]),
+        limits.map((entry) => entry[2]),
+      ],
+    );
+    const state = rows[0];
+    if (!state?.healthy) throw new ImageError('unavailable');
+    if (state.owned > 0) throw new ImageError('already_running');
+    if (state.pending >= 3) throw new ImageError('queue_full');
+    if (state.limited) throw new ImageError('quota_reached');
+    return limits;
+  };
   return {
+    async checkAdmission(owner, ip) {
+      await admission(pool, owner, ip);
+    },
     async submit(owner, ip, prompt, requestId) {
       prompt = validatePrompt(prompt);
       if (!validId(requestId)) throw new ImageError('invalid_request');
       return transaction(async (db) => {
         await db.query('SELECT pg_advisory_xact_lock(7321041)');
         const existing = await db.query(
-          'SELECT * FROM image_generation_jobs WHERE owner=$1 AND request_id=$2 AND expires_at>now()',
+          'SELECT id,status,stage,code,created_at,expires_at FROM image_generation_jobs WHERE owner=$1 AND request_id=$2 AND expires_at>now()',
           [owner, requestId],
         );
         if (existing.rows[0]) return publicJob(existing.rows[0]);
-        const health = await db.query(
-          "SELECT * FROM image_generation_control WHERE id=1 AND heartbeat>now()-interval '20 seconds' AND blocked_code IS NULL",
-        );
-        if (!health.rows[0] || health.rows[0].key_fingerprint !== digest('worker-key', key))
-          throw new ImageError('unavailable');
-        const counts = await db.query(
-          "SELECT count(*) FILTER (WHERE status IN ('queued','running'))::int AS pending, count(*) FILTER (WHERE owner=$1 AND status IN ('queued','running'))::int AS owned FROM image_generation_jobs WHERE expires_at>now()",
-          [owner],
-        );
-        if (counts.rows[0].owned > 0) throw new ImageError('already_running');
-        if (counts.rows[0].pending >= 3) throw new ImageError('queue_full');
-        const hour = Math.floor(Date.now() / 3600000),
-          day = Math.floor(Date.now() / 86400000);
-        const limits = [
-          [digest(`ip:${ip}`, key), hour, 3],
-          [owner, hour, 3],
-          ['global-hour', hour, 10],
-          ['global-day', day, 20],
-        ];
-        for (const [bucket, window, limit] of limits) {
-          const result = await db.query(
-            'SELECT count FROM image_generation_quota WHERE bucket=$1 AND window_id=$2',
-            [bucket, window],
-          );
-          if ((result.rows[0]?.count || 0) >= limit) throw new ImageError('quota_reached');
-        }
+        const limits = await admission(db, owner, ip);
         const id = randomUUID();
         const result = await db.query(
           "INSERT INTO image_generation_jobs(id,owner,request_id,prompt,status,stage,expires_at) VALUES($1,$2,$3,$4,'queued','queued',now()+interval '30 minutes') RETURNING *",
@@ -168,14 +190,14 @@ export function createStore(pool, key) {
     },
     async get(owner, id) {
       const result = await pool.query(
-        'SELECT * FROM image_generation_jobs WHERE owner=$1 AND id=$2 AND expires_at>now()',
+        'SELECT id,status,stage,code,created_at,expires_at FROM image_generation_jobs WHERE owner=$1 AND id=$2 AND expires_at>now()',
         [owner, id],
       );
       return publicJob(result.rows[0]);
     },
     async latest(owner) {
       const result = await pool.query(
-        'SELECT * FROM image_generation_jobs WHERE owner=$1 AND expires_at>now() ORDER BY created_at DESC LIMIT 1',
+        'SELECT id,status,stage,code,created_at,expires_at FROM image_generation_jobs WHERE owner=$1 AND expires_at>now() ORDER BY created_at DESC LIMIT 1',
         [owner],
       );
       return publicJob(result.rows[0]);

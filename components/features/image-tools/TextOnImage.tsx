@@ -1,97 +1,45 @@
 'use client';
-
-import { useState, useRef, useCallback } from 'react';
+import { useState } from 'react';
 import Image from 'next/image';
 import { Card, Button } from '@/components/ui';
+import EditorInput from '@/features/image-tools/components/EditorInput';
+import { useImageEditor } from '@/features/image-tools/hooks/useImageEditor';
+import { layoutCaption, type CaptionPosition } from '@/features/image-tools/utils/caption';
 
 export default function TextOnImagePage() {
-  const [originalUrl, setOriginalUrl] = useState<string | null>(null);
-  const [resultUrl, setResultUrl] = useState<string | null>(null);
+  const editor = useImageEditor();
+  const { source, result, busy, download, invalidate } = editor;
+  const originalUrl = source?.url;
+  const resultUrl = result?.url;
   const [text, setText] = useState('');
-  const [fontSize, setFontSize] = useState(48);
+  const [fontSize, setFontSize] = useState('48');
   const [fontColor, setFontColor] = useState('#ffffff');
-  const [position, setPosition] = useState<'top' | 'center' | 'bottom'>('bottom');
-  const [busy, setBusy] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleFile = useCallback((files: FileList | null) => {
-    if (!files?.[0]) {
-      return;
-    }
-    const file = files[0];
-    if (!file.type.startsWith('image/')) {
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setOriginalUrl(url);
-    setResultUrl(null);
-    const img = new window.Image();
-    img.onload = () => {
-      imgRef.current = img;
-    };
-    img.src = url;
-  }, []);
-
-  const addText = useCallback(() => {
-    if (!imgRef.current || !canvasRef.current || !text) {
-      return;
-    }
-    setBusy(true);
-    const img = imgRef.current;
-    const canvas = canvasRef.current;
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      setBusy(false);
-      return;
-    }
-
-    ctx.drawImage(img, 0, 0);
-
-    ctx.fillStyle = fontColor;
-    ctx.font = `bold ${fontSize * (img.naturalWidth / 800)}px Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.7)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetX = 2;
-    ctx.shadowOffsetY = 2;
-
-    let y: number;
-    if (position === 'top') {
-      y = fontSize * 2;
-    } else if (position === 'bottom') {
-      y = img.naturalHeight - fontSize;
-    } else {
-      y = img.naturalHeight / 2;
-    }
-
-    ctx.fillText(text, img.naturalWidth / 2, y);
-
-    canvas.toBlob((blob) => {
-      if (blob) {
-        setResultUrl(URL.createObjectURL(blob));
-      }
-      setBusy(false);
-    }, 'image/png');
-  }, [text, fontSize, fontColor, position]);
-
-  const download = useCallback(() => {
-    if (!resultUrl) {
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = resultUrl;
-    a.download = 'text-on-image.png';
-    a.click();
-  }, [resultUrl]);
+  const [position, setPosition] = useState<CaptionPosition>('bottom');
+  const [allowFit, setAllowFit] = useState(true);
+  const addText = () =>
+    editor.render({
+      name: 'text-on-image',
+      type: 'image/png',
+      draw(ctx, img) {
+        const size = Number(fontSize);
+        const layout = layoutCaption(ctx, text, size, position, allowFit);
+        ctx.drawImage(img, 0, 0);
+        ctx.fillStyle = fontColor;
+        ctx.shadowColor = 'rgba(0,0,0,0.7)';
+        ctx.shadowBlur = Math.min(6, ctx.canvas.width / 160);
+        ctx.shadowOffsetY = Math.min(2, ctx.canvas.height / 200);
+        for (const line of layout.lines) {
+          ctx.direction = line.direction;
+          ctx.fillText(line.text, ctx.canvas.width / 2, line.y);
+        }
+        return layout.size === size
+          ? undefined
+          : `برای نمایش متن کامل، اندازهٔ قلم به ${layout.size.toLocaleString('fa-IR')} تغییر کرد.`;
+      },
+    });
 
   return (
     <div className="space-y-8">
-      <canvas ref={canvasRef} className="hidden" />
-
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgb(var(--color-info-rgb)/0.15),transparent_55%)]" />
         <div className="relative space-y-4">
@@ -105,18 +53,7 @@ export default function TextOnImagePage() {
       </section>
 
       <Card className="p-6 space-y-4">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => handleFile(e.target.files)}
-          aria-label="انتخاب تصویر"
-        />
-        <Button onClick={() => fileInputRef.current?.click()} className="w-full">
-          {originalUrl ? 'انتخاب تصویر جدید' : 'انتخاب تصویر'}
-        </Button>
-
+        <EditorInput editor={editor} />
         {originalUrl ? (
           <div className="space-y-4">
             <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
@@ -124,13 +61,18 @@ export default function TextOnImagePage() {
                 <label htmlFor="text-on-img-text" className="text-xs text-(--text-muted)">
                   متن
                 </label>
-                <input
+                <textarea
                   id="text-on-img-text"
-                  type="text"
+                  rows={3}
+                  dir="auto"
+                  autoComplete="off"
                   value={text}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => {
+                    invalidate();
+                    setText(e.target.value);
+                  }}
                   placeholder="متن مورد نظر..."
-                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm focus:border-primary focus:outline-hidden"
+                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
                   aria-label="متن روی تصویر"
                 />
               </div>
@@ -141,9 +83,16 @@ export default function TextOnImagePage() {
                 <input
                   id="text-on-img-size"
                   type="number"
+                  autoComplete="off"
+                  min={1}
+                  max={800}
+                  step={1}
                   value={fontSize}
-                  onChange={(e) => setFontSize(Number(e.target.value))}
-                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm focus:border-primary focus:outline-hidden"
+                  onChange={(e) => {
+                    invalidate();
+                    setFontSize(e.target.value);
+                  }}
+                  className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-sm text-(--text-primary) focus:border-primary focus:outline-hidden"
                   aria-label="اندازه فونت"
                 />
               </div>
@@ -155,14 +104,33 @@ export default function TextOnImagePage() {
                   id="text-on-img-color"
                   type="color"
                   value={fontColor}
-                  onChange={(e) => setFontColor(e.target.value)}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    invalidate();
+                    setFontColor(e.target.value);
+                  }}
                   className="w-full mt-1 h-10 rounded-md border border-(--border-light)"
                   aria-label="رنگ متن"
                 />
               </div>
             </div>
 
-            <div className="flex gap-2">
+            <label className="flex min-h-11 items-center gap-2 text-sm text-(--text-secondary)">
+              <input
+                type="checkbox"
+                checked={allowFit}
+                autoComplete="off"
+                onChange={(event) => {
+                  invalidate();
+                  setAllowFit(event.currentTarget.checked);
+                }}
+              />
+              اگر متن جا نشد، اندازهٔ قلم را تا نصف کاهش بده
+            </label>
+            <p className="text-sm text-(--text-muted)">
+              اندازهٔ قلم نسبت به تصویر ۸۰۰ پیکسلی است. برای شروع سطر تازه، Enter بزنید.
+            </p>
+            <div className="flex flex-wrap gap-2">
               {[
                 { value: 'top' as const, label: 'بالا' },
                 { value: 'center' as const, label: 'وسط' },
@@ -171,7 +139,10 @@ export default function TextOnImagePage() {
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setPosition(opt.value)}
+                  onClick={() => {
+                    invalidate();
+                    setPosition(opt.value);
+                  }}
                   aria-pressed={position === opt.value}
                   className={`px-4 py-2 rounded-full text-sm font-semibold transition-all ${position === opt.value ? 'bg-primary text-(--text-inverted)' : 'bg-(--surface-1) text-(--text-primary) border border-(--border-light)'}`}
                 >
@@ -216,8 +187,9 @@ export default function TextOnImagePage() {
               </div>
             </div>
 
-            <div className="flex gap-3">
-              <Button onClick={addText} disabled={busy || !text}>
+            {result?.notice ? <p role="status">{result.notice}</p> : null}
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={addText} disabled={busy || !text.trim()}>
                 {busy ? 'در حال پردازش...' : 'افزودن متن'}
               </Button>
               {resultUrl ? <Button onClick={download}>دانلود</Button> : null}

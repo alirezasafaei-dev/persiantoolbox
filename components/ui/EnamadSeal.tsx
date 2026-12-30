@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const ENAMAD_URL = 'https://trustseal.enamad.ir/?id=747528&Code=FoqexOpavF6DTKEaYNaVlvGZ1sYeU5vv';
 const ENAMAD_IMG_URL =
@@ -9,9 +9,30 @@ const ENAMAD_IMG_URL =
 export default function EnamadSeal() {
   const [imgError, setImgError] = useState(false);
 
-  if (imgError) {
+  const [visible, setVisible] = useState(false);
+  const seal = useRef<HTMLAnchorElement>(null);
+
+  // Native lazy loading may contact the external site before the footer is viewed.
+  // Keep the verification link usable even without JavaScript or the image service.
+  useEffect(() => {
+    const target = seal.current;
+    if (!target || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        setVisible(true);
+      }
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  if (imgError || !visible) {
     return (
       <a
+        ref={seal}
         href={ENAMAD_URL}
         target="_blank"
         rel="noopener noreferrer"

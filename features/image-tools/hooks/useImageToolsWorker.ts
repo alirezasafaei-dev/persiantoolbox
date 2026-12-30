@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { scaledSize, validateCompressionInput } from '../utils/compression';
 import type {
   ImageCompressionRequest,
   ImageCompressionResult,
@@ -49,22 +50,24 @@ const loadDrawable = async (blob: Blob): Promise<DrawableSource> => {
   }
 
   const url = URL.createObjectURL(blob);
-  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new window.Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('بارگذاری تصویر با خطا مواجه شد.'));
-    img.src = url;
-  });
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new window.Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('بارگذاری تصویر با خطا مواجه شد.'));
+      img.src = url;
+    });
 
-  URL.revokeObjectURL(url);
-
-  return {
-    width: image.naturalWidth,
-    height: image.naturalHeight,
-    draw: (ctx, width, height) => {
-      ctx.drawImage(image, 0, 0, width, height);
-    },
-  };
+    return {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      draw: (ctx, width, height) => {
+        ctx.drawImage(image, 0, 0, width, height);
+      },
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 };
 
 const canvasToBlob = (canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> =>
@@ -93,53 +96,50 @@ const compressOnMainThread = async (
   const blob = new Blob([payload.buffer], { type: payload.mimeType });
   const source = await loadDrawable(blob);
 
-  onProgress?.(0.4);
+  try {
+    onProgress?.(0.4);
+    const { width, height } = scaledSize(
+      source.width,
+      source.height,
+      payload.maxWidth,
+      payload.maxHeight,
+    );
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('امکان ساخت بوم پردازش تصویر وجود ندارد.');
+    }
 
-  let targetWidth = source.width;
-  let targetHeight = source.height;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
 
-  if (payload.maxWidth ?? payload.maxHeight) {
-    const widthRatio = payload.maxWidth ? payload.maxWidth / source.width : 1;
-    const heightRatio = payload.maxHeight ? payload.maxHeight / source.height : 1;
-    const ratio = Math.min(widthRatio, heightRatio, 1);
-    targetWidth = Math.round(source.width * ratio);
-    targetHeight = Math.round(source.height * ratio);
+    if (payload.outputType === 'image/jpeg') {
+      context.fillStyle = payload.backgroundColor ?? '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    source.draw(context, canvas.width, canvas.height);
+    onProgress?.(0.7);
+
+    const resultBlob = await canvasToBlob(canvas, payload.outputType, payload.quality);
+    const resultBuffer = await resultBlob.arrayBuffer();
+
+    onProgress?.(1);
+
+    return {
+      id: 'main',
+      type: 'result',
+      buffer: resultBuffer,
+      mimeType: resultBlob.type,
+      originalDimensions: { width: source.width, height: source.height },
+      width: canvas.width,
+      height: canvas.height,
+    };
+  } finally {
+    source.cleanup?.();
   }
-
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, targetWidth);
-  canvas.height = Math.max(1, targetHeight);
-
-  const context = canvas.getContext('2d');
-  if (!context) {
-    throw new Error('امکان ساخت بوم پردازش تصویر وجود ندارد.');
-  }
-
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = 'high';
-
-  if (payload.outputType === 'image/jpeg') {
-    context.fillStyle = payload.backgroundColor ?? '#ffffff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  }
-
-  source.draw(context, canvas.width, canvas.height);
-  onProgress?.(0.7);
-
-  const resultBlob = await canvasToBlob(canvas, payload.outputType, payload.quality);
-  const resultBuffer = await resultBlob.arrayBuffer();
-
-  onProgress?.(1);
-  source.cleanup?.();
-
-  return {
-    id: 'main',
-    type: 'result',
-    buffer: resultBuffer,
-    mimeType: resultBlob.type ?? payload.outputType,
-    width: canvas.width,
-    height: canvas.height,
-  };
 };
 
 export function useImageToolsWorker() {
@@ -156,11 +156,36 @@ export function useImageToolsWorker() {
       return;
     }
 
-    const worker = new Worker(new URL('../workers/image-tools.worker.ts', import.meta.url), {
-      type: 'module',
-    });
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('../workers/image-tools.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+    } catch {
+      setUseWorker(false);
+      return;
+    }
     workerRef.current = worker;
     const pending = pendingRef.current;
+
+    const stop = () => {
+      if (workerRef.current !== worker) {
+        return;
+      }
+      workerRef.current = null;
+      worker.terminate();
+      for (const { reject } of pending.values()) {
+        reject(new Error('پردازش تصویر متوقف شد. می‌توانید دوباره تلاش کنید.'));
+      }
+      pending.clear();
+    };
+    worker.onerror = worker.onmessageerror = () => {
+      if (workerRef.current !== worker) {
+        return;
+      }
+      stop();
+      setUseWorker(false);
+    };
 
     worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const message = event.data;
@@ -186,11 +211,7 @@ export function useImageToolsWorker() {
       }
     };
 
-    return () => {
-      worker.terminate();
-      workerRef.current = null;
-      pending.clear();
-    };
+    return stop;
   }, [useWorker]);
 
   const compress = useCallback(
@@ -198,8 +219,14 @@ export function useImageToolsWorker() {
       payload: Omit<ImageCompressionRequest, 'id' | 'type'>,
       onProgress?: WorkerProgressHandler,
     ) => {
-      if (!useWorker || !workerRef.current) {
-        return compressOnMainThread(payload, onProgress);
+      validateCompressionInput(payload.buffer, payload.mimeType);
+      const worker = workerRef.current;
+      if (!useWorker || !worker) {
+        try {
+          return await compressOnMainThread(payload, onProgress);
+        } catch {
+          throw new Error('پردازش تصویر ممکن نشد. یک فایل سالم یا فرمت دیگری انتخاب کنید.');
+        }
       }
 
       const id = createRequestId();
@@ -209,14 +236,19 @@ export function useImageToolsWorker() {
           entry.onProgress = onProgress;
         }
         pendingRef.current.set(id, entry);
-        workerRef.current?.postMessage(
-          {
-            ...payload,
-            id,
-            type: 'compress',
-          },
-          [payload.buffer],
-        );
+        try {
+          worker.postMessage(
+            {
+              ...payload,
+              id,
+              type: 'compress',
+            },
+            [payload.buffer],
+          );
+        } catch {
+          pendingRef.current.delete(id);
+          reject(new Error('شروع پردازش تصویر ممکن نشد. دوباره تلاش کنید.'));
+        }
       });
     },
     [useWorker],
