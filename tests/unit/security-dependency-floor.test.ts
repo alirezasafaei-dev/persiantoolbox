@@ -39,14 +39,30 @@ describe('production dependency security floors', () => {
     expectAtLeast(overrides['browserslist'] ?? '', '4.28.7');
     expectAtLeast(overrides['baseline-browser-mapping'] ?? '', '2.11.0');
     expectAtLeast(overrides['qs'] ?? '', '6.16.1');
-    expectAtLeast(overrides['glob@>=13 <14.0.6'] ?? '', '14.0.6');
-    expectAtLeast(overrides['minimatch@>=7 <11.0.10'] ?? '', '11.0.10');
+    expectAtLeast(overrides['glob@>=13 <14.0.9'] ?? '', '14.0.9');
+    expectAtLeast(overrides['minimatch@>=7 <11.0.25'] ?? '', '11.0.25');
     expectAtLeast(overrides['cross-spawn@>=7 <7.1.2'] ?? '', '7.1.2');
     expectAtLeast(overrides['proxy-addr@>=2 <2.0.8'] ?? '', '2.0.8');
     expectAtLeast(overrides['handlebars'] ?? '', '4.7.10');
     expectAtLeast(overrides['hono'] ?? '', '4.13.16');
-    expectAtLeast(overrides['js-yaml@3.14.2'] ?? '', '3.15.2');
-    expectAtLeast(overrides['js-yaml@3.15.1'] ?? '', '3.15.2');
+    expectAtLeast(overrides['gray-matter>js-yaml'] ?? '', '4.3.3');
+    expectAtLeast(overrides['js-yaml@>=4 <4.3.3'] ?? '', '4.3.3');
+    expectAtLeast(overrides['js-yaml@3.14.2'] ?? '', '3.15.3');
+    expectAtLeast(overrides['js-yaml@3.15.1'] ?? '', '3.15.3');
+  });
+
+  it.each([
+    ['js-yaml', 4, '4.3.3'],
+    ['glob', 14, '14.0.9'],
+    ['minimatch', 11, '11.0.25'],
+  ] as const)('checks every resolved %s package in the patched major', (name, major, floor) => {
+    const lock = fs.readFileSync(path.join(process.cwd(), 'pnpm-lock.yaml'), 'utf8');
+    const versions = Array.from(
+      lock.matchAll(/^ {2}(js-yaml|glob|minimatch)@(\d+\.\d+\.\d+):\s*$/gm),
+      ([, pkgName, version]) => (pkgName === name ? version : undefined),
+    ).filter((v): v is string => !!v && v.startsWith(`${major}.`));
+    expect(versions.length).toBeGreaterThan(0);
+    for (const version of new Set(versions)) expectAtLeast(version, floor);
   });
 
   it('uses patched and matching test and preview toolchains', () => {
