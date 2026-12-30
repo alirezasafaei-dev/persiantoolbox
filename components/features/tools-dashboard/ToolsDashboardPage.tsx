@@ -117,7 +117,7 @@ export default function ToolsDashboardPage() {
           placeholder="مثلاً PDF، محاسبه حقوق، تبدیل تاریخ یا کد ملی"
           className="min-w-0 w-full rounded-md border border-(--border-light) bg-(--surface-2) px-4 py-3 text-(--text-primary) outline-hidden transition-colors placeholder:text-(--text-muted) focus:border-primary"
         />
-        <p className="mt-2 text-xs text-(--text-muted)" aria-live="polite">
+        <p className="mt-2 text-xs text-(--text-muted) max-sm:min-h-8" aria-live="polite">
           {filteredSpecialists.length > 0 && `${filteredSpecialists.length} بخش تخصصی و `}
           {filteredTools.length} ابزار نمایش داده می‌شود.
         </p>
@@ -125,7 +125,7 @@ export default function ToolsDashboardPage() {
 
       <nav
         aria-label="دسته‌بندی ابزارها"
-        className="flex min-w-0 max-w-full flex-wrap gap-2 md:grid md:grid-cols-3 xl:grid-cols-4"
+        className="grid min-w-0 max-w-full grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4"
       >
         {categoryOptions.map((category) => (
           <button
@@ -133,7 +133,7 @@ export default function ToolsDashboardPage() {
             key={category.id}
             onClick={() => setSelectedCategory(category.id)}
             aria-pressed={selectedCategory === category.id}
-            className={`max-w-full wrap-break-word rounded-full px-4 py-2 text-sm font-semibold whitespace-normal transition-all duration-(--motion-fast) ${
+            className={`min-w-0 max-w-full wrap-break-word rounded-2xl px-2 py-2 text-sm font-semibold whitespace-normal transition-colors duration-(--motion-fast) max-md:min-h-15 md:rounded-full md:px-4 ${
               selectedCategory === category.id
                 ? 'bg-primary text-(--text-inverted) shadow-medium'
                 : 'border border-(--border-light) bg-(--surface-1) text-(--text-primary) hover:bg-(--bg-subtle)'

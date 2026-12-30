@@ -66,6 +66,10 @@ test('filter history follows the URL across reload and back without sharing sear
 }) => {
   await page.goto('/tools?from=sample&category=finance-tools#list');
   await rejectFirst(page);
+  const current = page.getByRole('navigation', { name: 'مسیر ناوبری' }).locator('[aria-current]');
+  await expect(current).toHaveText('همه ابزارها');
+  await expect(page.getByText(/آفلاین‌تضمینی|اجرای محلی فعال|بدون ثبت‌نام اجباری/)).toHaveCount(0);
+  await expect(page.locator('main h1 + p')).toContainText('اینترنت، ورود یا اعتبار');
   const group = page.getByRole('navigation', { name: 'دسته‌بندی ابزارها' });
   const selected = (name: RegExp) => group.getByRole('button', { name, pressed: true });
   await expect(selected(/مالی/)).toBeVisible();

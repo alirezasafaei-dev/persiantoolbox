@@ -49,6 +49,9 @@ it.each([
   ...['کدملی', 'كد ملي', 'کد‌ملی', 'کُد مِلّی', 'اعتبارسنجی کدملی'].map(
     (q) => [q, '/validation-tools/national-id'] as const,
   ),
+  ...['وام', 'محاسبه وام', 'قسط وام', 'وام مسکن', 'loan'].map((q) => [q, '/loan'] as const),
+  ['محاسبه حقوق', '/salary'],
+  ['سود بانکی', '/interest'],
   ['رزومه ساز', '/career-tools/resume-builder'],
   ['افزودن متن به عکس', '/image-tools/text-on-image'],
   ['تولید رمز', '/validation-tools/persian-password'],
@@ -68,6 +71,15 @@ it.each([
     toolsRegistry.filter((t) => t.kind === 'tool'),
   ]) {
     expect(searchTools(entries, q, 1).map((t) => t.path)).toEqual([path]);
+  }
+});
+
+it('identifies the full catalog without advertising a financial calculator or guaranteed offline access', () => {
+  const hub = toolsRegistry.find((t) => t.path === '/tools');
+  expect(hub).toMatchObject({ kind: 'hub', title: 'همه ابزارها', tier: 'Hybrid' });
+  expect(searchTools(undefined, 'همه ابزارها', 1).map((t) => t.path)).toEqual(['/tools']);
+  for (const query of ['محاسبه وام', 'محاسبه حقوق', 'سود بانکی']) {
+    expect(searchTools(undefined, query, 200).map((t) => t.path)).not.toContain('/tools');
   }
 });
 

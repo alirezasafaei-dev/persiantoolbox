@@ -292,6 +292,7 @@ export default function Navigation() {
       <Container className="flex items-center justify-between gap-2 py-3">
         <Link
           href="/"
+          aria-label="صفحهٔ اصلی جعبه ابزار فارسی"
           className="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-(--text-primary) focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
           onClick={() => setIsMobileMenuOpen(false)}
         >
@@ -305,7 +306,7 @@ export default function Navigation() {
               aria-hidden="true"
             />
           </span>
-          <span className="hidden min-w-0 flex-col sm:flex">
+          <span className="hidden min-w-0 flex-col min-[420px]:flex">
             <span className="text-sm whitespace-nowrap font-black leading-tight md:text-lg">
               جعبه ابزار فارسی
             </span>
