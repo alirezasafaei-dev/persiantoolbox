@@ -5,6 +5,15 @@ const parseSitemapLocs = (xml) => {
   return matches.map((match) => match.replace(/<\/?loc>/gi, '').trim()).filter(Boolean);
 };
 
+function retryDelayMs(header, responseDate) {
+  if (/^\d+$/.test(header)) return Number(header) * 1000;
+  // A fast local clock must not shorten an HTTP-date cooldown. If the origin
+  // supplies Date, honor at least the interval between its two timestamps.
+  const sentAt = Date.parse(responseDate ?? '');
+  const now = Date.now();
+  return Date.parse(header) - (Number.isFinite(sentAt) ? Math.min(sentAt, now) : now);
+}
+
 export function createSitemapAuditClient({ baseUrl, timeoutMs, userAgent = '' }) {
   const base = new URL(baseUrl);
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password)
@@ -14,34 +23,40 @@ export function createSitemapAuditClient({ baseUrl, timeoutMs, userAgent = '' })
   if (!www.hostname.startsWith('www.')) www.hostname = 'www.' + www.hostname;
   const sitemapUrl = new URL('/sitemap.xml', base).href;
 
-  // Every worker reserves a start immediately before fetch. A 429 changes the
-  // shared deadline, including for workers already waiting for their turn.
+  // Serialize start reservations, not responses. Workers waking from independent
+  // timers can overtake the first URL and send traffic before its 429 is observed.
+  let starts = Promise.resolve();
   let nextStart = 0;
   let nextBlogStart = 0;
   let retryAt = 0;
   let stopForCooldown = false;
   let throttledResponses = 0;
-  const waitForStart = async (url) => {
+  const reserveStart = async (url) => {
     const pathname = new URL(url).pathname;
     const blog = pathname === '/blog' || pathname.startsWith('/blog/');
     for (;;) {
       if (stopForCooldown) throw new Error('audit stopped for Retry-After');
-      const now = Date.now();
+      const now = performance.now();
       const wait = Math.max(nextStart, blog ? nextBlogStart : 0, retryAt) - now;
       if (wait <= 0) {
         nextStart = now + 200;
         if (blog) nextBlogStart = now + 1000;
         return;
       }
-      await delay(wait);
+      await delay(Math.ceil(wait));
     }
+  };
+
+  const waitForStart = (url) => {
+    starts = starts.then(() => reserveStart(url));
+    return starts;
   };
 
   const recordThrottle = (response) => {
     throttledResponses++;
     const header = response.headers.get('retry-after')?.trim() ?? '';
-    const now = Date.now();
-    const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+    const now = performance.now();
+    const ms = retryDelayMs(header, response.headers.get('date'));
     const wait = Number.isNaN(ms) ? 5000 : Math.max(1000, ms);
     console.warn('[audit] 429 Retry-After pause_ms=' + wait);
     if (wait > 60000) {
@@ -96,8 +111,13 @@ export function createSitemapAuditClient({ baseUrl, timeoutMs, userAgent = '' })
   };
 
   const finish = async () => {
-    if (stopForCooldown) process.exitCode = 2;
-    else if (retryAt > Date.now()) await delay(retryAt - Date.now());
+    if (stopForCooldown) {
+      process.exitCode = 2;
+      return;
+    }
+    while (retryAt > performance.now()) {
+      await delay(Math.ceil(retryAt - performance.now()));
+    }
   };
 
   return {

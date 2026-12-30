@@ -356,3 +356,66 @@ it('does not allow a missing signals sitemap to look like a successful empty aud
   expect(code).toBe(1);
   expect(log).toContain('sitemap has no URLs');
 });
+
+it.each([false, true])(
+  'keeps queued starts in sitemap order while earlier responses are still in flight (signals %s)',
+  async (signals) => {
+    const paths = ['/blog', '/blog/next', '/tools', '/loan'];
+    let secondStarted = false;
+    let finishFirst: (() => void) | undefined;
+    const { code, events } = await fixture(
+      paths,
+      (path, res, url) => {
+        if (path === '/blog' && !secondStarted) {
+          // The next request must be able to start before the first response ends.
+          finishFirst = () => res.end(canonical(url));
+          return;
+        }
+        if (path === '/blog/next') {
+          secondStarted = true;
+          finishFirst?.();
+        }
+        res.end(canonical(url));
+      },
+      { signals },
+    );
+    expect(events.map((event) => event.name)).toEqual(paths);
+    expect(blogsApart(events.slice(0, 2))).toBe(true);
+    expect(code).toBe(0);
+  },
+  18000,
+);
+
+it('uses the response date to avoid cutting a cooldown short when the client clock is ahead', async () => {
+  let attempts = 0;
+  const { events, code } = await fixture(['/tools'], (_path, res, url) => {
+    if (attempts++ === 0) {
+      const serverNow = Date.now() - 17000;
+      res.writeHead(429, {
+        date: new Date(serverNow).toUTCString(),
+        'retry-after': new Date(serverNow + 2000).toUTCString(),
+      });
+      res.end('busy');
+      return;
+    }
+    res.end(canonical(url));
+  });
+  expect(events.map((event) => event.name)).toEqual(['/tools', '/tools']);
+  expect((events[1]?.time ?? NaN) - (events[0]?.time ?? NaN)).toBeGreaterThanOrEqual(1940);
+  expect(code).toBe(0);
+}, 18000);
+
+it('stops all queued starts when a date-form cooldown exceeds the wait budget on the server clock', async () => {
+  const { events, code, log } = await fixture(['/tools', '/loan', '/salary'], (_path, res) => {
+    const serverNow = Date.now() - 90000;
+    res.writeHead(429, {
+      date: new Date(serverNow).toUTCString(),
+      'retry-after': new Date(serverNow + 71000).toUTCString(),
+    });
+    res.end('busy');
+  });
+  expect(events.map((event) => event.name)).toEqual(['/tools']);
+  expect(code).toBe(2);
+  expect(log).toContain('Retry-After');
+  expect(log).not.toContain('indexability passed');
+}, 18000);
