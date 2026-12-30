@@ -1,3 +1,6 @@
+import { act } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import ToolSearch from '@/components/home/ToolSearch';
@@ -176,3 +179,44 @@ it('reads the current URL on each history traversal even before the router reren
   fireEvent.click(selected(/مالی/));
   expect(history.length).toBe(current);
 });
+
+it.each([
+  ['search', SearchContent, '#search-input', 'p[role=status] + div a'],
+  ['tools', ToolsDashboardPage, '#tools-search', '[aria-label="فهرست ابزارها"] a'],
+] as const)(
+  'uses a query typed into the %s HTML before hydration',
+  async (_name, Page, selector, results) => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<Page />);
+    document.body.append(container);
+    const input = container.querySelector<HTMLInputElement>(selector);
+    if (!input) throw new Error('Missing server-rendered search control');
+    const entry = 'کد ملی';
+    input.value = entry;
+    const errors: unknown[] = [];
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <Page />, {
+          onRecoverableError: (error) => errors.push(error),
+        });
+      });
+      expect(errors).toEqual([]);
+      expect(container.querySelector(selector)).toBe(input);
+      expect(input).toHaveValue(entry);
+      expect(container.querySelector(results)).toHaveAttribute(
+        'href',
+        '/validation-tools/national-id',
+      );
+      fireEvent.change(input, { target: { value: 'عکس به PDF' } });
+      expect(container.querySelector(results)).toHaveAttribute('href', toPdf);
+      fireEvent.change(input, { target: { value: '' } });
+      expect(input).toHaveValue('');
+      expect(location.search).toBe('');
+      expect(track).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root?.unmount());
+      container.remove();
+    }
+  },
+);

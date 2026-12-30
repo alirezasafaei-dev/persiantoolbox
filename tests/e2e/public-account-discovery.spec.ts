@@ -210,3 +210,45 @@ for (const path of ['/blog', '/blog/free-llm-api']) {
     await expect(first).toBeVisible();
   });
 }
+
+for (const [path, selector, result] of [
+  ['/search', '#search-input', 'main p[role=status] + div a'],
+  ['/tools', '#tools-search', 'main [aria-label="فهرست ابزارها"] a'],
+] as const) {
+  test(`typing before hydration on ${path} filters the initial results without another key`, async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const loading = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let scripts = 0;
+    await page.route('**/_next/static/**', async (route) => {
+      if (route.request().resourceType() === 'script') {
+        scripts++;
+        await loading;
+      }
+      await route.fallback();
+    });
+    const input = page.locator(selector);
+    const query = 'کد ملی';
+    try {
+      await page.goto(path, { waitUntil: 'commit' });
+      await expect(input).toBeVisible();
+      await input.pressSequentially(query);
+      await expect(input).toHaveValue(query);
+      expect(scripts).toBeGreaterThan(0);
+    } finally {
+      release();
+    }
+    await rejectFirst(page);
+    await expect(input).toHaveValue(query);
+    const first = page.locator(result).first();
+    await expect(first).toHaveAttribute('href', '/validation-tools/national-id');
+    await input.fill('PDF به عکس');
+    await expect(first).toHaveAttribute('href', '/pdf-tools/convert/pdf-to-image');
+    await input.clear();
+    await expect(input).toHaveValue('');
+    expect(new URL(page.url()).search).toBe('');
+  });
+}

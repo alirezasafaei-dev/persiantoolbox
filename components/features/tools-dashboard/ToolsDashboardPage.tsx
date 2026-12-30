@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
+import { useToolSearchQuery } from '@/shared/hooks/useToolSearchQuery';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, EmptyState } from '@/components/ui';
@@ -75,7 +76,7 @@ export default function ToolsDashboardPage() {
     }
   }
 
-  const [query, setQuery] = useState('');
+  const { query, setQuery, inputRef } = useToolSearchQuery();
   const filteredSpecialists = useMemo(() => {
     if (selectedCategory !== 'all') {
       return [];
@@ -107,6 +108,7 @@ export default function ToolsDashboardPage() {
           جست‌وجوی ابزار
         </label>
         <input
+          ref={inputRef}
           id="tools-search"
           type="search"
           value={query}

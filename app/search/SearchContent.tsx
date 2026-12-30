@@ -4,7 +4,8 @@ import { getIndexableTools, getCategories } from '@/lib/tools-registry';
 import { getCategoryLandingPath } from '@/lib/category-catalog';
 import { searchTools } from '@/lib/tool-search';
 import Link from 'next/link';
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
+import { useToolSearchQuery } from '@/shared/hooks/useToolSearchQuery';
 
 const categoryIcons: Record<string, string> = {
   'pdf-tools': '📄',
@@ -20,7 +21,7 @@ const categoryIcons: Record<string, string> = {
 };
 
 export default function SearchContent() {
-  const [searchQuery, setSearchQuery] = useState('');
+  const { query: searchQuery, setQuery: setSearchQuery, inputRef } = useToolSearchQuery();
   const indexableTools = useMemo(() => getIndexableTools(), []);
   const categories = useMemo(() => getCategories(), []);
 
@@ -82,6 +83,7 @@ export default function SearchContent() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="چه ابزاری نیاز دارید؟ تایپ کنید... (مثال: محاسبه حقوق، PDF، OCR)"
             className="w-full rounded-md border border-(--border-light) bg-(--surface-1) ps-12 pe-4 py-3.5 text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--border-strong) focus:outline-hidden focus:ring-2 focus:ring-primary transition-colors"
+            ref={inputRef}
             id="search-input"
             aria-describedby="search-hint"
           />
