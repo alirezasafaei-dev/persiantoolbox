@@ -63,6 +63,10 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
     await client.connect();
     userId = randomUUID();
     reservationId = randomUUID();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // Same-day expiry cases backdate a reservation by 11 minutes. Keep them
+    // inside one Tehran day. Boundary cases below advance Date explicitly.
+    vi.setSystemTime(Date.UTC(2026, 11, 30, 12));
     const period = getTehranCreditPeriods(Date.now());
     await query(
       `INSERT INTO export_credits (user_id, plan_id,monthly_used,daily_used,monthly_limit,daily_limit,monthly_reset_at,daily_reset_at)
@@ -90,7 +94,6 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
     const now = Date.UTC(2026, 11, 25, 12, 0, 0, 201);
     const day = Date.UTC(2026, 11, 24, 20, 30);
     const month = Date.UTC(2026, 10, 30, 20, 30);
-    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(now);
     await query(
       "UPDATE export_credits SET plan_id = 'basic', monthly_limit = 10, daily_limit = 3, monthly_reset_at = $2, daily_reset_at = $3 WHERE user_id = $1",
@@ -114,7 +117,6 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
   it('does not refund an old reservation against already reset newer month/day counters', async () => {
     const old = Date.UTC(2026, 11, 31, 20, 29);
     const boundary = Date.UTC(2026, 11, 31, 20, 30);
-    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(boundary + 60_000);
     await query('UPDATE export_transactions SET created_at = $2 WHERE id = $1', [
       reservationId,
@@ -148,7 +150,6 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
     const now = Date.UTC(2026, 11, 25, 12, 0, 0, 201);
     const day = Date.UTC(2026, 11, 24, 20, 30);
     const month = Date.UTC(2026, 10, 30, 20, 30);
-    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(now);
     await query('INSERT INTO users (id,email,password_hash,created_at) VALUES ($1,$2,$3,$4)', [
       userId,
@@ -185,7 +186,6 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
   it('refunds only the monthly counter for a reservation from a prior day of the same month', async () => {
     const boundary = Date.UTC(2026, 11, 24, 20, 30);
     const month = Date.UTC(2026, 10, 30, 20, 30);
-    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(boundary + 60_000);
     await query('UPDATE export_transactions SET created_at=$2 WHERE id=$1', [
       reservationId,
@@ -282,7 +282,6 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
   it('samples period after a locked balance read that starts before midnight', async () => {
     const boundary = Date.UTC(2026, 11, 24, 20, 30);
     const month = Date.UTC(2026, 10, 30, 20, 30);
-    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(boundary - 200);
     await query(
       'UPDATE export_credits SET monthly_used=5,daily_used=3,monthly_reset_at=$2,daily_reset_at=$3 WHERE user_id=$1',
@@ -304,9 +303,35 @@ describe.skipIf(!database)('Credit settlement against disposable PostgreSQL', ()
     });
   });
 
+  it.each(['lazy', 'explicit'])(
+    'expires a prior-day reservation once without refunding the new Tehran day (%s)',
+    async (trigger) => {
+      const boundary = Date.UTC(2026, 11, 30, 20, 30);
+      const month = Date.UTC(2026, 10, 30, 20, 30);
+      vi.setSystemTime(boundary + 5 * 60_000);
+      await query('UPDATE export_transactions SET created_at=$2 WHERE id=$1', [
+        reservationId,
+        boundary - 6 * 60_000,
+      ]);
+      await query(
+        'UPDATE export_credits SET monthly_reset_at=$2,daily_reset_at=$3 WHERE user_id=$1',
+        [userId, month, boundary],
+      );
+      if (trigger === 'lazy') {
+        const balance = await getOrCreateBalance(userId, 'basic');
+        expect(balance).toMatchObject({ monthly_used: 3, daily_used: 3 });
+      } else {
+        expect(await cleanupStaleReservations()).toBe(1);
+      }
+      expect(await readState()).toEqual({ status: 'expired', monthly_used: 3, daily_used: 3 });
+      expect(await cleanupStaleReservations(userId)).toBe(0);
+      await cancelReservation(reservationId, userId);
+      expect(await readState()).toEqual({ status: 'expired', monthly_used: 3, daily_used: 3 });
+    },
+  );
+
   it('stale cleanup across a month boundary never credits the new period', async () => {
     const boundary = Date.UTC(2026, 11, 31, 20, 30);
-    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(boundary + 15 * 60_000);
     await query('UPDATE export_transactions SET created_at=$2 WHERE id=$1', [
       reservationId,
