@@ -48,6 +48,19 @@ function storageKey(scope: string) {
   return `${STORAGE_KEY}:${scope}`;
 }
 
+// Empty tool pages work offline. Inspect only key names, never a different
+// account's stored notes, before deciding whether an identity check is needed.
+export function hasScopedFinanceRecords() {
+  const prefix = `${STORAGE_KEY}:`;
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(prefix) && validScope(key.slice(prefix.length))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Never include form fields or calculated amounts in this read. A failed
 // identity check must not expose guest data or the previous browser profile.
 export async function financeScope(): Promise<string> {

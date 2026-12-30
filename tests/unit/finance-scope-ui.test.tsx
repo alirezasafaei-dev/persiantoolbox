@@ -187,3 +187,40 @@ it('moves to a safe choice and restores the active row on Escape, including list
     expect(getSavedFinanceCalculations('loan', first)).toHaveLength(1);
   }
 });
+
+it('does not contact the account service on a fresh financial tool page without scoped notes', async () => {
+  localStorage.setItem(
+    'persiantoolbox.finance.saved.v1',
+    JSON.stringify([{ ...input, id: 'old', createdAt: 1700000000000 }]),
+  );
+  localStorage.setItem('persiantoolbox.finance.saved.v1:other', '[]');
+  api.mockRejectedValueOnce(new Error('offline'));
+  const { container } = render(<SavedFinanceCalculations tool="loan" />);
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(api).not.toHaveBeenCalled();
+  expect(container).toBeEmptyDOMElement();
+});
+
+it('loads only the active owner after the first scoped record is saved in a different tab', async () => {
+  const { container } = render(<SavedFinanceCalculations tool="loan" />);
+  await act(async () => {});
+  expect(api).not.toHaveBeenCalled();
+  const key = `persiantoolbox.finance.saved.v1:${first}`;
+  localStorage.setItem(
+    key,
+    JSON.stringify([{ ...input, id: 'first-record', createdAt: 1700000000000 }]),
+  );
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText(input.title)).toBeVisible();
+  localStorage.removeItem(key);
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  expect(container).toBeEmptyDOMElement();
+  expect(api).toHaveBeenCalledTimes(1);
+});

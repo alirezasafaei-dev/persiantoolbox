@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   clearSavedFinanceCalculations,
   getSavedFinanceCalculations,
+  hasScopedFinanceRecords,
   financeScope,
   onFinanceSavedUpdate,
   deleteSavedFinanceCalculation,
@@ -43,7 +44,7 @@ function toolLabel(tool: FinanceToolId): string {
   return TOOL_LABELS[tool] ?? tool;
 }
 
-type Snapshot = { scope: string; items: SavedFinanceCalculation[] };
+type Snapshot = { scope: string | null; items: SavedFinanceCalculation[] };
 type Action =
   | { kind: 'clear' }
   | { kind: 'remove'; id: string }
@@ -76,6 +77,10 @@ export default function SavedFinanceCalculations({ tool }: Props) {
     reset();
     const id = request.current;
     try {
+      if (!legacy && !hasScopedFinanceRecords()) {
+        setSnapshot({ scope: null, items: [] });
+        return;
+      }
       const scope = legacy ? 'legacy' : await financeScope();
       if (id !== request.current) {
         return;
@@ -119,7 +124,7 @@ export default function SavedFinanceCalculations({ tool }: Props) {
   }, [refresh, reset, invalidate]);
 
   async function apply(action: Action) {
-    if (!snapshot || busy) {
+    if (!snapshot?.scope || busy) {
       return;
     }
     const id = ++request.current;
