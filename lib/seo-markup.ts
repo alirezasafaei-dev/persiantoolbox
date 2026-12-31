@@ -1,7 +1,7 @@
 import { parse, type DefaultTreeAdapterTypes } from 'parse5';
 
 type HtmlNode = DefaultTreeAdapterTypes.ChildNode;
-type HtmlElement = DefaultTreeAdapterTypes.Element;
+export type HtmlElement = DefaultTreeAdapterTypes.Element;
 
 // Walk a data-only tree. Pasted markup must never enter a browser document.
 // Use an explicit stack so deeply nested input does not consume the call stack.
@@ -24,12 +24,12 @@ function* descendants(parent: DefaultTreeAdapterTypes.ParentNode) {
   }
 }
 
-export function htmlElements(html: string, names: string[]) {
-  const tags = new Set(names);
+export function htmlElements(html: string, names?: string[]) {
+  const tags = names && new Set(names);
   const elements: HtmlElement[] = [];
   try {
     for (const node of descendants(parse(html))) {
-      if ('tagName' in node && tags.has(node.tagName)) {
+      if ('tagName' in node && (!tags || tags.has(node.tagName))) {
         elements.push(node);
       }
     }
@@ -37,6 +37,11 @@ export function htmlElements(html: string, names: string[]) {
     return [];
   }
   return elements;
+}
+
+export function inDocumentHead(element: HtmlElement) {
+  const parent = element.parentNode;
+  return !!parent && 'tagName' in parent && parent.tagName === 'head';
 }
 
 export function attribute(element: HtmlElement, name: string) {

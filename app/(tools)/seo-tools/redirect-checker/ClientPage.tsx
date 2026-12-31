@@ -1,106 +1,97 @@
 'use client';
 
-import { useState } from 'react';
-import { Card } from '@/components/ui';
-import { analyzeRedirectChain, type RedirectHop, type RedirectReport } from '@/lib/seo-utils';
+import { Field, SeoTool, secondary, useAnalysis } from '../SeoTool';
+import { analyzeRedirectChain, parseHttpStatus } from '@/lib/seo-signals';
+import { SeoFieldError } from '@/lib/seo-schema';
+import { webUrl } from '@/lib/seo-url';
 
+const initial = [
+  { url: '', status: '301' },
+  { url: '', status: '200' },
+];
 export default function RedirectChecker() {
-  const [hops, setHops] = useState<RedirectHop[]>([
-    { url: '', status: 301 },
-    { url: '', status: 200 },
-  ]);
-  const [rep, setRep] = useState<RedirectReport | null>(null);
-
-  const add = () => setHops([...hops, { url: '', status: 200 }]);
-  const update = (i: number, field: keyof RedirectHop, value: string | number) => {
-    setHops(
-      hops.map((hop, index) => {
-        if (index !== i) {
-          return hop;
+  const { input, change, actions, result, field } = useAnalysis(initial, (rows) =>
+    analyzeRedirectChain(
+      rows.map((row, i) => {
+        const url = row.url.trim(),
+          status = parseHttpStatus(row.status);
+        if (!webUrl(url)) {
+          throw new SeoFieldError(`url-${i}`, `نشانی کامل مرحله ${i + 1} را وارد کنید.`);
         }
-        return field === 'status'
-          ? { ...hop, status: Number(value) || 200 }
-          : { ...hop, url: String(value) };
+        if (!status) {
+          throw new SeoFieldError(
+            `status-${i}`,
+            `کد HTTP مرحله ${i + 1} باید سه رقم بین ۱۰۰ تا ۵۹۹ باشد.`,
+          );
+        }
+        return { url, status };
       }),
-    );
-  };
-  const remove = (i: number) => {
-    if (hops.length > 1) {
-      setHops(hops.filter((_, x) => x !== i));
-    }
-  };
-
-  const check = () => {
-    const clean = hops.filter((h) => h.url.trim());
-    if (!clean.length) {
-      return;
-    }
-    setRep(analyzeRedirectChain(clean));
-  };
-  const reset = () => {
-    setHops([
-      { url: '', status: 301 },
-      { url: '', status: 200 },
-    ]);
-    setRep(null);
-  };
-
+    ),
+  );
+  const edit = (index: number, key: 'url' | 'status', value: string) =>
+    change(input.map((item, i) => (index === i ? { ...item, [key]: value } : item)));
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" dir="rtl">
-      <h1 className="text-3xl font-bold">بررسی ریدایرکت 301/302</h1>
-      <p className="text-sm">توالی ریدایرکت را دستی وارد کنید (URL + کد).</p>
-      <Card className="p-5 space-y-2">
-        {hops.map((h, i) => (
-          <div key={i} className="flex gap-2">
-            <input
-              value={h.url}
-              onChange={(e) => update(i, 'url', e.target.value)}
-              placeholder="https://..."
-              className="flex-1 p-2 border rounded text-sm"
-              aria-label={`آدرس URL مرحله ${i + 1}`}
-            />
-            <input
-              type="number"
-              value={h.status}
-              onChange={(e) => update(i, 'status', parseInt(e.target.value) || 200)}
-              className="w-20 p-2 border rounded"
-              aria-label={`کد وضعیت مرحله ${i + 1}`}
-            />
-            {hops.length > 1 && (
-              <button type="button" onClick={() => remove(i)} className="text-red-500">
-                ×
-              </button>
-            )}
-          </div>
-        ))}
-        <div className="flex gap-2">
-          <button type="button" onClick={add} className="px-3 py-1 border text-sm rounded">
-            + ردیف
-          </button>
-          <button
-            type="button"
-            onClick={check}
-            className="px-5 py-1 bg-primary text-(--text-inverted) rounded"
-          >
-            تحلیل زنجیره
-          </button>
-          <button type="button" onClick={reset} className="px-3 border rounded">
-            ریست
-          </button>
+    <SeoTool
+      title="تحلیل زنجیرهٔ تغییرمسیر"
+      description="نشانی و پاسخ هر مرحله را به ترتیب وارد کنید. هر انتقال ثبت‌شده بین دو ردیف، یک پرش محسوب می‌شود. درخواستی به نشانی‌ها ارسال نمی‌شود."
+      submit="تحلیل زنجیره"
+      actions={actions}
+      output={
+        result ? (
+          <>
+            <div>تعداد پرش: {result.redirectCount}</div>
+            <div>آخرین وضعیت ثبت‌شده: {result.finalStatus}</div>
+            <div>تعداد پاسخ‌ها: {result.hops.length}</div>
+            <div>پایان موفق: {result.complete ? 'بله' : 'تأیید نشد'}</div>
+            <div>استفاده از هر دو پروتکل HTTP و HTTPS: {result.mixedProtocol ? 'بله' : 'خیر'}</div>
+            <ul className="list-disc pr-5">
+              {result.recommendations.map((v) => (
+                <li key={v}>{v}</li>
+              ))}
+            </ul>
+          </>
+        ) : null
+      }
+    >
+      {input.map((row, i) => (
+        <div
+          key={i}
+          className="grid min-w-0 items-end gap-2 border-b border-(--border-light) pb-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto]"
+        >
+          <Field
+            {...field(`url-${i}`)}
+            dir="ltr"
+            label={`آدرس URL مرحله ${i + 1}`}
+            value={row.url}
+            hint="https://example.com/"
+            onEdit={(v) => edit(i, 'url', v)}
+          />
+          <Field
+            {...field(`status-${i}`)}
+            numeric
+            dir="ltr"
+            label={`کد وضعیت مرحله ${i + 1}`}
+            value={row.status}
+            onEdit={(v) => edit(i, 'status', v)}
+          />
+          {input.length > 1 && (
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => change(input.filter((_, j) => j !== i))}
+            >
+              حذف ردیف {i + 1}
+            </button>
+          )}
         </div>
-      </Card>
-      {rep ? (
-        <Card className="p-5 text-sm">
-          <div>
-            تعداد پرش: {rep.hops.length} {rep.tooManyHops ? '⚠️ زیاد' : null}
-          </div>
-          <div>
-            وضعیت نهایی: {rep.finalStatus} {rep.hasErrorFinal ? '❌ خطا' : null}
-          </div>
-          <div>مخلوط پروتکل: {rep.mixedProtocol ? 'بله ⚠️' : 'خیر'}</div>
-          <div>پیشنهاد: {rep.recommendations.join(' ')}</div>
-        </Card>
-      ) : null}
-    </div>
+      ))}
+      <button
+        type="button"
+        className={secondary}
+        onClick={() => change([...input, { url: '', status: '' }])}
+      >
+        + ردیف
+      </button>
+    </SeoTool>
   );
 }

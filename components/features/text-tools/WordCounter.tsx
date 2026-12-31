@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui';
+import { characterCount, sentenceCount, tokenizePersian } from '@/lib/persian-writing/segmentation';
 
 type Stats = {
   characters: number;
@@ -23,10 +24,10 @@ function analyzeText(text: string): Stats {
       lines: 0,
     };
   }
-  const characters = text.length;
-  const charactersNoSpaces = text.replace(/\s/g, '').length;
-  const words = text.trim().split(/\s+/).filter(Boolean).length;
-  const sentences = text.split(/[.!?؟]+/).filter((s) => s.trim()).length;
+  const characters = characterCount(text);
+  const charactersNoSpaces = characterCount(text, false);
+  const words = tokenizePersian(text).length;
+  const sentences = sentenceCount(text);
   const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim()).length || 1;
   const lines = text.split('\n').length;
   return { characters, charactersNoSpaces, words, sentences, paragraphs, lines };
@@ -73,7 +74,13 @@ export default function WordCounterPage() {
           placeholder="متن خود را اینجا بنویسید یا paste کنید..."
           className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-4 text-(--text-primary) placeholder:text-(--text-muted) focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 resize-y"
           aria-label="ورودی متن برای شمارش"
+          aria-describedby="word-count-method"
         />
+        <p id="word-count-method" className="text-sm leading-7 text-(--text-muted)">
+          واژه باید حرف داشته باشد. نیم‌فاصله واژه را جدا نمی‌کند و عدد یا شکلک به‌تنهایی واژه نیست.
+          هر نویسهٔ دیداری، مانند شکلک خانوادگی، یک کاراکتر است. نقطهٔ اعشاری پایان جمله محسوب
+          نمی‌شود.
+        </p>
       </Card>
 
       <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">

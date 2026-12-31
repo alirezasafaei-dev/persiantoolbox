@@ -1,72 +1,81 @@
 'use client';
 
-import { useState } from 'react';
-import { Card } from '@/components/ui';
-import { extractAndClassifyLinks, type LinkInfo } from '@/lib/seo-utils';
+import { Field, SeoTool, useAnalysis } from '../SeoTool';
+import { SeoFieldError } from '@/lib/seo-schema';
+import { webUrl } from '@/lib/seo-url';
+import { ReportRows } from '../ReportRows';
+import { extractAndClassifyLinks, type LinkInfo } from '@/lib/seo-signals';
 
+const labels: Record<LinkInfo['type'], string> = {
+  internal: 'داخلی',
+  external: 'خارجی',
+  hash: 'شناسهٔ صفحه',
+  tel: 'تلفن',
+  mailto: 'ایمیل',
+  empty: 'خالی',
+  javascript: 'کد',
+  other: 'نامشخص',
+};
 export default function BrokenLinkChecker() {
-  const [html, setHtml] = useState('');
-  const [links, setLinks] = useState<LinkInfo[]>([]);
-
-  const analyze = () => {
-    const res = extractAndClassifyLinks(html);
-    setLinks(res);
-  };
-  const reset = () => {
-    setHtml('');
-    setLinks([]);
-  };
-
-  const counts = links.reduce<Partial<Record<LinkInfo['type'], number>>>((acc, link) => {
-    acc[link.type] = (acc[link.type] ?? 0) + 1;
-    return acc;
-  }, {});
-
+  const { input, change, field, result, actions } = useAnalysis(
+    { html: '', url: '' },
+    ({ html, url }) => {
+      if (url.trim() && !webUrl(url)) {
+        throw new SeoFieldError('url', 'نشانی کامل صفحه را با https:// یا http:// بنویسید.');
+      }
+      return extractAndClassifyLinks(html, url.trim());
+    },
+  );
+  const counts = new Map<string, number>();
+  for (const item of result ?? []) {
+    const key = labels[item.type];
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" dir="rtl">
-      <h1 className="text-3xl font-bold">بررسی لینک شکسته یک صفحه</h1>
-      <p className="text-sm text-(--text-muted)">فقط یک صفحه • HTML paste کنید • بدون کرالر</p>
-      <Card className="p-6">
-        <textarea
-          value={html}
-          onChange={(e) => setHtml(e.target.value)}
-          rows={8}
-          placeholder="<a href=...>"
-          className="w-full font-mono text-xs p-3 border rounded bg-(--surface-1)"
-          aria-label="کد HTML صفحه"
-        />
-        <div className="flex gap-2 mt-3">
-          <button
-            type="button"
-            onClick={analyze}
-            className="px-5 py-2 bg-primary text-(--text-inverted) rounded"
-          >
-            استخراج و دسته‌بندی
-          </button>
-          <button type="button" onClick={reset} className="px-4 border rounded">
-            ریست
-          </button>
-        </div>
-      </Card>
-      {links.length > 0 && (
-        <Card className="p-5">
-          <div>
-            تعداد کل لینک: {links.length} | خلاصه:{' '}
-            {Object.entries(counts)
-              .map(([k, v]) => `${k}:${v}`)
-              .join(' ')}
-          </div>
-          <ul className="mt-3 text-sm max-h-72 overflow-auto divide-y">
-            {links.slice(0, 60).map((l, i) => (
-              <li key={i} className="py-1 flex justify-between">
-                <span className="font-mono truncate max-w-[70%]">{l.href || '(خالی)'}</span>{' '}
-                <span className="text-xs px-2 py-0.5 bg-(--surface-2) rounded">{l.type}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="text-xs mt-2">لینک‌های empty و javascript: را اصلاح کنید.</div>
-        </Card>
-      )}
-    </div>
+    <SeoTool
+      title="تحلیل لینک‌های صفحه"
+      description="برای تشخیص لینک داخلی و خارجی، نشانی خود صفحه را وارد کنید. ابزار فقط HTML و شناسه‌های همین صفحه را بررسی می‌کند. هیچ درخواست HTTP برای بررسی مقصد فرستاده نمی‌شود."
+      submit="استخراج و دسته‌بندی"
+      actions={actions}
+      output={
+        result ? (
+          <>
+            <div>تعداد کل لینک: {result.length}</div>
+            <p>{[...counts].map(([name, count]) => `${name} ${count}`).join(' · ')}</p>
+            <ReportRows
+              label="لینک‌ها"
+              entries={result}
+              render={(v) => (
+                <>
+                  <bdi dir="ltr" className="block font-mono">
+                    {v.href || '(خالی)'}
+                  </bdi>
+                  <span>{labels[v.type]}</span>
+                  {v.text ? <bdi> · {v.text}</bdi> : null}
+                  {v.issue ? <p className="font-semibold">{v.issue}</p> : null}
+                </>
+              )}
+            />
+          </>
+        ) : null
+      }
+    >
+      <Field
+        {...field('html')}
+        label="کد HTML صفحه"
+        dir="ltr"
+        rows={7}
+        value={input.html}
+        onEdit={(html) => change({ ...input, html })}
+      />
+      <Field
+        {...field('url')}
+        label="آدرس URL صفحه"
+        dir="ltr"
+        value={input.url}
+        hint="https://example.org/page"
+        onEdit={(url) => change({ ...input, url })}
+      />
+    </SeoTool>
   );
 }

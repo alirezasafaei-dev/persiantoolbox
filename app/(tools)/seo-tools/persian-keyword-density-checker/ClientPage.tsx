@@ -1,84 +1,69 @@
 'use client';
 
-import { useState } from 'react';
-import { Card } from '@/components/ui';
-import { computePersianKeywordDensity, type KeywordDensityResult } from '@/lib/seo-utils';
+import { Field, SeoTool, useAnalysis } from '../SeoTool';
+import { SeoFieldError } from '@/lib/seo-schema';
+import { computePersianKeywordDensity } from '@/lib/seo-content';
+import { tokenizePersian } from '@/lib/persian-writing/segmentation';
 
 export default function PersianKeywordDensityChecker() {
-  const [text, setText] = useState('');
-  const [kw, setKw] = useState('');
-  const [res, setRes] = useState<KeywordDensityResult | null>(null);
-
-  const run = () => {
-    if (!text.trim()) {
-      return;
-    }
-    setRes(computePersianKeywordDensity(text, kw));
-  };
-  const reset = () => {
-    setText('');
-    setKw('');
-    setRes(null);
-  };
-
+  const { input, change, actions, field, result } = useAnalysis(
+    { text: '', keyword: '' },
+    ({ text, keyword }) => {
+      if (keyword.trim() && !tokenizePersian(keyword).length) {
+        throw new SeoFieldError('keyword', 'عبارت هدف باید دست‌کم یک واژه داشته باشد.');
+      }
+      return computePersianKeywordDensity(text, keyword);
+    },
+  );
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" dir="rtl">
-      <h1 className="text-3xl font-bold">بررسی چگالی کلمات کلیدی فارسی</h1>
-      <Card className="p-6 space-y-3">
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={8}
-          placeholder="متن فارسی خود را وارد کنید..."
-          className="w-full p-3 border rounded bg-(--surface-1)"
-          aria-label="متن فارسی"
-        />
-        <input
-          value={kw}
-          onChange={(e) => setKw(e.target.value)}
-          placeholder="کلمه کلیدی هدف (اختیاری)"
-          className="w-full p-2 border rounded"
-          aria-label="کلمه کلیدی هدف"
-        />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={run}
-            className="px-5 py-2 bg-primary text-(--text-inverted) rounded"
-          >
-            محاسبه چگالی
-          </button>
-          <button type="button" onClick={reset} className="px-4 border rounded">
-            ریست
-          </button>
-        </div>
-      </Card>
-      {res ? (
-        <Card className="p-5 text-sm">
-          <div>
-            کل کلمات: {res.totalWords} | کاراکتر بدون فاصله: {res.totalChars}
-          </div>
-          <div>کلمات یکتا (بدون stopwords): {res.uniqueWords}</div>
-          {res.keyword ? (
+    <SeoTool
+      title="بررسی چگالی کلمات کلیدی فارسی"
+      description="واژه باید حرف داشته باشد. عدد و شکلک به‌تنهایی واژه نیستند. نیم‌فاصله واژه را جدا نمی‌کند. عبارت کامل پس از یکسان‌سازی ی و ک و حذف اعراب شمرده می‌شود."
+      submit="محاسبه چگالی"
+      actions={actions}
+      output={
+        result ? (
+          <>
             <div>
-              چگالی «{res.keyword}»: {res.keywordDensity}% ({res.keywordCount} بار)
+              کل کلمات: {result.totalWords} | کاراکتر بدون فاصله: {result.totalChars}
             </div>
-          ) : null}
-          <div className="mt-3">
-            <div className="font-semibold mb-1">پرتکرارترین‌ها:</div>
-            <div className="grid grid-cols-2 gap-x-4 text-xs">
-              {res.topTerms.slice(0, 8).map((term, i) => (
-                <div key={i}>
-                  {term.term}: {term.count} ({term.density}%)
-                </div>
+            {result.keyword ? (
+              <p>
+                چگالی «{result.keyword}» {result.keywordDensity}% ({result.keywordCount} بار)
+              </p>
+            ) : null}
+            <p>
+              درصد از تقسیم تعداد تکرار کامل و بدون هم‌پوشانی بر کل واژه‌ها به دست می‌آید. درصد
+              مطلوب به متن بستگی دارد.
+            </p>
+            <div>
+              واژه‌های یکتای فهرست پس از حذف واژه‌های رایج و تک‌حرفی، {result.uniqueWords} مورد
+            </div>
+            <ol className="list-decimal pr-5">
+              {result.topTerms.map((t) => (
+                <li key={t.term}>
+                  {t.term} · {t.count} بار ({t.density}٪)
+                </li>
               ))}
-            </div>
-          </div>
-          <div className="text-xs mt-2">
-            چگالی طبیعی معمولاً زیر ۲٪ است. تکرار بیش از حد ممکن است مضر باشد.
-          </div>
-        </Card>
-      ) : null}
-    </div>
+            </ol>
+          </>
+        ) : null
+      }
+    >
+      <Field
+        label="متن فارسی"
+        {...field('text')}
+        rows={7}
+        value={input.text}
+        onEdit={(text) => change({ ...input, text })}
+      />
+      <Field
+        label="کلمه کلیدی هدف"
+        {...field('keyword')}
+        hint="اختیاری"
+        value={input.keyword}
+        onEdit={(keyword) => change({ ...input, keyword })}
+      />
+    </SeoTool>
   );
 }

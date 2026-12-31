@@ -4,7 +4,7 @@ export const size = ogImageSize;
 export const contentType = ogImageContentType;
 export const runtime = 'nodejs';
 
-const title = 'بررسی لینک شکسته یک صفحه';
+const title = 'تحلیل لینک‌های صفحه';
 const path = '/seo-tools/broken-link-checker';
 
 export default async function OpenGraphImage() {
