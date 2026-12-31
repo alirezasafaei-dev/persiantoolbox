@@ -7,6 +7,7 @@ import {
   buildLocalBusinessJsonLd,
   computePersianKeywordDensity,
   generateMetaDescriptions,
+  serializeJsonLd,
   tokenizePersian,
 } from '@/lib/seo-utils';
 
@@ -93,6 +94,18 @@ describe('schema builders preserve the supplied structure or reject invalid inpu
       ]),
     ).toThrow();
     expect(() => buildFaqJsonLd([{ q: '', a: 'پاسخ' }])).toThrow();
+  });
+  it('encodes both angle brackets for embedding without changing imported text', () => {
+    const literal = 'نمونه </script> و <b>واقعی</b> & \\u003c';
+    for (const schema of [
+      buildFaqJsonLd([{ q: 'آزمایش؟', a: literal }]),
+      buildHowToJsonLd('آزمایش', '', [literal, 'دوم']),
+      buildLocalBusinessJsonLd({ name: literal }),
+    ]) {
+      const text = serializeJsonLd(schema);
+      expect(text).not.toMatch(/[<>]/u);
+      expect(JSON.parse(text)).toStrictEqual(schema);
+    }
   });
   it('requires a title and at least two complete steps', () => {
     expect(() => buildHowToJsonLd('', '', ['یک', 'دو'])).toThrow();

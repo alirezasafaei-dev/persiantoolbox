@@ -12,7 +12,7 @@ export class SeoFieldError extends Error {
 
 export function serializeJsonLd(data: object) {
   // Safe inside a JSON-LD script tag, even when a value includes a closing tag.
-  return JSON.stringify(data, null, 2).replaceAll('<', '\\u003c');
+  return JSON.stringify(data, null, 2).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 }
 
 export function buildFaqJsonLd(items: { q: string; a: string }[]): object {
