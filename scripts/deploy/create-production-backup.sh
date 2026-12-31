@@ -6,6 +6,7 @@ BACKUP_DIR="${2:-/home/ubuntu/backups}"
 ENV_FILE="$BASE_DIR/shared/env/production.env"
 STATE_FILE="$BASE_DIR/shared/deploy/production-current.env"
 
+echo "[production-backup] remote backup started"
 for command_name in pg_dump gzip; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "[production-backup] missing required command: $command_name" >&2
@@ -30,7 +31,9 @@ tmp_file="${backup_file}.tmp"
 cleanup() { rm -f "$tmp_file"; }
 trap cleanup EXIT
 
-pg_dump --no-owner --no-acl "$DATABASE_URL" | gzip -9 > "$tmp_file"
+echo "[production-backup] creating compressed dump"
+PGCONNECT_TIMEOUT=15 pg_dump --no-password --lock-wait-timeout=30s --no-owner --no-acl "$DATABASE_URL" | gzip -9 > "$tmp_file"
+echo "[production-backup] verifying compressed dump"
 test -s "$tmp_file" || {
   echo "[production-backup] backup file is empty" >&2
   exit 1

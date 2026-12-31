@@ -148,7 +148,20 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -p "${{ secrets.DEPLOY_SSH_PORT }}" -H "${{ secrets.DEPLOY_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          # The hosted runner is disposable. Apply the same connection bounds to ssh, scp and rsync.
+          test ! -e ~/.ssh/config
+          umask 077
+          cat > ~/.ssh/config <<'SSH_CONFIG'
+          Host *
+            BatchMode yes
+            ConnectTimeout 20
+            ConnectionAttempts 2
+            ServerAliveInterval 15
+            ServerAliveCountMax 4
+            StrictHostKeyChecking yes
+          SSH_CONFIG
+          ssh-keyscan -T 15 -p "${{ secrets.DEPLOY_SSH_PORT }}" -H "${{ secrets.DEPLOY_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+          test -s ~/.ssh/known_hosts
 
       - name: Check production release disk space
         run: |
@@ -159,11 +172,13 @@ jobs:
             < scripts/deploy/check-production-disk-space.sh
 
       - name: Create fresh production database backup
+        timeout-minutes: 8
         run: |
           set -euo pipefail
+          echo "[production-backup] starting backup transport"
           ssh -p "${{ secrets.DEPLOY_SSH_PORT }}" \
             "${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }}" \
-            bash -s -- "$DEPLOY_BASE_DIR" /home/ubuntu/backups \
+            timeout --kill-after=15s 5m bash -s -- "$DEPLOY_BASE_DIR" /home/ubuntu/backups \
             < scripts/deploy/create-production-backup.sh
 
       - name: Upload optional canonical environment
