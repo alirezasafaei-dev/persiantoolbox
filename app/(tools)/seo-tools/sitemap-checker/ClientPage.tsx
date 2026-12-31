@@ -1,54 +1,64 @@
 'use client';
 
-import { useState } from 'react';
-import { Card } from '@/components/ui';
-import { analyzeSitemapXml, type SitemapReport } from '@/lib/seo-utils';
+import { Field, SeoTool, useTextAnalysis } from '../SeoTool';
+import { analyzeSitemapXml } from '@/lib/seo-sitemap';
+import { ReportRows } from '../ReportRows';
 
 export default function SitemapChecker() {
-  const [xml, setXml] = useState('');
-  const [rep, setRep] = useState<SitemapReport | null>(null);
-
-  const check = () => setRep(analyzeSitemapXml(xml));
-  const reset = () => {
-    setXml('');
-    setRep(null);
-  };
-
+  const { input, change, result, field, actions } = useTextAnalysis(analyzeSitemapXml);
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" dir="rtl">
-      <h1 className="text-3xl font-bold">بررسی sitemap.xml</h1>
-      <Card className="p-6">
-        <textarea
-          value={xml}
-          onChange={(e) => setXml(e.target.value)}
-          rows={9}
-          placeholder="<?xml ... <url><loc>https://...</loc></url>"
-          className="w-full font-mono text-xs p-3 border rounded bg-(--surface-1)"
-          aria-label="محتوای sitemap.xml"
-        />
-        <div className="flex gap-2 mt-3">
-          <button
-            type="button"
-            onClick={check}
-            className="px-5 py-2 bg-primary text-(--text-inverted) rounded"
-          >
-            تحلیل
-          </button>
-          <button type="button" onClick={reset} className="px-4 border rounded">
-            ریست
-          </button>
-        </div>
-      </Card>
-      {rep ? (
-        <Card className="p-5 text-sm">
-          <div>تعداد URL: {rep.urlCount}</div>
-          <div>تکراری: {rep.duplicates.length || 'ندارد'}</div>
-          <div>loc نامعتبر: {rep.invalidLocs.length || 0}</div>
-          <div>هشدارها: {rep.warnings.length ? rep.warnings.join(' ') : '—'}</div>
-          <div className="text-xs mt-1">XML معتبر: {rep.isValidXml ? 'بله' : 'خیر'}</div>
-        </Card>
-      ) : null}
-      <div className="text-xs">پردازش محلی • ادعای پذیرش گوگل نمی‌کند.</div>
-    </div>
+    <SeoTool
+      title="بررسی sitemap.xml"
+      description="ساختار XML و فیلدهای اصلی نقشه را جداگانه بررسی کنید. نشانی‌ها باز نمی‌شوند و نتیجه تضمین پذیرش موتور جستجو نیست."
+      submit="تحلیل"
+      actions={actions}
+      output={
+        result ? (
+          <>
+            <p>XML معتبر: {result.isValidXml ? 'بله' : 'خیر'}</p>
+            <p>
+              ساختار اصلی نقشه:{' '}
+              {result.isValidSitemap ? 'بدون ایراد در بررسی محلی' : 'نیازمند بررسی'}
+            </p>
+            <p>
+              تعداد {result.kind === 'sitemapindex' ? 'نقشه' : 'URL'}: {result.urlCount}
+            </p>
+            <p>
+              نشانی تکراری: {result.duplicates.length} | loc نامعتبر: {result.invalidLocs.length} |
+              lastmod نامعتبر: {result.badLastmod.length}
+            </p>
+            {result.warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+            <ReportRows
+              label="ردیف‌های نقشه سایت"
+              entries={result.rows}
+              render={(item) => (
+                <>
+                  <strong>ردیف {item.number}</strong>
+                  {item.locs.map((url, i) => (
+                    <p key={i} dir="ltr">
+                      {url || 'خالی'}
+                    </p>
+                  ))}
+                  {item.issues.map((issue, i) => (
+                    <p key={i}>{issue}</p>
+                  ))}
+                </>
+              )}
+            />
+          </>
+        ) : null
+      }
+    >
+      <Field
+        {...field('xml')}
+        label="محتوای sitemap.xml"
+        rows={9}
+        dir="ltr"
+        value={input}
+        onEdit={change}
+      />
+    </SeoTool>
   );
 }

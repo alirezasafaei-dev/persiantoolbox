@@ -1,102 +1,58 @@
 'use client';
 
-import { useState } from 'react';
-import { Card } from '@/components/ui';
-import { useToast } from '@/shared/ui/toast-context';
-import { generateMetaDescriptions } from '@/lib/seo-utils';
+import { Field, SeoTool, CopyText, useAnalysis } from '../SeoTool';
+import { SeoFieldError } from '@/lib/seo-schema';
+import { generateMetaDescriptions } from '@/lib/seo-content';
+import { characterCount } from '@/lib/persian-writing/segmentation';
 
 export default function MetaDescriptionGenerator() {
-  const [topic, setTopic] = useState('');
-  const [keyword, setKeyword] = useState('');
-  const [results, setResults] = useState<string[]>([]);
-  const { showToast } = useToast();
-
-  const generate = () => {
-    const res = generateMetaDescriptions(topic, keyword);
-    setResults(res);
-  };
-
-  const copy = (text: string) => {
-    navigator.clipboard.writeText(text);
-    showToast('کپی شد');
-  };
-
-  const reset = () => {
-    setTopic('');
-    setKeyword('');
-    setResults([]);
-  };
-
+  const { input, change, actions, result, field } = useAnalysis(
+    { title: '', keyword: '' },
+    ({ title, keyword }) => {
+      const values = generateMetaDescriptions(title, keyword);
+      if (!values.length) {
+        throw new SeoFieldError('title', 'موضوعی با دست‌کم یک واژه وارد کنید.');
+      }
+      return values;
+    },
+  );
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" dir="rtl">
-      <div>
-        <h1 className="text-3xl font-bold mb-2">مولد متا دیسکریپشن فارسی</h1>
-        <p className="text-(--text-muted)">
-          موضوع یا عنوان صفحه را وارد کنید تا پیشنهادهای تمیز ۱۲۰-۱۶۰ کاراکتری دریافت کنید.
-        </p>
-      </div>
-
-      <Card className="p-6 space-y-4">
-        <div>
-          <label className="text-sm font-semibold block mb-1">موضوع / عنوان صفحه</label>
-          <input
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            className="w-full border rounded p-3 bg-(--surface-1)"
-            placeholder="مثال: راهنمای کامل انتخاب وام مسکن"
-            aria-label="موضوع یا عنوان صفحه"
-          />
-        </div>
-        <div>
-          <label className="text-sm font-semibold block mb-1">کلمه کلیدی اصلی (اختیاری)</label>
-          <input
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            className="w-full border rounded p-3 bg-(--surface-1)"
-            placeholder="وام مسکن"
-            aria-label="کلمه کلیدی اصلی"
-          />
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={generate}
-            className="px-5 py-2 bg-primary text-(--text-inverted) rounded"
-          >
-            تولید پیشنهادها
-          </button>
-          <button type="button" onClick={reset} className="px-4 py-2 border rounded">
-            پاک کردن
-          </button>
-        </div>
-      </Card>
-
-      {results.length > 0 && (
-        <Card className="p-6 space-y-3">
-          <div className="font-semibold">پیشنهادها</div>
-          {results.map((r, i) => (
-            <div key={i} className="border rounded p-3 bg-(--surface-2) flex justify-between gap-3">
-              <div className="text-sm flex-1">
-                {r} <span className="text-xs text-(--text-muted)">({r.length})</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => copy(r)}
-                className="text-xs px-3 py-1 border rounded self-start"
+    <SeoTool
+      title="مولد متا دیسکریپشن فارسی"
+      description="سه پیش‌نویس بر اساس موضوع شما ساخته می‌شود. طول متن به ورودی بستگی دارد. فقط توضیحی را منتشر کنید که با محتوای صفحه تطبیق دارد."
+      submit="تولید پیشنهادها"
+      resetLabel="پاک کردن"
+      actions={actions}
+      output={
+        result
+          ? result.map((text, i) => (
+              <div
+                key={i}
+                className="space-y-2 border-b border-(--border-light) pb-3 last:border-0"
               >
-                کپی
-              </button>
-            </div>
-          ))}
-          <div className="text-xs text-(--text-muted)">
-            پیشنهادها تقریبی هستند. آن‌ها را ویرایش کنید تا طبیعی و دقیق شوند.
-          </div>
-        </Card>
-      )}
-
-      <div className="text-xs text-(--text-muted)">
-        پردازش محلی • بدون API خارجی • از الگوهای قاعده‌مند استفاده می‌شود.
-      </div>
-    </div>
+                <p data-description dir="auto">
+                  {text}
+                </p>
+                <div className="text-(--text-muted)">{characterCount(text)} کاراکتر</div>
+                <CopyText text={text} />
+              </div>
+            ))
+          : null
+      }
+    >
+      <Field
+        label="موضوع یا عنوان صفحه"
+        {...field('title')}
+        value={input.title}
+        onEdit={(title) => change({ ...input, title })}
+      />
+      <Field
+        label="کلمه کلیدی اصلی"
+        {...field('keyword')}
+        hint="اختیاری"
+        value={input.keyword}
+        onEdit={(keyword) => change({ ...input, keyword })}
+      />
+    </SeoTool>
   );
 }

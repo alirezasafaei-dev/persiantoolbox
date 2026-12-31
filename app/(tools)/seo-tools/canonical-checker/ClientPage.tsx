@@ -1,73 +1,78 @@
 'use client';
 
-import { useState } from 'react';
-import { Card } from '@/components/ui';
-import { analyzeCanonical, type CanonicalReport } from '@/lib/seo-utils';
+import { Field, SeoTool, useAnalysis } from '../SeoTool';
+import { SeoFieldError } from '@/lib/seo-schema';
+import { webUrl } from '@/lib/seo-url';
+import { ReportRows } from '../ReportRows';
+import { analyzeCanonical } from '@/lib/seo-signals';
 
 export default function CanonicalChecker() {
-  const [html, setHtml] = useState('');
-  const [pageUrl, setPageUrl] = useState('');
-  const [report, setReport] = useState<CanonicalReport | null>(null);
-
-  const check = () => setReport(analyzeCanonical(html, pageUrl || undefined));
-  const reset = () => {
-    setHtml('');
-    setPageUrl('');
-    setReport(null);
-  };
-
+  const { input, change, field, result, actions } = useAnalysis(
+    { html: '', url: '' },
+    ({ html, url }) => {
+      if (url.trim() && !webUrl(url)) {
+        throw new SeoFieldError('url', 'نشانی کامل صفحه را با https:// یا http:// بنویسید.');
+      }
+      return analyzeCanonical(html, url.trim());
+    },
+  );
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" dir="rtl">
-      <div>
-        <h1 className="text-3xl font-bold">بررسی Canonical</h1>
-        <p className="text-(--text-muted)">HTML را paste کنید تا تگ canonical بررسی شود.</p>
-      </div>
-      <Card className="p-6 space-y-3">
-        <textarea
-          value={html}
-          onChange={(e) => setHtml(e.target.value)}
-          rows={6}
-          placeholder='<link rel="canonical" href="..." />'
-          className="w-full font-mono text-xs p-3 border rounded bg-(--surface-1)"
-          aria-label="کد HTML صفحه"
-        />
-        <input
-          value={pageUrl}
-          onChange={(e) => setPageUrl(e.target.value)}
-          placeholder="URL صفحه (اختیاری برای مقایسه)"
-          className="w-full p-2 border rounded"
-          aria-label="آدرس URL صفحه"
-        />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={check}
-            className="px-5 py-2 bg-primary text-(--text-inverted) rounded"
-          >
-            بررسی
-          </button>
-          <button type="button" onClick={reset} className="px-4 border rounded">
-            ریست
-          </button>
-        </div>
-      </Card>
-      {report ? (
-        <Card className="p-5 text-sm space-y-1">
-          <div>تعداد canonical: {report.canonicals.length}</div>
-          {report.missing ? <div className="text-red-600">گمشده ❌</div> : null}
-          {report.multiple ? <div className="text-amber-600">چندگانه ⚠️</div> : null}
-          {report.isRelative ? (
-            <div className="text-amber-600">نسبی است (باید مطلق باشد)</div>
-          ) : null}
-          {report.canonicals[0] ? (
-            <div className="font-mono break-all">یافت شده: {report.canonicals[0]}</div>
-          ) : null}
-          {report.selfRefMatch !== undefined && (
-            <div>خودارجاع: {report.selfRefMatch ? 'بله ✓' : 'خیر'}</div>
-          )}
-        </Card>
-      ) : null}
-      <div className="text-xs text-(--text-muted)">محلی و ایمن • HTML اجرا نمی‌شود.</div>
-    </div>
+    <SeoTool
+      title="بررسی Canonical"
+      description="فقط تگ‌های داخل head در مقایسه به حساب می‌آیند. برای بررسی خودارجاع بودن، نشانی کامل صفحه را وارد کنید."
+      submit="بررسی"
+      actions={actions}
+      output={
+        result ? (
+          <>
+            <div>تعداد canonical: {result.canonicals.length}</div>
+            {result.missing ? <p>نشانی canonical در head یافت نشد.</p> : null}
+            {result.multiple ? (
+              <p>
+                {result.conflicting ? 'نشانی‌های متعارض وجود دارد.' : 'تگ canonical تکراری است.'}{' '}
+                نتیجهٔ خودارجاع مشخص نیست.
+              </p>
+            ) : null}
+            {result.isRelative ? <p>نشانی نسبی دیده شد. نشانی کامل را بررسی کنید.</p> : null}
+            {result.invalid.length > 0 && <p>مقدار خالی یا نامعتبر دیده شد.</p>}
+            {result.selfRefMatch !== undefined && (
+              <p>خودارجاع: {result.selfRefMatch ? 'بله' : 'خیر'}</p>
+            )}
+            <ReportRows
+              label="نشانی‌های کانونی"
+              entries={result.canonicals}
+              render={(v) => <bdi dir="ltr">{v || 'خالی'}</bdi>}
+            />
+            {result.outsideHead.length > 0 && (
+              <>
+                <p>تگ‌های خارج از head</p>
+                <ReportRows
+                  label="نشانی‌های خارج از head"
+                  entries={result.outsideHead}
+                  render={(v) => <bdi dir="ltr">{v || 'خالی'}</bdi>}
+                />
+              </>
+            )}
+          </>
+        ) : null
+      }
+    >
+      <Field
+        {...field('html')}
+        label="کد HTML صفحه"
+        dir="ltr"
+        rows={7}
+        value={input.html}
+        onEdit={(html) => change({ ...input, html })}
+      />
+      <Field
+        {...field('url')}
+        label="آدرس URL صفحه"
+        dir="ltr"
+        value={input.url}
+        hint="https://example.org/page"
+        onEdit={(url) => change({ ...input, url })}
+      />
+    </SeoTool>
   );
 }
