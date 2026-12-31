@@ -91,6 +91,10 @@ describe('ordinary insured payroll', () => {
     localStorage.setItem(key, raw);
     try {
       const [item] = getSavedFinanceCalculations('insurance-calculator', 'guest');
+      if (!item) {
+        throw new Error('Missing saved scenario');
+      }
+      expect(item).not.toHaveProperty('output');
       expect(item.summary).toContain('محاسبه مجدد');
       expect(item.summary).not.toContain('wrong total');
       expect(localStorage.getItem(key)).toBe(raw);

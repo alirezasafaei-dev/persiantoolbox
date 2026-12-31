@@ -138,11 +138,14 @@ export function getSavedFinanceCalculations(tool: FinanceToolId | undefined, sco
         'bonus-calculator',
         'leave-calculator',
         'severance-calculator',
-      ].includes(item.tool) && item.output?.basis !== payrollBasis
+      ].includes(item.tool) && item.output?.['basis'] !== payrollBasis
         ? {
-            ...item,
+            id: item.id,
+            tool: item.tool,
+            title: item.title,
+            createdAt: item.createdAt,
+            ...(item.input ? { input: item.input } : {}),
             summary: 'روش این محاسبه قدیمی است. برای محاسبه مجدد، اطلاعات را در ابزار وارد کنید.',
-            output: undefined,
           }
         : item,
   );
