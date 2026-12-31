@@ -7,6 +7,7 @@ import { Button, Card } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
 import { useToast } from '@/shared/ui/toast-context';
 import { createPdfTextLines } from './text-lines';
+import { pdfTextItemCost } from './mapped-text';
 import { loadPdfJs, pdfJsDocumentOptions, setupPdfWorker } from './lazy-deps';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -151,7 +152,7 @@ export default function PdfTextTool({ mode }: Props) {
           for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
             signal.throwIfAborted();
             for (const item of chunk.value.items) {
-              textLength += 'str' in item ? item.str.length + 1 : 1;
+              textLength += pdfTextItemCost(item);
               if (textLength > MAX_TEXT_LENGTH) {
                 throw new PdfTextError(
                   'متن از ظرفیت یک خروجی بیشتر است. فایل را به چند بخش تقسیم کنید.',

@@ -1,4 +1,5 @@
 import bidiFactory from 'bidi-js';
+import { withMappedText } from './mapped-text';
 import type { TextItem, TextMarkedContent } from 'pdfjs-dist/types/src/display/api';
 
 export type PdfTextLine = { text: string; rtl: boolean };
@@ -190,5 +191,5 @@ export function createPdfTextLines(emit: (line: PdfTextLine) => void) {
     }
   }
 
-  return { push, endLine };
+  return withMappedText(push, endLine);
 }

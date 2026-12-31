@@ -9,16 +9,23 @@ cpSync(`${source}/standard_fonts`, 'public/pdfjs/standard_fonts', { recursive: t
 // Keep the stock worker for older clients. Our pnpm patch is on the readable
 // worker source, not the vendor's minified bundle. Preserve its license notice.
 const input = readFileSync(`${source}/build/pdf.worker.mjs`, 'utf8');
-if (!input.includes('getRaw("ActualText")')) throw new Error('Missing PDF text worker patch');
+if (!input.includes('getRaw("ActualText")') || !input.includes('mappedVisual')) {
+  throw new Error('Missing PDF text worker patch');
+}
 const worker = await minify(input, {
   module: true,
   compress: false,
   format: {
     comments: /@licstart/,
-    preamble: '/* Modified by PersianToolbox to expose short ActualText spans. */',
+    preamble:
+      '/* Modified by PersianToolbox to expose short ActualText spans and bounded glyph hints. */',
   },
 });
-if (!worker.code?.includes('@licend') || !worker.code.includes('actualText')) {
+if (
+  !worker.code?.includes('@licend') ||
+  !worker.code.includes('actualText') ||
+  !worker.code.includes('mappedVisual')
+) {
   throw new Error('Incomplete PDF text worker');
 }
 mkdirSync('public/pdfjs/text', { recursive: true });

@@ -4,6 +4,7 @@
 /* global DedicatedWorkerGlobalScope */
 
 import {
+  EncryptedPDFError,
   PDFDict,
   PDFDocument,
   PDFName,
@@ -62,6 +63,21 @@ const postProgress = (id: string, progress: number) => {
 const toArrayBuffer = (bytes: Uint8Array) =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 
+class PdfInputError extends Error {}
+
+function workerErrorMessage(type: WorkerRequest['type'], error: unknown) {
+  if (error instanceof PdfInputError) {
+    return error.message;
+  }
+  if (error instanceof EncryptedPDFError) {
+    return 'این PDF رمز دارد. نسخهٔ بدون رمز را انتخاب کنید.';
+  }
+  if (type === 'compress') {
+    return 'خواندن یا فشرده‌سازی PDF ممکن نشد. ساختار و سلامت فایل را بررسی کنید.';
+  }
+  return error instanceof Error ? error.message : 'خطای نامشخص در پردازش PDF.';
+}
+
 function rejectSignatureRewrite(document: PDFDocument) {
   const hasSignature = document.context
     .enumerateIndirectObjects()
@@ -72,7 +88,7 @@ function rejectSignatureRewrite(document: PDFDocument) {
           object.has(PDFName.of('ByteRange'))),
     );
   if (hasSignature || document.catalog.has(PDFName.of('Perms'))) {
-    throw new Error('برای حفظ اعتبار امضای دیجیتال، این فایل بازنویسی نمی‌شود.');
+    throw new PdfInputError('برای حفظ اعتبار امضای دیجیتال، این فایل بازنویسی نمی‌شود.');
   }
 }
 
@@ -169,7 +185,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         postProgress(payload.id, 0.2);
         const sourcePdf = await PDFDocument.load(payload.file, { updateMetadata: false });
         if (sourcePdf.getPageCount() === 0) {
-          throw new Error('این فایل PDF هیچ صفحه‌ای ندارد.');
+          throw new PdfInputError('این فایل PDF هیچ صفحه‌ای ندارد.');
         }
         rejectSignatureRewrite(sourcePdf);
         const bytes = await sourcePdf.save({
@@ -208,7 +224,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         return;
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'خطای نامشخص در پردازش PDF.';
+    const message = workerErrorMessage(payload.type, error);
     const response: WorkerResponse = { id: payload.id, type: 'error', message };
     ctx.postMessage(response);
   }

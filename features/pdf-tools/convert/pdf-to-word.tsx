@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
 import { Card, Button } from '@/components/ui';
 import { createPdfTextLines } from '@/features/pdf-tools/text-lines';
+import { pdfTextItemCost } from '@/features/pdf-tools/mapped-text';
 import { loadPdfJs, pdfJsDocumentOptions, setupPdfWorker } from '@/features/pdf-tools/lazy-deps';
 
 type State = 'idle' | 'ready' | 'processing' | 'done';
@@ -136,7 +137,7 @@ export default function PdfToWordPage() {
           );
         });
         for (const item of content.items) {
-          textLength += 'str' in item ? item.str.length + 1 : 1;
+          textLength += pdfTextItemCost(item);
           if ('str' in item) {
             textRuns += 1;
           }

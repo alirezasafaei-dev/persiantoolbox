@@ -106,6 +106,17 @@ it('continues after a corrupt file and reports only the two successful PDFs', as
         .closest('div')
         ?.querySelector('[role=alert]'),
     ).not.toBeNull();
+    const fileError = screen
+      .getByText('broken.pdf', { exact: false })
+      .closest('div')
+      ?.querySelector('[role=alert]');
+    expect(fileError).toHaveTextContent(/ساختار|خراب|خواندن/);
+    expect(fileError).not.toHaveTextContent(
+      /Cannot|undefined|parse|line:|offset|Error|No PDF header/i,
+    );
+    expect(
+      screen.getByText('broken.pdf', { exact: false }).closest('div')?.querySelector('a[download]'),
+    ).toBeNull();
     expect(trackAnalyticsEvent).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ file_count: 2 }),

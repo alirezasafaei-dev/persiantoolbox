@@ -1,4 +1,27 @@
-export class PdfWorkerTaskError extends Error {}
+// Task errors are local to one input. A transport failure stops the whole batch.
+class PdfWorkerError extends Error {}
+
+export class PdfWorkerTaskError extends PdfWorkerError {
+  readonly fileIndex?: number;
+  constructor(message = 'پردازش فایل PDF ناموفق بود.', fileIndex?: number) {
+    super(message);
+    if (fileIndex !== undefined) {
+      this.fileIndex = fileIndex;
+    }
+  }
+}
+
+export function pdfFailureMessage(cause: unknown, fallback: string) {
+  return cause instanceof PdfWorkerError ? cause.message : fallback;
+}
+
+export async function readPdfFile(file: File, fileIndex?: number) {
+  try {
+    return await file.arrayBuffer();
+  } catch {
+    throw new PdfWorkerTaskError('خواندن فایل ممکن نشد. فایل را دوباره انتخاب کنید.', fileIndex);
+  }
+}
 
 export type PdfWorkerResult = {
   buffer: ArrayBuffer;
@@ -14,6 +37,7 @@ type PdfWorkerMessage = {
   buffer?: ArrayBuffer;
   totalPages?: number;
   message?: string;
+  fileIndex?: number;
 };
 
 export type PdfWorkerRequest =
@@ -85,7 +109,7 @@ export const createPdfWorkerClient = ({
       worker = undefined;
     }
     for (const id of pending.keys()) {
-      takeRequest(id)?.reject(new Error(message));
+      takeRequest(id)?.reject(new PdfWorkerError(message));
     }
   };
 
@@ -122,7 +146,7 @@ export const createPdfWorkerClient = ({
   ) =>
     new Promise<T>((resolve, reject) => {
       if (closed) {
-        reject(new Error(CANCELLED));
+        reject(new PdfWorkerError(CANCELLED));
         return;
       }
       const id = String(nextId++);
@@ -139,12 +163,24 @@ export const createPdfWorkerClient = ({
               return;
             }
             if (message.type === 'error') {
-              reject(new PdfWorkerTaskError(message.message ?? WORKER_FAILED));
+              const index = message.fileIndex;
+              const inBatch =
+                payload.type === 'merge' &&
+                typeof index === 'number' &&
+                Number.isInteger(index) &&
+                index >= 0 &&
+                index < payload.files.length;
+              reject(
+                new PdfWorkerTaskError(
+                  message.message ?? WORKER_FAILED,
+                  inBatch ? index : undefined,
+                ),
+              );
               return;
             }
             const result = readResult(message);
             if (result === undefined) {
-              reject(new Error(INVALID_RESPONSE));
+              reject(new PdfWorkerError(INVALID_RESPONSE));
             } else {
               resolve(result);
             }
@@ -157,7 +193,7 @@ export const createPdfWorkerClient = ({
         instance.postMessage({ id, ...payload }, buffers);
       } catch {
         takeRequest(id);
-        reject(new Error(WORKER_FAILED));
+        reject(new PdfWorkerError(WORKER_FAILED));
       }
     });
 

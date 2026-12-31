@@ -13,30 +13,41 @@ async function merge(id, files) {
   const inputs = {};
   const attachmentOptions = [];
   for (const [index, name] of names.entries()) {
-    const bytes = new Uint8Array(files[index]);
-    const info = await inspect(bytes);
-    if (info.encrypted || info.warnings.length || !info.pageCount) {
+    try {
+      const bytes = new Uint8Array(files[index]);
+      const info = await inspect(bytes);
+      if (info.encrypted)
+        throw new PdfRewriteError('فایل رمز دارد. یک نسخهٔ بدون رمز انتخاب کنید.');
+      if (info.warnings.length)
+        throw new PdfRewriteError('ساختار PDF ایراد دارد. نسخهٔ سالم فایل را انتخاب کنید.');
+      if (!info.pageCount) throw new PdfRewriteError('فایل صفحه‌ای برای ادغام ندارد.');
+      if (index === 0) {
+        await inspectPageGraph(bytes, { rejectSignatureMarkers: true, changesPageSet: true });
+        inputs[name] = bytes;
+      } else {
+        // QPDF keeps the primary document's destination names. Resolve later
+        // documents' links against their own pages before combining them.
+        const prepared = await preparePageDestinations(bytes, { discardUnresolvedNames: true });
+        inputs[name] = prepared.bytes;
+        attachmentOptions.push(
+          '--copy-attachments-from',
+          name,
+          '--prefix=' + (index + 1) + '-',
+          '--',
+        );
+      }
+    } catch (problem) {
+      // Associate the failure with a position only. Filenames stay in the UI.
       self.postMessage({
         id,
         type: 'error',
-        message: 'ادغام انجام نشد. فایل شمارهٔ ' + (index + 1) + ' سالم یا بدون رمز نیست.',
+        fileIndex: index,
+        message:
+          problem instanceof PdfRewriteError
+            ? problem.message
+            : 'خواندن یا آماده‌سازی این PDF ممکن نشد. فایل را بررسی یا از فهرست حذف کنید.',
       });
       return;
-    }
-    if (index === 0) {
-      await inspectPageGraph(bytes, { rejectSignatureMarkers: true, changesPageSet: true });
-      inputs[name] = bytes;
-    } else {
-      // QPDF keeps the primary document's destination names. Resolve later
-      // documents' links against their own pages before combining them.
-      const prepared = await preparePageDestinations(bytes, { discardUnresolvedNames: true });
-      inputs[name] = prepared.bytes;
-      attachmentOptions.push(
-        '--copy-attachments-from',
-        name,
-        '--prefix=' + (index + 1) + '-',
-        '--',
-      );
     }
   }
 
