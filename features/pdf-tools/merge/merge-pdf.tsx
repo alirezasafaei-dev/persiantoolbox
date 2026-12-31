@@ -24,6 +24,9 @@ const MAX_TOTAL_SIZE_MB = 200;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const MAX_TOTAL_SIZE_BYTES = MAX_TOTAL_SIZE_MB * 1024 * 1024;
 const WARNING_THRESHOLD_PERCENT = 80;
+const fileActionClass =
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-(--border-light) px-2 enabled:cursor-pointer enabled:hover:bg-(--surface-2) focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40';
+const moveActionClass = `${fileActionClass} text-xl text-(--text-primary)`;
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) {
@@ -309,7 +312,7 @@ export default function MergePdfPage() {
                       type="button"
                       onClick={() => move(index, index - 1)}
                       disabled={busy || index === 0}
-                      className="text-xs text-(--text-muted) hover:text-(--text-primary) disabled:opacity-30"
+                      className={moveActionClass}
                       aria-label="انتقال به بالا"
                     >
                       ↑
@@ -318,7 +321,7 @@ export default function MergePdfPage() {
                       type="button"
                       onClick={() => move(index, index + 1)}
                       disabled={busy || index === files.length - 1}
-                      className="text-xs text-(--text-muted) hover:text-(--text-primary) disabled:opacity-30"
+                      className={moveActionClass}
                       aria-label="انتقال به پایین"
                     >
                       ↓
@@ -327,7 +330,7 @@ export default function MergePdfPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => removeFile(item.id)}
-                      className="text-sm text-danger hover:brightness-90"
+                      className={`${fileActionClass} text-sm text-danger`}
                     >
                       حذف
                     </button>
