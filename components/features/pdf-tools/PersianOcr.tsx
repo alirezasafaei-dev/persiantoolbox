@@ -1,6 +1,9 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, type ChangeEvent } from 'react';
+import CopyResultButton from '@/shared/ui/CopyResultButton';
+import { cleanOcrText, startOcr, type OcrInput } from '@/features/image-tools/ocr';
+import { characterCount, tokenizePersian } from '@/lib/persian-writing/segmentation';
 import { Card } from '@/components/ui';
 import Button from '@/shared/ui/Button';
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/shared/analytics/events';
@@ -10,39 +13,64 @@ export default function PersianOcrPage() {
   const [preview, setPreview] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [result, setResult] = useState<string | null>(null);
+  const [raw, setRaw] = useState('');
+  const [showRaw, setShowRaw] = useState(false);
+  const [language, setLanguage] = useState<OcrInput['language']>('mixed');
+  const [layout, setLayout] = useState<OcrInput['layout']>('block');
+  const result = showRaw ? raw : cleanOcrText(raw);
+  const cancel = useRef<(() => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectionGeneration = useRef(0);
 
-  const selectFile = useCallback((selected: File) => {
-    if (!selected.type.startsWith('image/')) {
-      setError('لطفاً یک فایل تصویری انتخاب کنید');
-      return;
-    }
-
-    const generation = ++selectionGeneration.current;
-    setFile(selected);
-    setPreview(null);
-    setResult(null);
-    setError(null);
+  const invalidate = useCallback(() => {
+    cancel.current?.();
+    cancel.current = null;
+    setRaw('');
+    setShowRaw(false);
+    setProcessing(false);
     setProgress(0);
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (generation === selectionGeneration.current) {
-        setPreview(reader.result as string);
-      }
-    };
-    reader.readAsDataURL(selected);
+    setError(null);
   }, []);
+
+  const selectFile = useCallback(
+    (selected?: File) => {
+      invalidate();
+      const generation = ++selectionGeneration.current;
+      setFile(null);
+      setPreview(null);
+      if (!selected) {
+        return;
+      }
+      if (!selected.type.startsWith('image/')) {
+        setError('لطفاً یک فایل تصویری انتخاب کنید');
+        return;
+      }
+
+      setFile(selected);
+      const reader = new FileReader();
+      reader.onerror = () => {
+        if (generation !== selectionGeneration.current) {
+          return;
+        }
+        invalidate();
+        setFile(null);
+        setError('خواندن تصویر ممکن نشد. تصویر دیگری انتخاب کنید.');
+      };
+      reader.onload = () => {
+        if (generation === selectionGeneration.current) {
+          setPreview(reader.result as string);
+        }
+      };
+      reader.readAsDataURL(selected);
+    },
+    [invalidate],
+  );
 
   const handleFileChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
       const selected = e.target.files?.[0];
-      if (selected) {
-        selectFile(selected);
-      }
+      selectFile(selected);
     },
     [selectFile],
   );
@@ -55,57 +83,44 @@ export default function PersianOcrPage() {
     }
     return () => {
       selectionGeneration.current += 1;
+      cancel.current?.();
     };
   }, [selectFile]);
 
-  const processOcr = useCallback(async () => {
-    if (!file) {
+  function processOcr() {
+    if (!file || processing) {
       return;
     }
-
+    invalidate();
     setProcessing(true);
-    setProgress(0);
-    setError(null);
-    setResult(null);
-
+    const failure = 'پردازش تصویر ممکن نشد. اتصال را بررسی کنید و دوباره تلاش کنید.';
     try {
-      const Tesseract = await import('tesseract.js');
-
-      const { data } = await Tesseract.recognize(file, 'fas+eng', {
-        workerPath: new URL('/ocr/v7/worker.min.js', window.location.origin).href,
-        corePath: new URL('/ocr/v7/core', window.location.origin).href,
-        langPath: new URL('/ocr/v7/lang', window.location.origin).href,
-        workerBlobURL: false,
-        logger: (m) => {
-          if (m.status === 'recognizing text') {
-            setProgress(Math.round(m.progress * 100));
-          }
-        },
+      cancel.current = startOcr({ file, language, layout }, (message) => {
+        if (message.type === 'progress') {
+          setProgress(message.progress);
+          return;
+        }
+        cancel.current = null;
+        setProcessing(false);
+        if (message.type === 'timeout') {
+          setError('پردازش بیش از حد طول کشید. با تصویر کوچک‌تر دوباره تلاش کنید.');
+        } else if (message.type === 'error') {
+          setError(failure);
+        } else if (!cleanOcrText(message.text)) {
+          setError('متنی از تصویر استخراج نشد. لطفاً تصویر واضح‌تری انتخاب کنید.');
+        } else {
+          setRaw(message.text);
+          trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_COMPLETE, {
+            tool_id: 'persian-ocr',
+            category: 'image',
+          });
+        }
       });
-
-      const text = data.text.trim();
-      if (!text) {
-        setError('متنی از تصویر استخراج نشد. لطفاً تصویر واضح‌تری انتخاب کنید.');
-      } else {
-        setResult(text);
-        trackAnalyticsEvent(ANALYTICS_EVENTS.TOOL_COMPLETE, {
-          tool_id: 'persian-ocr',
-          category: 'image',
-        });
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در پردازش تصویر');
-    } finally {
+    } catch {
       setProcessing(false);
-      setProgress(0);
+      setError(failure);
     }
-  }, [file]);
-
-  const copyToClipboard = useCallback(() => {
-    if (result) {
-      navigator.clipboard.writeText(result);
-    }
-  }, [result]);
+  }
 
   const downloadText = useCallback(() => {
     if (!result) {
@@ -117,7 +132,7 @@ export default function PersianOcrPage() {
     a.href = url;
     a.download = 'ocr-result.txt';
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [result]);
 
   return (
@@ -132,8 +147,20 @@ export default function PersianOcrPage() {
         </p>
 
         <div
-          className="border-2 border-dashed border-(--border-medium) rounded-lg p-8 text-center cursor-pointer hover:border-primary transition-colors"
-          onClick={() => fileInputRef.current?.click()}
+          className="border-2 border-dashed border-(--border-medium) rounded-lg p-5 wrap-anywhere text-center cursor-pointer hover:border-primary transition-colors"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (fileInputRef.current) {
+              fileInputRef.current.value = '';
+            }
+            selectFile(e.dataTransfer.files[0]);
+          }}
+          onClick={(e) => {
+            if (e.target !== fileInputRef.current) {
+              fileInputRef.current?.click();
+            }
+          }}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
@@ -170,6 +197,41 @@ export default function PersianOcrPage() {
           )}
         </div>
 
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-2 text-sm">
+            زبان متن
+            <select
+              className="min-h-11 w-full rounded-lg border border-(--border-medium) bg-(--surface-1) px-2"
+              value={language}
+              onChange={(e) => {
+                invalidate();
+                setLanguage(e.target.value as OcrInput['language']);
+              }}
+            >
+              <option value="mixed">فارسی و انگلیسی</option>
+              <option value="fas">فقط فارسی</option>
+              <option value="eng">فقط انگلیسی</option>
+            </select>
+          </label>
+          <label className="grid gap-2 text-sm">
+            چیدمان متن
+            <select
+              className="min-h-11 w-full rounded-lg border border-(--border-medium) bg-(--surface-1) px-2"
+              value={layout}
+              onChange={(e) => {
+                invalidate();
+                setLayout(e.target.value as OcrInput['layout']);
+              }}
+            >
+              <option value="block">متن معمولی</option>
+              <option value="line">یک سطر یا یک واژه</option>
+            </select>
+          </label>
+        </div>
+        <p className="text-sm text-(--text-muted)">
+          برای یک واژهٔ فارسی، «فقط فارسی» و «یک سطر یا یک واژه» را انتخاب کنید. تشخیص ممکن است خطا
+          داشته باشد. اعداد و شناسه‌ها را با تصویر تطبیق دهید.
+        </p>
         {processing ? (
           <div className="space-y-2" role="status" aria-live="polite">
             <div className="flex justify-between text-sm text-(--text-muted)">
@@ -185,6 +247,11 @@ export default function PersianOcrPage() {
           </div>
         ) : null}
 
+        {processing ? (
+          <Button variant="secondary" onClick={invalidate}>
+            لغو پردازش
+          </Button>
+        ) : null}
         <Button onClick={processOcr} disabled={!file || processing} fullWidth>
           {processing ? 'در حال پردازش...' : 'استخراج متن'}
         </Button>
@@ -201,24 +268,35 @@ export default function PersianOcrPage() {
 
       {result ? (
         <Card className="p-6 space-y-4" aria-live="polite">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-lg font-bold text-(--text-primary)">متن استخراج شده</h3>
             <div className="flex gap-2">
-              <Button variant="secondary" onClick={copyToClipboard}>
-                کپی
-              </Button>
+              <CopyResultButton value={result} />
               <Button variant="secondary" onClick={downloadText}>
                 دانلود
               </Button>
             </div>
           </div>
+          {raw !== cleanOcrText(raw) ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={showRaw}
+                onChange={(e) => setShowRaw(e.target.checked)}
+              />
+              نمایش متن خام با فاصله‌ها و نشانه‌های جهت اصلی
+            </label>
+          ) : null}
           <div className="p-4 bg-(--surface-2) rounded-lg">
-            <pre className="whitespace-pre-wrap text-sm text-(--text-primary) font-mono leading-relaxed">
+            <pre
+              dir="auto"
+              className="wrap-anywhere whitespace-pre-wrap text-sm text-(--text-primary) font-mono leading-relaxed"
+            >
               {result}
             </pre>
           </div>
           <p className="text-xs text-(--text-muted)">
-            {result.split(/\s+/).length} کلمه • {result.length} کاراکتر
+            {tokenizePersian(result).length} کلمه • {characterCount(result)} کاراکتر
           </p>
         </Card>
       ) : null}

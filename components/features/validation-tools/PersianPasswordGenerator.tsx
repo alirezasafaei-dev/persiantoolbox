@@ -3,7 +3,7 @@
 import { useState, useCallback } from 'react';
 import { Card } from '@/components/ui';
 import Button from '@/shared/ui/Button';
-import { useToast } from '@/shared/ui/toast-context';
+import CopyResultButton from '@/shared/ui/CopyResultButton';
 
 const CHARSETS = {
   uppercase: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
@@ -16,18 +16,33 @@ const CHARSETS = {
 type CharsetKey = keyof typeof CHARSETS;
 
 function generatePassword(length: number, charsets: CharsetKey[]): string {
-  const crypto = window.crypto;
-  let pool = '';
-  for (const key of charsets) {
-    pool += CHARSETS[key];
-  }
-  if (!pool) {
+  if (!charsets.length || !Number.isInteger(length) || length < 8 || length > 64) {
     return '';
   }
-
-  const array = new Uint32Array(length);
-  crypto.getRandomValues(array);
-  return Array.from(array, (n) => pool[n % pool.length]).join('');
+  const groups = charsets.map((key) => CHARSETS[key]);
+  const pool = groups.join('');
+  // Reject the incomplete byte range and whole draws missing a requested group.
+  // Bounded retries fail closed even if the platform returns unusable samples.
+  const limit = 256 - (256 % pool.length);
+  const bytes = new Uint8Array(256);
+  let candidate = '';
+  for (let batch = 0; batch < 64; batch++) {
+    window.crypto.getRandomValues(bytes);
+    for (const byte of bytes) {
+      if (byte >= limit) {
+        continue;
+      }
+      candidate += pool.charAt(byte % pool.length);
+      if (candidate.length === length) {
+        const chars = Array.from(candidate);
+        if (groups.every((group) => chars.some((c) => group.includes(c)))) {
+          return candidate;
+        }
+        candidate = '';
+      }
+    }
+  }
+  return '';
 }
 
 function calculateStrength(password: string): {
@@ -51,7 +66,7 @@ function calculateStrength(password: string): {
   if (/\d/.test(password)) {
     score++;
   }
-  if (/[^a-zA-Z0-9]/.test(password)) {
+  if (Array.from(password).some((c) => CHARSETS.symbols.includes(c))) {
     score++;
   }
   if (/[ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]/.test(password)) {
@@ -78,25 +93,29 @@ export default function PersianPasswordGenerator() {
     'numbers',
   ]);
   const [password, setPassword] = useState('');
-  const { showToast } = useToast();
+  const [failed, setFailed] = useState(false);
+  function invalidate() {
+    setPassword('');
+    setFailed(false);
+  }
 
   const generate = useCallback(() => {
-    const pwd = generatePassword(length, selectedCharsets);
-    setPassword(pwd);
+    invalidate();
+    try {
+      const pwd = generatePassword(length, selectedCharsets);
+      setPassword(pwd);
+      setFailed(!pwd);
+    } catch {
+      setFailed(true);
+    }
   }, [length, selectedCharsets]);
 
   const toggleCharset = useCallback((key: CharsetKey) => {
+    invalidate();
     setSelectedCharsets((prev) =>
       prev.includes(key) ? prev.filter((c) => c !== key) : [...prev, key],
     );
   }, []);
-
-  const copyToClipboard = useCallback(() => {
-    if (password) {
-      navigator.clipboard.writeText(password);
-      showToast('رمز عبور کپی شد', 'success');
-    }
-  }, [password, showToast]);
 
   const strength = password ? calculateStrength(password) : null;
 
@@ -117,7 +136,10 @@ export default function PersianPasswordGenerator() {
             min="8"
             max="64"
             value={length}
-            onChange={(e) => setLength(Number(e.target.value))}
+            onChange={(e) => {
+              invalidate();
+              setLength(Number(e.target.value));
+            }}
             className="w-full"
             aria-label="طول رمز عبور"
           />
@@ -134,6 +156,7 @@ export default function PersianPasswordGenerator() {
               <button
                 type="button"
                 key={key}
+                aria-pressed={selectedCharsets.includes(key as CharsetKey)}
                 onClick={() => toggleCharset(key as CharsetKey)}
                 className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${
                   selectedCharsets.includes(key as CharsetKey)
@@ -151,20 +174,31 @@ export default function PersianPasswordGenerator() {
           </div>
         </div>
 
-        <Button onClick={generate} fullWidth>
+        <p className="text-sm text-(--text-muted)" role="status">
+          {selectedCharsets.length
+            ? 'از هر گروه انتخابی دست‌کم یک نویسه در رمز قرار می‌گیرد. پس از تغییر تنظیمات دوباره رمز بسازید.'
+            : 'حداقل یک گروه انتخاب کنید.'}
+        </p>
+        {failed ? (
+          <p role="alert" className="text-danger">
+            ساخت رمز امن ممکن نشد. دوباره تلاش کنید.
+          </p>
+        ) : null}
+        <Button onClick={generate} fullWidth disabled={!selectedCharsets.length}>
           تولید رمز عبور
         </Button>
       </Card>
 
       {password ? (
         <Card className="p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-(--text-primary)">رمز عبور تولید شده</h2>
-            <Button variant="secondary" onClick={copyToClipboard}>
-              کپی
-            </Button>
+            <CopyResultButton value={password} />
           </div>
-          <div className="p-4 bg-(--surface-2) rounded-lg font-mono text-sm break-all text-(--text-primary) select-all">
+          <div
+            dir="ltr"
+            className="p-4 bg-(--surface-2) rounded-lg font-mono text-sm break-all text-(--text-primary) select-all"
+          >
             {password}
           </div>
           {strength ? (

@@ -1,15 +1,18 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import CopyResultButton from '@/shared/ui/CopyResultButton';
 import { Card } from '@/components/ui';
 
-type Mode = 'all' | 'extra' | 'trailing' | 'leading';
+type Mode = 'single' | 'all' | 'extra' | 'trailing' | 'leading';
 
 function removeSpaces(text: string, mode: Mode): string {
   switch (mode) {
     case 'all':
       return text.replace(/\s/g, '');
     case 'extra':
+      return text.replace(/[\p{Zs}\t]+/gu, ' ').replace(/^ | $/gm, '');
+    case 'single':
       return text.replace(/\s+/g, ' ').trim();
     case 'trailing':
       return text.replace(/[ \t]+$/gm, '');
@@ -43,7 +46,8 @@ export default function RemoveSpacesPage() {
             حذف فاصله‌های اضافی
           </h1>
           <p className="text-base md:text-lg text-(--text-muted) leading-relaxed">
-            فاصله‌های اضافی، Tab و فاصله‌های انتهایی خطوط را از متن حذف کنید.
+            حالت پیش‌فرض سطرها و نیم‌فاصله‌ها را حفظ می‌کند. «تک‌خطی» سطرها را با فاصله به هم وصل
+            می‌کند. «همه فاصله‌ها» فاصله‌ها و شکست سطرها را حذف می‌کند.
           </p>
         </div>
       </section>
@@ -51,6 +55,7 @@ export default function RemoveSpacesPage() {
       <div className="flex flex-wrap gap-2">
         {[
           { value: 'extra' as Mode, label: 'فاصله‌های اضافی' },
+          { value: 'single' as Mode, label: 'تک‌خطی کردن متن' },
           { value: 'all' as Mode, label: 'همه فاصله‌ها' },
           { value: 'trailing' as Mode, label: 'فاصله انتهای خط' },
           { value: 'leading' as Mode, label: 'فاصله ابتدای خط' },
@@ -99,13 +104,7 @@ export default function RemoveSpacesPage() {
               <span>
                 حذف شده: {stats.removed.toLocaleString('fa')} کاراکتر ({stats.percent}%)
               </span>
-              <button
-                type="button"
-                onClick={() => navigator.clipboard.writeText(result)}
-                className="inline-flex items-center gap-1 rounded-[14px] bg-primary px-3 py-1 text-xs font-bold text-(--text-inverted) transition-all hover:brightness-110"
-              >
-                کپی
-              </button>
+              {result ? <CopyResultButton value={result} /> : null}
             </div>
           ) : null}
         </Card>

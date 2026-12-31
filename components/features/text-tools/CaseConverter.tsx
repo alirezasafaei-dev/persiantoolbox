@@ -1,9 +1,57 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import CopyResultButton from '@/shared/ui/CopyResultButton';
 import { Card } from '@/components/ui';
 
 type CaseType = 'upper' | 'lower' | 'title' | 'sentence' | 'toggle';
+
+const abbreviations = new Set([
+  'API',
+  'PDF',
+  'URL',
+  'HTML',
+  'CSS',
+  'JSON',
+  'HTTP',
+  'HTTPS',
+  'ID',
+  'OK',
+  'UI',
+  'UX',
+  'SEO',
+  'AI',
+  'USB',
+  'SQL',
+  'XML',
+  'CSV',
+]);
+
+function formatWords(text: string, title: boolean) {
+  let initial = true;
+  return text.replace(
+    /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’\u200c][\p{L}\p{N}\p{M}]+)*|[.!?؟…\r\n\u2028\u2029]/gu,
+    (word: string, index: number) => {
+      if (/^[.!?؟…\r\n\u2028\u2029]/u.test(word)) {
+        if (
+          word !== '.' ||
+          !/\p{Nd}/u.test(text.charAt(index - 1)) ||
+          !/\p{Nd}/u.test(text.charAt(index + 1))
+        ) {
+          initial = true;
+        }
+        return word;
+      }
+      const capital = title || initial;
+      initial = false;
+      if (abbreviations.has(word)) {
+        return word;
+      }
+      const lower = word.toLowerCase();
+      return capital ? lower.replace(/^./u, (c) => c.toUpperCase()) : lower;
+    },
+  );
+}
 
 function convertCase(text: string, caseType: CaseType): string {
   switch (caseType) {
@@ -12,9 +60,8 @@ function convertCase(text: string, caseType: CaseType): string {
     case 'lower':
       return text.toLowerCase();
     case 'title':
-      return text.replace(/\b\w/g, (c) => c.toUpperCase());
     case 'sentence':
-      return text.replace(/(^\s*|[.!?؟]\s+)(\w)/g, (_match, sep, char) => sep + char.toUpperCase());
+      return formatWords(text, caseType === 'title');
     case 'toggle':
       return text
         .split('')
@@ -43,7 +90,8 @@ export default function CaseConverterPage() {
             تبدیل حروف (Case Converter)
           </h1>
           <p className="text-base md:text-lg text-(--text-muted) leading-relaxed">
-            متن خود را به حروف بزرگ، کوچک، عنوانی یا جمله‌ای تبدیل کنید.
+            حالت عنوانی حرف اول هر واژه و حالت جمله‌ای ابتدای جمله و سطر را بزرگ می‌کند. بقیهٔ حروف
+            کوچک می‌شوند. مخفف‌های شناخته‌شده مثل API و PDF در صورت ورود با حروف بزرگ حفظ می‌شوند.
           </p>
         </div>
       </section>
@@ -95,15 +143,7 @@ export default function CaseConverterPage() {
             className="w-full rounded-md border border-(--border-light) bg-(--bg-subtle) p-3 text-(--text-primary)"
             aria-label="متن خروجی"
           />
-          {result ? (
-            <button
-              type="button"
-              onClick={() => navigator.clipboard.writeText(result)}
-              className="inline-flex items-center gap-1 rounded-[14px] bg-primary px-3 py-1 text-xs font-bold text-(--text-inverted) transition-all hover:brightness-110"
-            >
-              کپی نتیجه
-            </button>
-          ) : null}
+          {result ? <CopyResultButton value={result} label="کپی نتیجه" /> : null}
         </Card>
       </div>
     </div>
