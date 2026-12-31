@@ -1,45 +1,12 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
 import SaveScenarioButton from '@/shared/ui/SaveScenarioButton';
 
-type SeveranceResult = {
-  lastSalary: number;
-  yearsOfService: number;
-  monthsWorked: number;
-  severancePay: number;
-  leavePay: number;
-  total: number;
-};
-
-function calculateSeverance(
-  lastMonthlySalary: number,
-  yearsOfService: number,
-  monthsWorked: number,
-  unusedLeaveDays: number,
-): SeveranceResult | null {
-  if (lastMonthlySalary <= 0) {
-    return null;
-  }
-
-  const totalMonths = yearsOfService * 12 + monthsWorked;
-  const severancePay = (lastMonthlySalary / 30) * totalMonths;
-  const dailySalary = lastMonthlySalary / 30;
-  const leavePay = dailySalary * unusedLeaveDays;
-  const total = severancePay + leavePay;
-
-  return {
-    lastSalary: lastMonthlySalary,
-    yearsOfService,
-    monthsWorked,
-    severancePay,
-    leavePay,
-    total,
-  };
-}
-
+import { payrollAmount } from '@/features/salary/payroll-input';
+import { servicePay, unusedLeavePay, payrollBasis } from '@/features/salary/labour-estimates';
 export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
   const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
@@ -48,12 +15,31 @@ export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel
   const [months, setMonths] = useState('');
   const [leaveDays, setLeaveDays] = useState('');
 
-  const sal = useMemo(() => parseFloat(salary.replace(/,/g, '')) || 0, [salary]);
-  const y = useMemo(() => parseInt(years) || 0, [years]);
-  const m = useMemo(() => parseInt(months) || 0, [months]);
-  const ld = useMemo(() => parseInt(leaveDays) || 0, [leaveDays]);
-  const result = useMemo(() => calculateSeverance(sal, y, m, ld), [sal, y, m, ld]);
-
+  const sal = payrollAmount(salary);
+  const y = payrollAmount(years, true);
+  const m = payrollAmount(months, true);
+  const ld = payrollAmount(leaveDays, true);
+  const valid =
+    sal !== null &&
+    y !== null &&
+    y <= 35 &&
+    m !== null &&
+    m <= 11 &&
+    y + m > 0 &&
+    ld !== null &&
+    ld <= 365;
+  const severancePay = valid ? servicePay(sal, y, m) : 0;
+  const leavePay = valid ? unusedLeavePay(sal, ld) : 0;
+  const result = valid
+    ? {
+        basis: payrollBasis,
+        yearsOfService: y,
+        monthsWorked: m,
+        severancePay,
+        leavePay,
+        total: severancePay + leavePay,
+      }
+    : null;
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
@@ -87,9 +73,8 @@ export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel
             </label>
             <input
               id="sev-years"
-              type="number"
-              min="0"
-              max="35"
+              type="text"
+              inputMode="numeric"
               value={years}
               onChange={(e) => setYears(e.target.value)}
               placeholder="مثال: ۵"
@@ -105,9 +90,8 @@ export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel
             </label>
             <input
               id="sev-months"
-              type="number"
-              min="0"
-              max="11"
+              type="text"
+              inputMode="numeric"
               value={months}
               onChange={(e) => setMonths(e.target.value)}
               placeholder="مثال: ۳"
@@ -123,8 +107,8 @@ export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel
             </label>
             <input
               id="sev-leave"
-              type="number"
-              min="0"
+              type="text"
+              inputMode="numeric"
               value={leaveDays}
               onChange={(e) => setLeaveDays(e.target.value)}
               placeholder="مثال: ۱۵"
@@ -132,6 +116,17 @@ export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel
             />
           </div>
         </div>
+        <p className="text-sm text-(--text-secondary)">
+          برآورد پایان قرارداد موقت برای سابقه تسویه‌نشده است. طبق ماده ۲۴ و تبصره ۴ ماده ۷ قانون
+          کار، برای هر سال یک ماه آخرین مزد و برای ماه‌های اضافه به همان نسبت منظور می‌شود. فقط
+          مانده مرخصی قابل پرداخت را وارد کنید. ارزش هر روز به‌طور تقریبی یک سی‌ام مزد ماهانه است.
+        </p>
+        {salary !== '' && !result && (
+          <p role="alert">
+            مزد مثبت، سابقه تا ۳۵ سال، ماه اضافه از صفر تا ۱۱ و مرخصی از صفر تا ۳۶۵ روز را با عدد
+            صحیح وارد کنید. حداقل یک ماه سابقه لازم است.
+          </p>
+        )}
       </Card>
 
       {result ? (
@@ -184,8 +179,8 @@ export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel
       {result ? (
         <Card className="p-6">
           <div className="flex flex-wrap justify-between items-center gap-3">
-            <span className="font-bold text-(--text-primary)">جمع کل قابل پرداخت</span>
-            <div className="flex items-center gap-3">
+            <span className="font-bold text-(--text-primary)">جمع برآوردی</span>
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-xl font-black text-primary">
                 {formatMoneyFa(result.total)} تومان
               </span>
@@ -195,7 +190,7 @@ export default function SeveranceCalculator({ headingLevel = 2 }: { headingLevel
                 summary={`سنوات: ${formatMoneyFa(result.severancePay)} | مرخصی: ${formatMoneyFa(result.leavePay)} | جمع: ${formatMoneyFa(result.total)}`}
                 input={{ salary: sal, years: y, months: m, leaveDays: ld }}
                 output={result}
-                disabled={sal <= 0}
+                disabled={sal === null}
               />
             </div>
           </div>

@@ -1,63 +1,12 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
 import SaveScenarioButton from '@/shared/ui/SaveScenarioButton';
 
-type InsuranceResult = {
-  grossSalary: number;
-  insuranceBase: number;
-  employee: {
-    socialInsurance: number;
-    unemployment: number;
-    total: number;
-  };
-  employer: {
-    socialInsurance: number;
-    unemployment: number;
-    total: number;
-  };
-  totalCost: number;
-};
-
-const INSURANCE_RATES = {
-  socialInsurance: 0.23,
-  unemployment: 0.03,
-};
-
-function calculateInsurance(grossSalary: number, benefits: number): InsuranceResult | null {
-  if (grossSalary <= 0) {
-    return null;
-  }
-
-  const totalIncome = grossSalary + benefits;
-  const insuranceBase = Math.min(totalIncome, grossSalary * 3);
-
-  const employeeSocial = insuranceBase * INSURANCE_RATES.socialInsurance;
-  const employeeUnemployment = insuranceBase * INSURANCE_RATES.unemployment;
-  const employeeTotal = employeeSocial + employeeUnemployment;
-
-  const employerSocial = insuranceBase * INSURANCE_RATES.socialInsurance;
-  const employerUnemployment = insuranceBase * INSURANCE_RATES.unemployment;
-  const employerTotal = employerSocial + employerUnemployment;
-
-  return {
-    grossSalary: totalIncome,
-    insuranceBase,
-    employee: {
-      socialInsurance: employeeSocial,
-      unemployment: employeeUnemployment,
-      total: employeeTotal,
-    },
-    employer: {
-      socialInsurance: employerSocial,
-      unemployment: employerUnemployment,
-      total: employerTotal,
-    },
-    totalCost: employeeTotal + employerTotal,
-  };
-}
+import { estimatePayrollInsurance } from '@/features/salary/payroll-deductions';
+import { payrollAmount } from '@/features/salary/payroll-input';
 
 export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
@@ -65,10 +14,9 @@ export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel
   const [salary, setSalary] = useState('');
   const [benefits, setBenefits] = useState('');
 
-  const gross = useMemo(() => parseFloat(salary.replace(/,/g, '')) || 0, [salary]);
-  const ben = useMemo(() => parseFloat(benefits.replace(/,/g, '')) || 0, [benefits]);
-  const result = useMemo(() => calculateInsurance(gross, ben), [gross, ben]);
-
+  const gross = payrollAmount(salary);
+  const ben = payrollAmount(benefits, true);
+  const result = gross !== null && ben !== null ? estimatePayrollInsurance(gross + ben) : null;
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
@@ -97,7 +45,7 @@ export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel
               htmlFor="ins-benefits"
               className="block text-sm font-semibold text-(--text-secondary) mb-1"
             >
-              مزایا (تومان)
+              مزایای مشمول بیمه (تومان)
             </label>
             <input
               id="ins-benefits"
@@ -111,6 +59,13 @@ export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel
             />
           </div>
         </div>
+        <p className="text-sm text-(--text-secondary)">
+          برآورد سال ۱۴۰۵ برای کارگر مشمول بیمه بیکاری در ماه ۳۰ روزه است. فقط حقوق و مزایای مشمول
+          بیمه را وارد کنید. حداقل دستمزد به‌صورت خودکار اعمال نمی‌شود.
+        </p>
+        {((salary !== '' && gross === null) || ben === null) && (
+          <p role="alert">حقوق باید عدد صحیح مثبت و مزایا عدد صحیح نامنفی به تومان باشد.</p>
+        )}
       </Card>
 
       {result ? (
@@ -125,19 +80,8 @@ export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel
               سهم کارگر
             </SectionHeading>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">بیمه تأمین اجتماعی (۲۳٪)</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.employee.socialInsurance)} تومان
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">بیمه بیکاری (۳٪)</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.employee.unemployment)} تومان
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-(--border-light) pt-2">
+              <p>۷٪ از مبلغ مشمول</p>
+              <div className="flex flex-wrap gap-2 justify-between">
                 <span className="font-bold text-(--text-primary)">جمع سهم کارگر</span>
                 <span className="font-bold text-danger">
                   {formatMoneyFa(result.employee.total)} تومان
@@ -151,19 +95,8 @@ export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel
               سهم کارفرما
             </SectionHeading>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">بیمه تأمین اجتماعی (۲۳٪)</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.employer.socialInsurance)} تومان
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">بیمه بیکاری (۳٪)</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.employer.unemployment)} تومان
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-(--border-light) pt-2">
+              <p>۲۳٪ از مبلغ مشمول، با احتساب بیمه بیکاری</p>
+              <div className="flex flex-wrap gap-2 justify-between">
                 <span className="font-bold text-(--text-primary)">جمع سهم کارفرما</span>
                 <span className="font-bold text-danger">
                   {formatMoneyFa(result.employer.total)} تومان
@@ -176,19 +109,24 @@ export default function InsuranceCalculator({ headingLevel = 2 }: { headingLevel
 
       {result ? (
         <Card className="p-6">
+          <p>مبنای محاسبه پس از اعمال سقف: {formatMoneyFa(result.insuranceBase)} تومان</p>
+          <p className="text-sm">
+            سقف ماه ۳۰ روزه {formatMoneyFa(result.insuranceCeiling)} تومان است. هر سهم به نزدیک‌ترین
+            تومان گرد می‌شود.
+          </p>
           <div className="flex flex-wrap justify-between items-center gap-3">
             <span className="font-bold text-(--text-primary)">هزینه کل بیمه ماهانه</span>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-xl font-black text-primary">
                 {formatMoneyFa(result.totalCost)} تومان
               </span>
               <SaveScenarioButton
                 tool="insurance-calculator"
-                title={`بیمه حقوق ${formatMoneyFa(gross)}`}
+                title={`بیمه حقوق ${formatMoneyFa(result.grossSalary)}`}
                 summary={`سهم کارگر: ${formatMoneyFa(result.employee.total)} | سهم کارفرما: ${formatMoneyFa(result.employer.total)} | جمع: ${formatMoneyFa(result.totalCost)}`}
-                input={{ grossSalary: gross }}
+                input={{ grossSalary: gross, benefits: ben }}
                 output={result}
-                disabled={gross <= 0}
+                disabled={gross === null}
               />
             </div>
           </div>

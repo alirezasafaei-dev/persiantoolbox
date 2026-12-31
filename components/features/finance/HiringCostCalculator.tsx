@@ -1,13 +1,19 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
+
+import { estimatePayrollInsurance } from '@/features/salary/payroll-deductions';
+import { payrollAmount } from '@/features/salary/payroll-input';
+
+import { annualAward, servicePay } from '@/features/salary/labour-estimates';
 
 type HiringResult = {
   baseSalary: number;
   insuranceEmployer: number;
   bonus: number;
+  accrued: number;
   severance: number;
   foodAllowance: number;
   housingAllowance: number;
@@ -25,18 +31,21 @@ function calculateHiring(
     return null;
   }
 
-  const insuranceEmployer = baseSalary * 0.23;
-  const bonus = baseSalary / 12;
-  const severance = (baseSalary / 12) * yearsOfService;
-
-  const totalMonthly = baseSalary + insuranceEmployer + bonus + foodAllowance + housingAllowance;
-  const totalAnnual = totalMonthly * 12;
-
+  const insuranceEmployer = estimatePayrollInsurance(baseSalary + foodAllowance + housingAllowance)
+    .employer.total;
+  const award = annualAward(baseSalary).annualBonus;
+  const annualService = servicePay(baseSalary, 1);
+  const totalAnnual =
+    (baseSalary + insuranceEmployer + foodAllowance + housingAllowance) * 12 +
+    award +
+    annualService;
+  const totalMonthly = totalAnnual / 12;
   return {
+    accrued: servicePay(baseSalary, yearsOfService),
     baseSalary,
     insuranceEmployer,
-    bonus,
-    severance,
+    bonus: award / 12,
+    severance: annualService / 12,
     foodAllowance,
     housingAllowance,
     totalMonthly,
@@ -50,18 +59,19 @@ export default function HiringCostCalculator() {
   const [housingAllowance, setHousingAllowance] = useState('');
   const [yearsOfService, setYearsOfService] = useState('1');
 
-  const baseNum = useMemo(() => parseFloat(baseSalary.replace(/,/g, '')) || 0, [baseSalary]);
-  const foodNum = useMemo(() => parseFloat(foodAllowance.replace(/,/g, '')) || 0, [foodAllowance]);
-  const housingNum = useMemo(
-    () => parseFloat(housingAllowance.replace(/,/g, '')) || 0,
-    [housingAllowance],
-  );
-  const yearsNum = parseInt(yearsOfService) || 1;
-
-  const result = useMemo(
-    () => calculateHiring(baseNum, foodNum, housingNum, yearsNum),
-    [baseNum, foodNum, housingNum, yearsNum],
-  );
+  const baseNum = payrollAmount(baseSalary);
+  const foodNum = payrollAmount(foodAllowance, true);
+  const housingNum = payrollAmount(housingAllowance, true);
+  const yearsNum = payrollAmount(yearsOfService, true);
+  const result =
+    baseNum !== null &&
+    foodNum !== null &&
+    housingNum !== null &&
+    yearsOfService !== '' &&
+    yearsNum !== null &&
+    yearsNum <= 35
+      ? calculateHiring(baseNum, foodNum, housingNum, yearsNum)
+      : null;
 
   const ResultRow = ({
     label,
@@ -119,9 +129,10 @@ export default function HiringCostCalculator() {
               <input
                 id="hc-salary"
                 type="text"
+                inputMode="numeric"
                 value={baseSalary}
                 onChange={(e) => setBaseSalary(e.target.value)}
-                placeholder="مثال: ۱۵,۰۶۶,۹۰۴ (حداقل حقوق ۱۴۰۵)"
+                placeholder="مثال: ۲۰٬۰۰۰٬۰۰۰"
                 className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
                 aria-label="حقوق پایه"
               />
@@ -133,6 +144,7 @@ export default function HiringCostCalculator() {
               <input
                 id="hc-food"
                 type="text"
+                inputMode="numeric"
                 value={foodAllowance}
                 onChange={(e) => setFoodAllowance(e.target.value)}
                 placeholder="اختیاری"
@@ -147,6 +159,7 @@ export default function HiringCostCalculator() {
               <input
                 id="hc-housing"
                 type="text"
+                inputMode="numeric"
                 value={housingAllowance}
                 onChange={(e) => setHousingAllowance(e.target.value)}
                 placeholder="اختیاری"
@@ -160,9 +173,8 @@ export default function HiringCostCalculator() {
               </label>
               <input
                 id="hc-years"
-                type="number"
-                min={0}
-                max={35}
+                type="text"
+                inputMode="numeric"
                 value={yearsOfService}
                 onChange={(e) => setYearsOfService(e.target.value)}
                 className="w-full mt-1 rounded-md border border-(--border-light) bg-(--surface-1) p-3 text-(--text-primary) focus:border-primary focus:outline-hidden"
@@ -171,8 +183,14 @@ export default function HiringCostCalculator() {
             </div>
           </div>
           <div className="rounded-md bg-(--bg-subtle) p-3 text-xs text-(--text-muted)">
-            سهم بیمه کارفرما: ۲۳٪ از حقوق مشمول بیمه (شامل بازنشستگی، بیکاری و بیمه تکمیلی)
+            فقط مزایای نقدی مشمول بیمه را وارد کنید. حق بیمه کارفرما با احتساب بیمه بیکاری، ۲۳٪ از
+            مجموع حقوق و این مزایا تا سقف ماه ۳۰ روزه در سال ۱۴۰۵ است.
           </div>
+          {!result && (baseSalary !== '' || foodNum === null || housingNum === null) && (
+            <p role="alert">
+              حقوق باید عدد صحیح مثبت، مزایا نامنفی و سابقه عدد صحیح بین صفر و ۳۵ باشد.
+            </p>
+          )}
         </Card>
 
         {result ? (
@@ -185,8 +203,13 @@ export default function HiringCostCalculator() {
             <h2 className="text-lg font-semibold text-(--text-primary)">جزئیات هزینه ماهانه</h2>
             <ResultRow label="حقوق پایه" value={formatMoneyFa(result.baseSalary)} />
             <ResultRow label="بیمه کارفرما (۲۳٪)" value={formatMoneyFa(result.insuranceEmployer)} />
-            <ResultRow label="عیدانه (۱/۱۲ حقوق)" value={formatMoneyFa(result.bonus)} />
-            <ResultRow label="حق سنوات (سالانه)" value={formatMoneyFa(result.severance)} />
+            <ResultRow label="ذخیره ماهانه عیدی" value={formatMoneyFa(result.bonus)} />
+            <ResultRow label="ذخیره ماهانه سنوات" value={formatMoneyFa(result.severance)} />
+            <ResultRow label="سنوات کل سابقه (خارج از جمع)" value={formatMoneyFa(result.accrued)} />
+            <p className="text-sm">
+              برآورد یک سال کامل با مزد ثابت و بدون تسویه قبلی است. هزینه سالانه با مبالغ گردنشده
+              ذخایر محاسبه می‌شود. سابقه فقط برای نمایش سنوات انباشته است.
+            </p>
             {result.foodAllowance > 0 && (
               <ResultRow label="حق غذا" value={formatMoneyFa(result.foodAllowance)} />
             )}
