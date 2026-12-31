@@ -1,7 +1,43 @@
 diff --git a/build/pdf.worker.mjs b/build/pdf.worker.mjs
 --- a/build/pdf.worker.mjs
 +++ b/build/pdf.worker.mjs
-@@ -32638,12 +32638,18 @@
+@@ -32049,6 +32049,22 @@
+         text = normalizeUnicode(text);
+       }
+       const bidiResult = bidi(text, -1, textChunk.vertical);
++      // Keep the normal text untouched. Only the local text exporter requests
++      // short visual runs to check matched glyphs lost during bidi handling.
++      const joins = textChunk.mappedJoins;
++      textChunk.mappedJoins = null;
++      let mappedVisual;
++      if (includeMarkedContent && !textChunk.vertical && text.length <= 256 &&
++          /[\u0621-\u064a]/.test(text)) {
++        if (joins?.length && joins.length <= 16) {
++          const original = textChunk.str.slice();
++          for (let i = joins.length - 1; i >= 0; i--) original.splice(joins[i], 0, "\u200c");
++          mappedVisual = original.join("");
++        } else if (!joins && bidiResult.dir === "ltr" && /[a-z]/i.test(text)) {
++          mappedVisual = text;
++        }
++      }
+       return {
++        ...(mappedVisual && { mappedVisual }),
+         str: bidiResult.str,
+         dir: bidiResult.dir,
+@@ -32233,6 +32249,12 @@
+           category
+         } = glyph;
+         if (category.isInvisibleFormatMark) {
++          if (includeMarkedContent && glyph.unicode === "\u200c" &&
++              textContentItem.initialized && textContentItem.str.length <= 256) {
++            // A 17th join invalidates the entire hint instead of truncating it.
++            const offsets = textContentItem.mappedJoins ??= [];
++            if (offsets.length <= 16) offsets.push(textContentItem.str.length);
++          }
+           continue;
+         }
+         let charSpacing = textState.charSpacing + (i + 1 === ii ? extraSpacing : 0);
+@@ -32638,12 +32660,18 @@
                markedContentData.level++;
                let mcid = null;
 +              let actualText;

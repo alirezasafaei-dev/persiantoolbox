@@ -3,7 +3,14 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Button, Card, ProgressBar } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
-import { createPdfWorkerClient, type PdfWorkerClient } from '@/features/pdf-tools/workerClient';
+import { usePdfPickerReady } from '@/features/pdf-tools/usePdfPickerReady';
+import {
+  createPdfWorkerClient,
+  pdfFailureMessage,
+  readPdfFile,
+  PdfWorkerTaskError,
+  type PdfWorkerClient,
+} from '@/features/pdf-tools/workerClient';
 import { recordHistory } from '@/shared/history/recordHistory';
 import RecentHistoryCard from '@/components/features/history/RecentHistoryCard';
 
@@ -17,6 +24,9 @@ const MAX_TOTAL_SIZE_MB = 200;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const MAX_TOTAL_SIZE_BYTES = MAX_TOTAL_SIZE_MB * 1024 * 1024;
 const WARNING_THRESHOLD_PERCENT = 80;
+const fileActionClass =
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-(--border-light) px-2 enabled:cursor-pointer enabled:hover:bg-(--surface-2) focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40';
+const moveActionClass = `${fileActionClass} text-xl text-(--text-primary)`;
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) {
@@ -30,7 +40,12 @@ function formatSize(bytes: number): string {
 
 export default function MergePdfPage() {
   const [files, setFiles] = useState<SelectedFile[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const pickerReady = usePdfPickerReady();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const running = useRef<symbol | null>(null);
+  const [error, setError] = useState<
+    string | { message: string; index: number; name: string } | null
+  >(null);
   const [busy, setBusy] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -38,6 +53,7 @@ export default function MergePdfPage() {
 
   useEffect(() => {
     return () => {
+      running.current = null;
       workerRef.current?.terminate();
       workerRef.current = null;
     };
@@ -60,11 +76,22 @@ export default function MergePdfPage() {
 
   const totalSize = useMemo(() => files.reduce((sum, item) => sum + item.file.size, 0), [files]);
 
-  const onSelectFiles = (fileList: FileList | null) => {
+  const invalidate = () => {
     setError(null);
-    if (!fileList || fileList.length === 0) {
+    setDownloadUrl(null);
+    setProgress(0);
+  };
+  const resetPicker = () => {
+    if (fileInput.current) {
+      fileInput.current.value = '';
+    }
+  };
+
+  const onSelectFiles = (fileList: FileList | null) => {
+    if (running.current !== null || !fileList?.length) {
       return;
     }
+    invalidate();
 
     const next: SelectedFile[] = [];
     const errors: string[] = [];
@@ -94,6 +121,7 @@ export default function MergePdfPage() {
     });
 
     if (errors.length > 0) {
+      resetPicker();
       setError(errors.slice(0, 3).join(' | '));
     }
 
@@ -108,89 +136,82 @@ export default function MergePdfPage() {
   };
 
   const removeFile = (id: string) => {
+    if (running.current) {
+      return;
+    }
+    invalidate();
+    resetPicker();
     setFiles((prev) => prev.filter((item) => item.id !== id));
   };
 
   const [dragIndex, setDragIndex] = useState<number | null>(null);
-
-  const onDragStart = (index: number) => {
-    setDragIndex(index);
+  const move = (from: number, to: number) => {
+    if (running.current !== null || from === to || to < 0 || to >= files.length) {
+      return;
+    }
+    invalidate();
+    setFiles((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(from, 1);
+      if (!item) {
+        return prev;
+      }
+      next.splice(to, 0, item);
+      return next;
+    });
   };
 
   const onDragOver = (e: DragEvent, index: number) => {
     e.preventDefault();
-    if (dragIndex === null || dragIndex === index) {
+    if (running.current !== null || dragIndex === null || dragIndex === index) {
       return;
     }
-    setFiles((prev) => {
-      const next = [...prev];
-      const moved = next[dragIndex];
-      if (!moved) {
-        return prev;
-      }
-      next.splice(dragIndex, 1);
-      next.splice(index, 0, moved);
-      return next;
-    });
+    move(dragIndex, index);
     setDragIndex(index);
   };
 
-  const onDragEnd = () => {
-    setDragIndex(null);
-  };
-
-  const moveUp = (index: number) => {
-    if (index === 0) {
+  const onMerge = async () => {
+    if (running.current) {
       return;
     }
-    setFiles((prev) => {
-      const next = [...prev];
-      const temp = next[index];
-      next[index] = next[index - 1] as SelectedFile;
-      next[index - 1] = temp as SelectedFile;
-      return next;
-    });
-  };
-
-  const moveDown = (index: number) => {
-    setFiles((prev) => {
-      if (index >= prev.length - 1) {
-        return prev;
-      }
-      const next = [...prev];
-      const temp = next[index];
-      next[index] = next[index + 1] as SelectedFile;
-      next[index + 1] = temp as SelectedFile;
-      return next;
-    });
-  };
-
-  const onMerge = async () => {
-    setError(null);
-    setProgress(0);
+    invalidate();
     if (files.length < 2) {
       setError('حداقل دو فایل برای ادغام لازم است.');
       return;
     }
-
+    const operation = Symbol();
+    running.current = operation;
     setBusy(true);
+    setDragIndex(null);
     try {
-      const buffers = await Promise.all(files.map((item) => item.file.arrayBuffer()));
-      const worker = getWorker();
-      const result = await worker.request({ type: 'merge', files: buffers }, (value) =>
+      const buffers: ArrayBuffer[] = [];
+      for (const [index, item] of files.entries()) {
+        buffers.push(await readPdfFile(item.file, index));
+        if (running.current !== operation) {
+          return;
+        }
+      }
+      const result = await getWorker().request({ type: 'merge', files: buffers }, (value) =>
         setProgress(Math.round(value * 100)),
       );
-      const blob = new Blob([result.buffer], { type: 'application/pdf' });
-
-      if (downloadUrl) {
-        URL.revokeObjectURL(downloadUrl);
+      if (running.current !== operation) {
+        return;
       }
+      const blob = new Blob([result.buffer], { type: 'application/pdf' });
       setDownloadUrl(URL.createObjectURL(blob));
-    } catch (e) {
-      const message = e instanceof Error ? e.message : 'خطای نامشخص رخ داد.';
-      setError(message);
+    } catch (cause) {
+      if (running.current !== operation) {
+        return;
+      }
+      const index = cause instanceof PdfWorkerTaskError ? cause.fileIndex : undefined;
+      const message = pdfFailureMessage(cause, 'ادغام فایل‌های PDF ممکن نشد. دوباره تلاش کنید.');
+      const name = index === undefined ? undefined : files[index]?.file.name;
+      setError(index !== undefined && name ? { message, index, name } : message);
     } finally {
-      setBusy(false);
+      if (running.current === operation) {
+        running.current = null;
+        setBusy(false);
+      }
     }
   };
 
@@ -218,7 +239,8 @@ export default function MergePdfPage() {
               فایل‌های PDF خود را اینجا بکشید یا انتخاب کنید
             </label>
             <div
-              className="pdf-file-dropzone relative rounded-md border-2 border-dashed border-(--border-medium) bg-(--surface-2) p-8 text-center transition-colors hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)]"
+              className="pdf-file-dropzone relative rounded-md focus-within:ring-2 focus-within:ring-primary border-2 border-dashed border-(--border-medium) bg-(--surface-2) p-8 text-center transition-colors hover:border-primary hover:bg-[rgb(var(--color-primary-rgb)/0.05)]"
+              inert={!pickerReady}
               onDragOver={(e) => {
                 e.preventDefault();
                 e.currentTarget.classList.add(
@@ -242,12 +264,15 @@ export default function MergePdfPage() {
               }}
             >
               <input
+                ref={fileInput}
                 id="merge-pdf-files"
                 type="file"
                 aria-label="انتخاب فایل PDF"
                 accept="application/pdf"
                 multiple
-                onChange={(e) => onSelectFiles(e.target.files)}
+                disabled={busy || !pickerReady}
+                onClick={resetPicker}
+                onChange={(e) => onSelectFiles(e.currentTarget.files)}
                 className="absolute inset-0 cursor-pointer opacity-0"
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? 'merge-pdf-error' : 'merge-pdf-help'}
@@ -273,18 +298,18 @@ export default function MergePdfPage() {
               {files.map((item, index) => (
                 <div
                   key={item.id}
-                  draggable
-                  onDragStart={() => onDragStart(index)}
+                  draggable={!busy}
+                  onDragStart={() => setDragIndex(index)}
                   onDragOver={(e) => onDragOver(e, index)}
-                  onDragEnd={onDragEnd}
-                  className={`flex items-center justify-between rounded-md border bg-(--surface-1) px-4 py-3 cursor-grab active:cursor-grabbing transition-colors ${
+                  onDragEnd={() => setDragIndex(null)}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-md border bg-(--surface-1) px-4 py-3 cursor-grab active:cursor-grabbing transition-colors ${
                     dragIndex === index ? 'border-primary bg-primary/5' : 'border-(--border-light)'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span className="text-(--text-muted) select-none">⋮⋮</span>
-                    <div className="text-sm text-(--text-primary)">
-                      {index + 1}. {item.file.name}{' '}
+                    <div className="min-w-0 text-sm text-(--text-primary)">
+                      {index + 1}. <bdi className="break-all">{item.file.name}</bdi>{' '}
                       <span className="text-xs text-(--text-muted)">
                         ({formatSize(item.file.size)})
                       </span>
@@ -293,26 +318,27 @@ export default function MergePdfPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => moveUp(index)}
-                      disabled={index === 0}
-                      className="text-xs text-(--text-muted) hover:text-(--text-primary) disabled:opacity-30"
+                      onClick={() => move(index, index - 1)}
+                      disabled={busy || index === 0}
+                      className={moveActionClass}
                       aria-label="انتقال به بالا"
                     >
                       ↑
                     </button>
                     <button
                       type="button"
-                      onClick={() => moveDown(index)}
-                      disabled={index === files.length - 1}
-                      className="text-xs text-(--text-muted) hover:text-(--text-primary) disabled:opacity-30"
+                      onClick={() => move(index, index + 1)}
+                      disabled={busy || index === files.length - 1}
+                      className={moveActionClass}
                       aria-label="انتقال به پایین"
                     >
                       ↓
                     </button>
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => removeFile(item.id)}
-                      className="text-sm text-danger hover:brightness-90"
+                      className={`${fileActionClass} text-sm text-danger`}
                     >
                       حذف
                     </button>
@@ -339,11 +365,17 @@ export default function MergePdfPage() {
             <div className="text-sm text-(--text-muted)">
               تعداد فایل ها: {files.length} | حجم کل: {(totalSize / 1024 / 1024).toFixed(2)} MB
             </div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => setFiles([])}
+                onClick={() => {
+                  if (!running.current) {
+                    invalidate();
+                    resetPicker();
+                    setFiles([]);
+                  }
+                }}
                 disabled={busy || files.length === 0}
               >
                 پاک کردن لیست
@@ -358,7 +390,14 @@ export default function MergePdfPage() {
 
           {error ? (
             <Alert id="merge-pdf-error" variant="danger">
-              {error}
+              {typeof error === 'string' ? (
+                error
+              ) : (
+                <>
+                  فایل {(error.index + 1).toLocaleString('fa-IR')}،{' '}
+                  <bdi className="break-all">{error.name}</bdi> — {error.message}
+                </>
+              )}
             </Alert>
           ) : null}
 

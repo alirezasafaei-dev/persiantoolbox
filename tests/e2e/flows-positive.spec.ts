@@ -31,11 +31,28 @@ test.describe('Happy-path flows', () => {
 
     await page.goto('/pdf-tools/merge/merge-pdf');
     const fileInput = page.locator('#merge-pdf-files');
+    await expect(fileInput).toBeEnabled();
     await fileInput.setInputFiles([fileA, fileB]);
     const selectedCount = await fileInput.evaluate(
       (el) => (el as HTMLInputElement).files?.length ?? 0,
     );
     expect(selectedCount).toBe(2);
+    const names = page
+      .getByRole('main')
+      .locator('bdi')
+      .filter({ hasText: /^pt-[AB]\.pdf$/ });
+    await expect(names).toHaveText([fileA.name, fileB.name]);
+    const clear = page.getByRole('button', { name: 'پاک کردن لیست', exact: true });
+    await clear.click();
+    await expect(names).toHaveCount(0);
+    await expect(fileInput).toHaveValue('');
+    await fileInput.setInputFiles([fileA, fileB]);
+    await expect(names).toHaveText([fileA.name, fileB.name]);
+    await page.getByRole('button', { name: 'حذف', exact: true }).last().click();
+    await expect(names).toHaveText([fileA.name]);
+    await expect(fileInput).toHaveValue('');
+    await fileInput.setInputFiles(fileB);
+    await expect(names).toHaveText([fileA.name, fileB.name]);
   });
 
   test('Image compress accepts upload file selection', async ({ page }) => {

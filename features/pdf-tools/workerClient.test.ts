@@ -96,6 +96,31 @@ describe('pdf worker client', () => {
     await expect(promise).rejects.toThrow('boom');
   });
 
+  it('accepts only a valid zero-based failure position for the matching merge', async () => {
+    const client = createPdfWorkerClient({ preserveDocument: true });
+    for (const fileIndex of [0, 1, -1, 2, 1.5, '1', null, undefined]) {
+      const result = client.request({
+        type: 'merge',
+        files: [new ArrayBuffer(3), new ArrayBuffer(2)],
+      });
+      const worker = MockWorker.lastInstance;
+      if (!worker?.lastPostMessage) throw new Error('Missing PDF worker request');
+      const { id } = worker.lastPostMessage.payload as { id: string };
+      worker.emit({ id, type: 'error', message: 'خواندن فایل ناموفق بود.', fileIndex });
+      await expect(result).rejects.toMatchObject({
+        message: 'خواندن فایل ناموفق بود.',
+        fileIndex: fileIndex === 0 || fileIndex === 1 ? fileIndex : undefined,
+      });
+    }
+    const result = client.request({ type: 'compress', file: new ArrayBuffer(3) });
+    const worker = MockWorker.lastInstance;
+    if (!worker?.lastPostMessage) throw new Error('Missing PDF worker request');
+    const { id } = worker.lastPostMessage.payload as { id: string };
+    worker.emit({ id, type: 'error', message: 'خطا', fileIndex: 0 });
+    await expect(result).rejects.toMatchObject({ message: 'خطا', fileIndex: undefined });
+    client.terminate();
+  });
+
   it('does not start a worker when the unused client is terminated', () => {
     const client = createPdfWorkerClient();
     client.terminate();

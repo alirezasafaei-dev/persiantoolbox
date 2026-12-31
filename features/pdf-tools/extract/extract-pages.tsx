@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Card, ProgressBar } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
 import { usePdfPickerReady } from '@/features/pdf-tools/usePdfPickerReady';
-import { createPdfWorkerClient, type PdfWorkerClient } from '@/features/pdf-tools/workerClient';
+import {
+  createPdfWorkerClient,
+  pdfFailureMessage,
+  readPdfFile,
+  type PdfWorkerClient,
+} from '@/features/pdf-tools/workerClient';
 import { parsePageRanges } from '@/features/pdf-tools/utils/pageRanges';
 import { getPdfEditFileSizeError } from '@/features/pdf-tools/utils/editFileSize';
 import { recordHistory } from '@/shared/history/recordHistory';
@@ -14,7 +19,11 @@ export default function ExtractPagesPage() {
   const pickerReady = usePdfPickerReady();
   const [file, setFile] = useState<File | null>(null);
   const [pagesInput, setPagesInput] = useState('1');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    field: 'file' | 'pages' | 'process';
+    message: string;
+  } | null>(null);
+  const [counting, setCounting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [totalPages, setTotalPages] = useState<number | null>(null);
@@ -51,6 +60,7 @@ export default function ExtractPagesPage() {
     }
     const selection = ++selectionRef.current;
     workerRef.current?.cancel();
+    setCounting(false);
     setFile(null);
     setError(null);
     setTotalPages(null);
@@ -62,67 +72,92 @@ export default function ExtractPagesPage() {
 
     const selected = fileList[0];
     if (!selected || selected.type !== 'application/pdf') {
-      setError('فقط فایل PDF قابل انتخاب است.');
+      setError({ field: 'file', message: 'فقط فایل PDF قابل انتخاب است.' });
       return;
     }
 
     const sizeError = getPdfEditFileSizeError(selected.size);
     if (sizeError) {
-      setError(sizeError);
+      setError({ field: 'file', message: sizeError });
       return;
     }
 
     try {
-      const buffer = await selected.arrayBuffer();
+      setCounting(true);
+      const buffer = await readPdfFile(selected);
       if (selectionRef.current !== selection) {
         return;
       }
       const pages = await getWorker().countPages({ file: buffer });
       if (selectionRef.current === selection) {
+        if (!Number.isSafeInteger(pages) || pages < 1) {
+          setError({ field: 'file', message: 'فایل صفحه‌ای برای استخراج ندارد.' });
+          return;
+        }
         setTotalPages(pages);
         setFile(selected);
       }
-    } catch (e) {
-      const message = e instanceof Error ? e.message : 'خطای نامشخص رخ داد.';
+    } catch (cause) {
       if (selectionRef.current === selection) {
-        setError(message);
+        setError({
+          field: 'file',
+          message: pdfFailureMessage(
+            cause,
+            'خواندن صفحه‌های PDF ممکن نشد. یک فایل سالم و بدون رمز انتخاب کنید.',
+          ),
+        });
+      }
+    } finally {
+      if (selectionRef.current === selection) {
+        setCounting(false);
       }
     }
   };
 
   const onExtract = async () => {
+    if (busy || counting || !file || !totalPages) {
+      return;
+    }
+    const selection = selectionRef.current;
     setError(null);
     setProgress(0);
     setDownloadUrl(null);
-    if (!file) {
-      setError('ابتدا فایل PDF را انتخاب کنید.');
-      return;
-    }
-    if (!totalPages) {
-      setError('تعداد صفحات فایل مشخص نیست.');
+    let pages: number[];
+    try {
+      pages = parsePageRanges(pagesInput, totalPages);
+    } catch (cause) {
+      setError({
+        field: 'pages',
+        message: cause instanceof Error ? cause.message : 'شمارهٔ صفحات را بررسی کنید.',
+      });
       return;
     }
 
     setBusy(true);
     try {
-      const buffer = await file.arrayBuffer();
-      const pages = parsePageRanges(pagesInput, totalPages);
-      if (pages.length === 0) {
-        throw new Error('هیچ صفحه ای انتخاب نشده است.');
+      const buffer = await readPdfFile(file);
+      if (selectionRef.current !== selection) {
+        return;
       }
-
-      const worker = getWorker();
-      const result = await worker.request({ type: 'extract', file: buffer, pages }, (value) =>
+      const result = await getWorker().request({ type: 'extract', file: buffer, pages }, (value) =>
         setProgress(Math.round(value * 100)),
       );
+      if (selectionRef.current !== selection) {
+        return;
+      }
       const blob = new Blob([result.buffer], { type: 'application/pdf' });
-
       setDownloadUrl(URL.createObjectURL(blob));
-    } catch (e) {
-      const message = e instanceof Error ? e.message : 'خطای نامشخص رخ داد.';
-      setError(message);
+    } catch (cause) {
+      if (selectionRef.current === selection) {
+        setError({
+          field: 'process',
+          message: pdfFailureMessage(cause, 'استخراج صفحات ممکن نشد. دوباره تلاش کنید.'),
+        });
+      }
     } finally {
-      setBusy(false);
+      if (selectionRef.current === selection) {
+        setBusy(false);
+      }
     }
   };
 
@@ -141,7 +176,7 @@ export default function ExtractPagesPage() {
           اصلی منتقل نمی‌شوند.
         </Alert>
 
-        <Card className="p-6 space-y-4" aria-busy={busy}>
+        <Card className="p-6 space-y-4" aria-busy={busy || counting}>
           <div className="flex flex-col gap-3">
             <label
               htmlFor="extract-pages-file"
@@ -160,14 +195,21 @@ export default function ExtractPagesPage() {
                 event.currentTarget.value = '';
               }}
               className="input-field"
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? 'extract-pages-error' : undefined}
+              aria-invalid={error?.field === 'file'}
+              aria-describedby={error?.field === 'file' ? 'extract-pages-error' : undefined}
             />
           </div>
 
+          {counting ? (
+            <p role="status" className="text-sm text-(--text-muted)">
+              در حال بررسی و شمارش صفحه‌های PDF…
+            </p>
+          ) : null}
+
           {file ? (
             <div className="rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3 text-sm text-(--text-secondary)">
-              {file.name} | تعداد صفحات: {totalPages ?? '-'}
+              <bdi className="break-all">{file.name}</bdi> | تعداد صفحات:{' '}
+              {totalPages?.toLocaleString('fa-IR')}
             </div>
           ) : null}
 
@@ -185,17 +227,24 @@ export default function ExtractPagesPage() {
               disabled={busy}
               onChange={(e) => {
                 setPagesInput(e.target.value);
+                if (error?.field !== 'file') {
+                  setError(null);
+                }
                 setDownloadUrl(null);
               }}
               placeholder="مثال: 1-3,5,8"
               className="input-field"
-              aria-invalid={Boolean(error)}
+              aria-invalid={error?.field === 'pages'}
               aria-describedby={
-                error ? 'extract-pages-help extract-pages-error' : 'extract-pages-help'
+                error?.field === 'pages'
+                  ? 'extract-pages-help extract-pages-error'
+                  : 'extract-pages-help'
               }
             />
             <div id="extract-pages-help" className="text-xs text-(--text-muted)">
-              می‌توانید از بازه استفاده کنید (1-3) یا صفحات جداگانه را با کاما جدا کنید.
+              شماره‌ها را با ویرگول جدا کنید یا بازه بنویسید (مثلاً ۱ تا ۳ به صورت{' '}
+              <bdi dir="ltr">۱-۳</bdi>). صفحات به ترتیب صعودی و بدون تکرار استخراج می‌شوند. مثلاً با
+              ۴،۲،۲ ابتدا صفحهٔ ۲ و سپس صفحهٔ ۴ را می‌گیرید.
             </div>
           </div>
 
@@ -204,11 +253,15 @@ export default function ExtractPagesPage() {
               type="button"
               variant="secondary"
               onClick={() => void onSelectFile(null)}
-              disabled={busy || !file}
+              disabled={busy || (!file && !counting && !error)}
             >
               تغییر فایل
             </Button>
-            <Button type="button" onClick={onExtract} disabled={busy}>
+            <Button
+              type="button"
+              onClick={onExtract}
+              disabled={busy || counting || !file || !totalPages}
+            >
               {busy ? 'در حال استخراج...' : 'استخراج صفحات'}
             </Button>
           </div>
@@ -217,7 +270,7 @@ export default function ExtractPagesPage() {
 
           {error ? (
             <Alert id="extract-pages-error" variant="danger">
-              {error}
+              {error.message}
             </Alert>
           ) : null}
 

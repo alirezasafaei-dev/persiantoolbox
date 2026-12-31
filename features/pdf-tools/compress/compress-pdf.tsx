@@ -5,7 +5,9 @@ import { Button, Card, ProgressBar } from '@/components/ui';
 import Alert from '@/shared/ui/Alert';
 import {
   createPdfWorkerClient,
+  pdfFailureMessage,
   PdfWorkerTaskError,
+  readPdfFile,
   type PdfWorkerClient,
 } from '@/features/pdf-tools/workerClient';
 import { recordHistory } from '@/shared/history/recordHistory';
@@ -23,7 +25,7 @@ type SelectedFile = {
   file: File;
   id: string;
   downloadName: string;
-  result?: { url: string; size: number };
+  result?: { url: string; size: number } | undefined;
   error: string | null;
 };
 
@@ -114,6 +116,7 @@ export default function CompressPdfPage() {
   };
 
   const removeFile = (id: string) => {
+    setError(null);
     releaseDownload(id);
     setFiles((prev) => prev.filter((f) => f.id !== id));
   };
@@ -136,19 +139,20 @@ export default function CompressPdfPage() {
     try {
       const total = files.length;
       let succeeded = 0;
-      setFiles((prev) => prev.map((file) => ({ ...file, error: null })));
+      files.forEach((item) => releaseDownload(item.id));
+      setFiles((prev) => prev.map((file) => ({ ...file, result: undefined, error: null })));
 
       for (let i = 0; i < total; i++) {
         const item = files[i];
         if (!item) {
           continue;
         }
-        const buffer = await item.file.arrayBuffer();
-        if (workerRef.current !== worker) {
-          return;
-        }
         let result;
         try {
+          const buffer = await readPdfFile(item.file);
+          if (workerRef.current !== worker) {
+            return;
+          }
           result = await worker.request({ type: 'compress', file: buffer }, (value) => {
             const fileProgress = (i + value) / total;
             setProgress(Math.round(fileProgress * 100));
@@ -172,7 +176,6 @@ export default function CompressPdfPage() {
         }
         const blob = new Blob([result.buffer], { type: 'application/pdf' });
         const url = URL.createObjectURL(blob);
-        releaseDownload(item.id);
         downloadUrls.current.set(item.id, url);
         succeeded += 1;
         setFiles((prev) =>
@@ -196,7 +199,10 @@ export default function CompressPdfPage() {
         outputSummary: `فشرده‌سازی ${succeeded} فایل`,
       });
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'خطای نامشخص رخ داد.';
+      const message = pdfFailureMessage(
+        e,
+        'فشرده‌سازی متوقف شد. فایل‌های باقی‌مانده را دوباره امتحان کنید.',
+      );
       if (workerRef.current === worker) {
         setError(message);
       }
@@ -296,10 +302,10 @@ export default function CompressPdfPage() {
               {files.map((item, index) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-(--border-light) bg-(--surface-1) px-4 py-3"
                 >
-                  <div className="text-sm text-(--text-primary)">
-                    {index + 1}. {item.file.name}{' '}
+                  <div className="min-w-0 text-sm text-(--text-primary)">
+                    {index + 1}. <bdi className="break-all">{item.file.name}</bdi>{' '}
                     <span className="text-xs text-(--text-muted)">
                       ({formatBytesFa(item.file.size)}
                       {item.result && item.result.size < item.file.size
@@ -314,6 +320,9 @@ export default function CompressPdfPage() {
                     ) : null}
                     {item.error ? (
                       <p role="alert" className="mt-1 break-words text-xs text-danger">
+                        <span className="sr-only">
+                          فایل {(index + 1).toLocaleString('fa-IR')}،{' '}
+                        </span>
                         {item.error}
                       </p>
                     ) : null}
@@ -340,7 +349,7 @@ export default function CompressPdfPage() {
                 </div>
               ))}
               <div className="flex items-center justify-between text-xs text-(--text-muted) pt-2">
-                <span>حجم کل: {formatBytesFa(totalSize)}</span>
+                <span>حجم کل ورودی‌ها: {formatBytesFa(totalSize)}</span>
                 <span>{files.length} فایل</span>
               </div>
             </div>
@@ -353,6 +362,7 @@ export default function CompressPdfPage() {
               onClick={() => {
                 files.forEach((file) => releaseDownload(file.id));
                 setFiles([]);
+                setError(null);
               }}
               disabled={busy || files.length === 0}
             >
@@ -387,8 +397,9 @@ export default function CompressPdfPage() {
           {savedPercent > 0 && (
             <Alert variant="success" className="space-y-2">
               <div>
-                حجم کل: {formatBytesFa(totalOriginal)} → {formatBytesFa(totalCompressed)} | صرفه
-                جویی: {savedPercent.toFixed(1)}%
+                حجم کل {completed.length.toLocaleString('fa-IR')} فایل موفق:{' '}
+                {formatBytesFa(totalOriginal)} → {formatBytesFa(totalCompressed)} | صرفه جویی:{' '}
+                {savedPercent.toFixed(1)}%
               </div>
               <div className="text-xs opacity-80">
                 توجه: میزان کاهش حجم بسته به ساختار فایل متفاوت است.

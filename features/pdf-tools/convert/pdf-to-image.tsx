@@ -147,7 +147,9 @@ export default function PdfToImagePage() {
   const [outputs, setOutputs] = useState<OutputImage[]>([]);
   const [zipUrl, setZipUrl] = useState<string | null>(null);
 
-  const active = useRef(false);
+  const archive = useRef<AbortController | null>(null);
+  const zipButton = useRef<HTMLButtonElement>(null);
+  const restoreZipFocus = useRef(false);
   const selection = useRef<AbortController | null>(null);
   const conversion = useRef<AbortController | null>(null);
   const convertButtonRef = useRef<HTMLButtonElement>(null);
@@ -161,9 +163,16 @@ export default function PdfToImagePage() {
   }, [busy]);
 
   useEffect(() => {
-    active.current = true;
+    if (!zipBusy && restoreZipFocus.current) {
+      restoreZipFocus.current = false;
+      zipButton.current?.focus();
+    }
+  }, [zipBusy]);
+
+  useEffect(() => {
     return () => {
-      active.current = false;
+      archive.current?.abort();
+      archive.current = null;
       selection.current?.abort();
       conversion.current?.abort();
       selection.current = null;
@@ -252,7 +261,7 @@ export default function PdfToImagePage() {
   };
 
   const onConvert = async () => {
-    if (selection.current !== null || conversion.current !== null) {
+    if (selection.current !== null || conversion.current !== null || archive.current) {
       return;
     }
     setError(null);
@@ -327,28 +336,68 @@ export default function PdfToImagePage() {
     }
   };
 
-  const onDownloadAll = async () => {
-    setError(null);
-    if (outputs.length === 0) {
-      setError('ابتدا خروجی ایجاد کنید.');
+  const invalidateImages = () => {
+    setOutputs([]);
+    setZipUrl(null);
+    if (file) {
+      setError(null);
+    }
+  };
+
+  const cancelZip = () => {
+    archive.current?.abort();
+    archive.current = null;
+    setZipBusy(false);
+    restoreZipFocus.current = true;
+  };
+
+  const prepareZip = async () => {
+    if (
+      !outputs.length ||
+      archive.current !== null ||
+      conversion.current !== null ||
+      zipUrl !== null
+    ) {
       return;
     }
+    const task = new AbortController();
+    archive.current = task;
+    setError(null);
     setZipBusy(true);
     try {
       const JSZip = await loadJsZip();
+      if (task.signal.aborted) {
+        return;
+      }
       const zip = new JSZip();
       outputs.forEach((item) => {
         zip.file(`page-${item.page}.${item.format}`, item.blob);
       });
-      const blob = await zip.generateAsync({ type: 'blob' });
-      if (active.current) {
-        setZipUrl(URL.createObjectURL(blob));
+      const stream = zip.generateInternalStream({ type: 'blob' });
+      const stop = () => stream.pause();
+      task.signal.addEventListener('abort', stop, { once: true });
+      try {
+        const blob = await stream.accumulate(() => {
+          // JSZip schedules its first resume. Cancellation may win that race.
+          if (task.signal.aborted) {
+            stream.pause();
+          }
+        });
+        if (!task.signal.aborted) {
+          setZipUrl(URL.createObjectURL(blob));
+        }
+      } finally {
+        task.signal.removeEventListener('abort', stop);
       }
-    } catch (e) {
-      const message = e instanceof Error ? e.message : 'خطای نامشخص رخ داد.';
-      setError(message);
+    } catch {
+      if (!task.signal.aborted) {
+        setError('آماده‌سازی ZIP ممکن نشد. دوباره تلاش کنید یا تصویرها را جداگانه دانلود کنید.');
+      }
     } finally {
-      setZipBusy(false);
+      if (archive.current === task) {
+        archive.current = null;
+        setZipBusy(false);
+      }
     }
   };
 
@@ -440,7 +489,11 @@ export default function PdfToImagePage() {
                 id="pdf-to-image-pages"
                 type="text"
                 value={pagesInput}
-                onChange={(e) => setPagesInput(e.target.value)}
+                disabled={busy || zipBusy}
+                onChange={(e) => {
+                  invalidateImages();
+                  setPagesInput(e.target.value);
+                }}
                 placeholder="all یا 1-3,5"
                 className="input-field"
               />
@@ -460,7 +513,11 @@ export default function PdfToImagePage() {
                   id="pdf-to-image-format"
                   className="input-field"
                   value={format}
-                  onChange={(e) => setFormat(e.target.value as OutputFormat)}
+                  disabled={busy || zipBusy}
+                  onChange={(e) => {
+                    invalidateImages();
+                    setFormat(e.target.value as OutputFormat);
+                  }}
                 >
                   <option value="png">PNG</option>
                   <option value="jpeg">JPG</option>
@@ -477,7 +534,11 @@ export default function PdfToImagePage() {
                   id="pdf-to-image-scale"
                   className="input-field"
                   value={scale}
-                  onChange={(e) => setScale(Number(e.target.value) as ScaleOption)}
+                  disabled={busy || zipBusy}
+                  onChange={(e) => {
+                    invalidateImages();
+                    setScale(Number(e.target.value) as ScaleOption);
+                  }}
                 >
                   <option value={1}>عادی</option>
                   <option value={1.5}>بالا</option>
@@ -502,7 +563,11 @@ export default function PdfToImagePage() {
                 max={1}
                 step={0.05}
                 value={quality}
-                onChange={(e) => setQuality(Number(e.target.value))}
+                disabled={busy || zipBusy}
+                onChange={(e) => {
+                  invalidateImages();
+                  setQuality(Number(e.target.value));
+                }}
               />
               <div className="text-xs text-(--text-muted)">
                 کیفیت: {(quality * 100).toFixed(0)}%
@@ -515,11 +580,7 @@ export default function PdfToImagePage() {
               type="button"
               variant="secondary"
               onClick={() => {
-                selection.current?.abort();
-                setFile(null);
-                setTotalPages(null);
-                setOutputs([]);
-                setZipUrl(null);
+                void onSelectFile(null);
               }}
               disabled={busy || zipBusy || !file}
             >
@@ -566,11 +627,20 @@ export default function PdfToImagePage() {
               <Button
                 type="button"
                 variant="secondary"
-                onClick={onDownloadAll}
-                disabled={zipBusy || busy}
+                ref={zipButton}
+                onClick={zipBusy ? cancelZip : prepareZip}
+                disabled={busy || Boolean(zipUrl)}
+                aria-describedby="pdf-zip-help"
               >
-                {zipBusy ? 'در حال آماده سازی...' : 'دانلود همه (ZIP)'}
+                {zipBusy ? 'لغو آماده‌سازی ZIP' : 'آماده‌سازی ZIP'}
               </Button>
+              <p id="pdf-zip-help" role="status" className="text-xs text-(--text-muted)">
+                {zipBusy ? 'در حال آماده‌سازی ZIP…' : null}
+                {zipUrl ? 'فایل ZIP آماده است.' : null}
+                {!zipBusy &&
+                  !zipUrl &&
+                  'پس از آماده‌سازی، پیوند دانلود همهٔ تصاویر نمایش داده می‌شود.'}
+              </p>
               {zipUrl ? (
                 <a
                   className="text-sm font-semibold underline text-success"

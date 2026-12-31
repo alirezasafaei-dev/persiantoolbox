@@ -187,6 +187,49 @@ test('merge rejects a zero-byte selection before adding it to the list', async (
   await expect(main.getByRole('alert').filter({ hasText: 'zero-byte.pdf' })).toHaveCount(0);
 });
 
+test('merge ordering controls fit narrow screens and invalidate the old output', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/pdf-tools/merge/merge-pdf');
+  const main = page.getByRole('main');
+  const document = await PDFDocument.create();
+  document.addPage([245, 170]);
+  const buffer = Buffer.from(await document.save());
+  const files = ['first.pdf', 'second.pdf'].map((name) => ({
+    name,
+    mimeType: 'application/pdf',
+    buffer,
+  }));
+  await selectPdfWhenReady(main.getByLabel('انتخاب فایل PDF'), files);
+  const down = main.getByRole('button', { name: 'انتقال به پایین', exact: true }).first();
+  const up = main.getByRole('button', { name: 'انتقال به بالا', exact: true }).last();
+  const remove = main.getByRole('button', { name: 'حذف', exact: true }).first();
+  await expect(down).toBeEnabled();
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const control of [up, down, remove]) {
+      const rect = await control.boundingBox();
+      expect(rect?.width).toBeGreaterThanOrEqual(44);
+      expect(rect?.height).toBeGreaterThanOrEqual(44);
+      expect(rect?.x).toBeGreaterThanOrEqual(0);
+      expect(rect && rect.x + rect.width).toBeLessThanOrEqual(width);
+    }
+  }
+  await main.getByRole('button', { name: 'ادغام PDF', exact: true }).click();
+  const link = main.locator('a[download="merged.pdf"]');
+  await expect(link).toBeVisible(pdfWorkerResult);
+  const order = main.locator('bdi').filter({ hasText: /^(first|second)\.pdf$/ });
+  await down.click();
+  await expect(order).toHaveText(['second.pdf', 'first.pdf']);
+  await expect(link).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await up.press('Enter');
+  await expect(order).toHaveText(['first.pdf', 'second.pdf']);
+  await remove.click();
+  await expect(order).toHaveText(['second.pdf']);
+});
+
 test('merging PDFs preserves colliding form names, file attachments and internal links', async ({
   page,
 }) => {

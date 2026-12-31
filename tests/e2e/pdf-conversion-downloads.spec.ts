@@ -1,7 +1,7 @@
 import { watchDownloadSummary } from './helpers/download-summary';
 import { readFile } from 'node:fs/promises';
 import { attribute, elementText, htmlElements } from '@/lib/seo-markup';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Download, type Locator } from '@playwright/test';
 import JSZip from 'jszip';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import sharp from 'sharp';
@@ -233,7 +233,15 @@ test('downloading the image ZIP preserves separate PDF page downloads', async ({
   );
   const pixels: Buffer = await sharp(first).removeAlpha().raw().toBuffer();
   expect(pixels.some((value) => value < 64)).toBe(true);
-  await page.getByRole('button', { name: 'دانلود همه (ZIP)', exact: true }).click();
+  const archiveLink = page.getByRole('link', { name: 'دانلود فایل ZIP', exact: true });
+  await expect(archiveLink).toHaveCount(0);
+  const preparedDownloads: string[] = [];
+  const countPreparation = (item: Download) => preparedDownloads.push(item.suggestedFilename());
+  page.on('download', countPreparation);
+  await page.getByRole('button', { name: 'آماده‌سازی ZIP', exact: true }).click();
+  await expect(archiveLink).toBeVisible();
+  page.off('download', countPreparation);
+  expect(preparedDownloads).toEqual([]);
   const data = await downloadBytes(
     page.getByRole('link', { name: 'دانلود فایل ZIP', exact: true }),
   );

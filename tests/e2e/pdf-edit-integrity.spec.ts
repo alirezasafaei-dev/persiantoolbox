@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
@@ -97,7 +97,53 @@ test('PDF to image downloads a real ZIP with one PNG per page', async ({ page },
   }
   await expect(convert).toBeEnabled();
   await convert.click();
-  await page.getByRole('button', { name: 'دانلود همه (ZIP)', exact: true }).click();
+  const archiveLink = page.getByRole('link', { name: 'دانلود فایل ZIP', exact: true });
+  await expect(archiveLink).toHaveCount(0);
+  const preparedDownloads: string[] = [];
+  const countPreparation = (item: Download) => preparedDownloads.push(item.suggestedFilename());
+  page.on('download', countPreparation);
+  const prepare = page.getByRole('button', { name: 'آماده‌سازی ZIP', exact: true });
+  await expect(prepare).toBeEnabled();
+  // Hold just the first real PNG read so cancellation is deterministic.
+  await page.evaluate(() => {
+    const read = FileReader.prototype.readAsArrayBuffer;
+    FileReader.prototype.readAsArrayBuffer = function (blob) {
+      if (blob.type !== 'image/png') return read.call(this, blob);
+      FileReader.prototype.readAsArrayBuffer = read;
+      document.documentElement.dataset['archiveRead'] = 'pending';
+      window.addEventListener(
+        'qa-release-image',
+        () => {
+          this.addEventListener(
+            'loadend',
+            () => {
+              document.documentElement.dataset['archiveRead'] = 'finished';
+            },
+            { once: true },
+          );
+          read.call(this, blob);
+        },
+        { once: true },
+      );
+    };
+  });
+  await prepare.press('Enter');
+  const root = page.locator('html');
+  try {
+    await expect(root).toHaveAttribute('data-archive-read', 'pending');
+    await expect(page.locator('#pdf-to-image-pages')).toBeDisabled();
+    await page.getByRole('button', { name: 'لغو آماده‌سازی ZIP', exact: true }).press('Enter');
+    await expect(prepare).toBeFocused();
+    await expect(page.locator('a[download$=".png"]')).toHaveCount(3);
+  } finally {
+    await page.evaluate(() => window.dispatchEvent(new Event('qa-release-image')));
+  }
+  await expect(root).toHaveAttribute('data-archive-read', 'finished');
+  await expect(archiveLink).toHaveCount(0);
+  await prepare.click();
+  await expect(archiveLink).toBeVisible();
+  page.off('download', countPreparation);
+  expect(preparedDownloads).toEqual([]);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('link', { name: 'دانلود فایل ZIP', exact: true }).click(),
@@ -113,4 +159,7 @@ test('PDF to image downloads a real ZIP with one PNG per page', async ({ page },
     expect(Math.abs(data.readUInt32BE(16) - (171 + 10 * index) * 1.5)).toBeLessThan(2);
     expect(data.readUInt32BE(20)).toBe(300);
   }
+  await page.locator('#pdf-to-image-pages').fill('۱');
+  await expect(archiveLink).toHaveCount(0);
+  await expect(page.locator('a[download$=".png"]')).toHaveCount(0);
 });
