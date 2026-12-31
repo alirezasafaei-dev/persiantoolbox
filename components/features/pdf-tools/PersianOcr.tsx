@@ -281,6 +281,7 @@ export default function PersianOcrPage() {
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
+                className="size-6 shrink-0 cursor-pointer accent-primary"
                 checked={showRaw}
                 onChange={(e) => setShowRaw(e.target.checked)}
               />

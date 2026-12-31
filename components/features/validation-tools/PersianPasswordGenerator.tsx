@@ -133,6 +133,13 @@ export default function PersianPasswordGenerator() {
           </label>
           <input
             type="range"
+            autoComplete="off"
+            ref={(slider) => {
+              // Firefox may restore the native range before React hydrates the default.
+              if (slider && slider.valueAsNumber !== length) {
+                slider.valueAsNumber = length;
+              }
+            }}
             min="8"
             max="64"
             value={length}

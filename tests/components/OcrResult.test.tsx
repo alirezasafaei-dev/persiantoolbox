@@ -101,7 +101,9 @@ describe('local OCR job and output', () => {
       fireEvent.click(button('کپی'));
     });
     expect(writeClipboardText).toHaveBeenLastCalledWith(text?.textContent);
-    fireEvent.click(screen.getByRole('checkbox', { name: /نمایش متن خام/ }));
+    const rawToggle = screen.getByRole('checkbox', { name: /نمایش متن خام/ });
+    expect(rawToggle).toHaveClass('size-6', 'shrink-0');
+    fireEvent.click(rawToggle);
     expect(text?.textContent).toBe(raw);
     await act(async () => {
       fireEvent.click(button('کپی'));
