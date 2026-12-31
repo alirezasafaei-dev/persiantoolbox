@@ -41,6 +41,7 @@ function formatSize(bytes: number): string {
 export default function MergePdfPage() {
   const [files, setFiles] = useState<SelectedFile[]>([]);
   const pickerReady = usePdfPickerReady();
+  const fileInput = useRef<HTMLInputElement>(null);
   const running = useRef<symbol | null>(null);
   const [error, setError] = useState<
     string | { message: string; index: number; name: string } | null
@@ -80,6 +81,12 @@ export default function MergePdfPage() {
     setDownloadUrl(null);
     setProgress(0);
   };
+  const resetPicker = () => {
+    if (fileInput.current) {
+      fileInput.current.value = '';
+    }
+  };
+
   const onSelectFiles = (fileList: FileList | null) => {
     if (running.current !== null || !fileList?.length) {
       return;
@@ -114,6 +121,7 @@ export default function MergePdfPage() {
     });
 
     if (errors.length > 0) {
+      resetPicker();
       setError(errors.slice(0, 3).join(' | '));
     }
 
@@ -132,6 +140,7 @@ export default function MergePdfPage() {
       return;
     }
     invalidate();
+    resetPicker();
     setFiles((prev) => prev.filter((item) => item.id !== id));
   };
 
@@ -255,16 +264,15 @@ export default function MergePdfPage() {
               }}
             >
               <input
+                ref={fileInput}
                 id="merge-pdf-files"
                 type="file"
                 aria-label="انتخاب فایل PDF"
                 accept="application/pdf"
                 multiple
                 disabled={busy || !pickerReady}
-                onChange={(e) => {
-                  onSelectFiles(e.currentTarget.files);
-                  e.currentTarget.value = '';
-                }}
+                onClick={resetPicker}
+                onChange={(e) => onSelectFiles(e.currentTarget.files)}
                 className="absolute inset-0 cursor-pointer opacity-0"
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? 'merge-pdf-error' : 'merge-pdf-help'}
@@ -364,6 +372,7 @@ export default function MergePdfPage() {
                 onClick={() => {
                   if (!running.current) {
                     invalidate();
+                    resetPicker();
                     setFiles([]);
                   }
                 }}
