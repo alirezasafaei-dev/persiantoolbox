@@ -37,9 +37,7 @@ describe('Discover catalog card', () => {
       '1xai',
       'dreamina',
     ]);
-    expect(
-      discoverCatalogSeed.every((card) => validateCatalogCard(card, '2026-12-13').length === 0),
-    ).toBe(true);
+    expect(discoverCatalogSeed.every((card) => validateCatalogCard(card).length === 0)).toBe(true);
   });
 
   it.each(['trial', 'paid', 'one-time-credits', 'unknown'] as const)(
