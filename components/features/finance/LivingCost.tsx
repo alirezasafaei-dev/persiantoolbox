@@ -8,18 +8,21 @@ type Category = {
   id: string;
   name: string;
   icon: string;
-  items: Array<{ name: string; min: number; max: number; unit: string }>;
+  items: Array<{ name: string; unit: string }>;
 };
 
+function perUnit(unit: string) {
+  return unit !== 'ماهانه' && unit !== 'سالانه';
+}
 const CATEGORIES: Category[] = [
   {
     id: 'housing',
     name: 'مسکن',
     icon: '🏠',
     items: [
-      { name: 'اجاره آپارتمان ۱ خوابه', min: 8000000, max: 25000000, unit: 'ماهانه' },
-      { name: 'اجاره آپارتمان ۲ خوابه', min: 15000000, max: 40000000, unit: 'ماهانه' },
-      { name: 'شارژ آپارتمان', min: 500000, max: 3000000, unit: 'ماهانه' },
+      { name: 'اجاره آپارتمان ۱ خوابه', unit: 'ماهانه' },
+      { name: 'اجاره آپارتمان ۲ خوابه', unit: 'ماهانه' },
+      { name: 'شارژ آپارتمان', unit: 'ماهانه' },
     ],
   },
   {
@@ -27,10 +30,10 @@ const CATEGORIES: Category[] = [
     name: 'خوراک',
     icon: '🍽️',
     items: [
-      { name: 'غذای رستوران (۱ وعده)', min: 200000, max: 800000, unit: 'هر وعده' },
-      { name: 'سوپرمارکت (خانواده ۴ نفره)', min: 5000000, max: 15000000, unit: 'ماهانه' },
-      { name: 'نان (۱ عدد)', min: 15000, max: 30000, unit: 'هر عدد' },
-      { name: 'بنزین (۱ لیتر)', min: 15000, max: 15000, unit: 'هر لیتر' },
+      { name: 'غذای رستوران (۱ وعده)', unit: 'هر وعده' },
+      { name: 'سوپرمارکت (خانواده ۴ نفره)', unit: 'ماهانه' },
+      { name: 'نان (۱ عدد)', unit: 'هر عدد' },
+      { name: 'بنزین (۱ لیتر)', unit: 'هر لیتر' },
     ],
   },
   {
@@ -38,9 +41,9 @@ const CATEGORIES: Category[] = [
     name: 'حمل‌ونقل',
     icon: '🚗',
     items: [
-      { name: 'تاکسی (۱۰ کیلومتر)', min: 150000, max: 300000, unit: 'هر سفر' },
-      { name: 'مترو (بلیت تک‌سفره)', min: 8000, max: 8000, unit: 'هر سفر' },
-      { name: 'اتوبوس (بلیت)', min: 5000, max: 5000, unit: 'هر سفر' },
+      { name: 'تاکسی (۱۰ کیلومتر)', unit: 'هر سفر' },
+      { name: 'مترو (بلیت تک‌سفره)', unit: 'هر سفر' },
+      { name: 'اتوبوس (بلیت)', unit: 'هر سفر' },
     ],
   },
   {
@@ -48,10 +51,10 @@ const CATEGORIES: Category[] = [
     name: 'قبوض',
     icon: '💡',
     items: [
-      { name: 'برق', min: 500000, max: 3000000, unit: 'ماهانه' },
-      { name: 'گاز', min: 200000, max: 2000000, unit: 'ماهانه' },
-      { name: 'آب', min: 100000, max: 500000, unit: 'ماهانه' },
-      { name: 'تلفن و اینترنت', min: 300000, max: 1000000, unit: 'ماهانه' },
+      { name: 'برق', unit: 'ماهانه' },
+      { name: 'گاز', unit: 'ماهانه' },
+      { name: 'آب', unit: 'ماهانه' },
+      { name: 'تلفن و اینترنت', unit: 'ماهانه' },
     ],
   },
   {
@@ -59,8 +62,8 @@ const CATEGORIES: Category[] = [
     name: 'آموزش',
     icon: '📚',
     items: [
-      { name: 'مدرسه دولتی', min: 5000000, max: 15000000, unit: 'سالانه' },
-      { name: 'کلاس خصوصی', min: 2000000, max: 5000000, unit: 'ماهانه' },
+      { name: 'مدرسه دولتی', unit: 'سالانه' },
+      { name: 'کلاس خصوصی', unit: 'ماهانه' },
     ],
   },
   {
@@ -68,15 +71,15 @@ const CATEGORIES: Category[] = [
     name: 'بهداشت',
     icon: '🏥',
     items: [
-      { name: 'ویزیت پزشک', min: 300000, max: 1000000, unit: 'هر ویزیت' },
-      { name: 'دارو', min: 200000, max: 1000000, unit: 'ماهانه' },
+      { name: 'ویزیت پزشک', unit: 'هر ویزیت' },
+      { name: 'دارو', unit: 'ماهانه' },
     ],
   },
 ];
 
 export default function LivingCostPage() {
   const [selectedCategories, setSelectedCategories] = useState<string[]>(['housing', 'food']);
-  const [customValues, setCustomValues] = useState<Record<string, number>>({});
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
 
   const toggleCategory = (id: string) => {
     setSelectedCategories((prev) =>
@@ -84,13 +87,14 @@ export default function LivingCostPage() {
     );
   };
 
-  const setCustomValue = (key: string, value: number) => {
+  const setCustomValue = (key: string, value: string) => {
     setCustomValues((prev) => ({ ...prev, [key]: value }));
   };
 
   const totals = useMemo(() => {
     const monthly: Record<string, number> = {};
-    let totalMonthly = 0;
+    let totalYearly = 0;
+    let rents = 0;
 
     for (const catId of selectedCategories) {
       const cat = CATEGORIES.find((c) => c.id === catId);
@@ -100,14 +104,39 @@ export default function LivingCostPage() {
       monthly[catId] = 0;
       for (const item of cat.items) {
         const key = `${catId}-${item.name}`;
-        const customVal = customValues[key];
-        const avg = customVal ?? Math.round((item.min + item.max) / 2);
-        monthly[catId] += avg;
-        totalMonthly += avg;
+        const raw = customValues[key] ?? '';
+        const quantity = customValues[`${key}-count`] ?? '';
+        if (!raw && !quantity) {
+          continue;
+        }
+        const amount = Number(raw);
+        const count = perUnit(item.unit) ? Number(quantity) : 1;
+        if (
+          !raw ||
+          !Number.isSafeInteger(amount) ||
+          amount < 0 ||
+          !Number.isSafeInteger(count) ||
+          count < 0 ||
+          (amount > 0 && !count)
+        ) {
+          return {
+            error:
+              'مبلغ را به تومان کامل و تعداد ماهانه را برای هر هزینهٔ واحد وارد کنید. مقدار منفی مجاز نیست.',
+          };
+        }
+        if (catId === 'housing' && item.name.startsWith('اجاره') && amount > 0 && ++rents > 1) {
+          return { error: 'فقط یکی از دو اجاره را وارد کنید.' };
+        }
+        const yearly = amount * count * (item.unit === 'سالانه' ? 1 : 12);
+        totalYearly += yearly;
+        if (!Number.isSafeInteger(totalYearly)) {
+          return { error: 'جمع هزینه بیش از محدودهٔ محاسبهٔ دقیق است.' };
+        }
+        monthly[catId] += yearly;
       }
     }
 
-    return { monthly, totalMonthly, totalYearly: totalMonthly * 12 };
+    return { monthly, totalMonthly: Math.round(totalYearly / 12), totalYearly };
   }, [selectedCategories, customValues]);
 
   return (
@@ -119,7 +148,8 @@ export default function LivingCostPage() {
             محاسبه هزینه زندگی
           </h1>
           <p className="text-base md:text-lg text-(--text-muted) leading-relaxed">
-            هزینه‌های زندگی ماهانه و سالانه خود را بر اساس دسته‌بندی‌های مختلف تخمین بزنید.
+            مبلغ‌ها را به تومان وارد کنید. خانه‌های خالی در جمع نمی‌آیند. هزینهٔ سالانه برای میانگین
+            ماهانه بر ۱۲ تقسیم می‌شود.
           </p>
         </div>
       </section>
@@ -147,7 +177,7 @@ export default function LivingCostPage() {
             {cat.items.map((item) => {
               const key = `${cat.id}-${item.name}`;
               const customVal = customValues[key];
-              const avg = customVal ?? Math.round((item.min + item.max) / 2);
+              const countLabel = `تعداد ماهانه برای ${item.name}`;
               return (
                 <div key={key} className="space-y-1">
                   <div className="flex items-center justify-between text-xs text-(--text-muted)">
@@ -156,23 +186,49 @@ export default function LivingCostPage() {
                   </div>
                   <input
                     type="number"
+                    min="0"
+                    step="1"
                     value={customVal ?? ''}
-                    placeholder={`${formatMoneyFa(avg)} (میانگین)`}
-                    onChange={(e) => setCustomValue(key, parseFloat(e.target.value) || 0)}
-                    className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-xs text-(--text-primary) focus:border-primary focus:outline-hidden"
+                    placeholder="مبلغ به تومان"
+                    onChange={(e) => setCustomValue(key, e.target.value)}
+                    className="w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-xs text-(--text-primary) focus:border-primary focus-visible:outline-2 focus-visible:outline-primary min-h-11"
                     aria-label={item.name}
                   />
+                  {perUnit(item.unit) ? (
+                    <label className="block text-xs">
+                      تعداد ماهانه
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        aria-label={countLabel}
+                        value={customValues[`${key}-count`] ?? ''}
+                        onChange={(e) => setCustomValue(`${key}-count`, e.target.value)}
+                        className="mt-1 min-h-11 w-full rounded-md border border-(--border-light) bg-(--surface-1) p-2 text-(--text-primary) focus-visible:outline-2 focus-visible:outline-primary"
+                      />
+                    </label>
+                  ) : null}
                 </div>
               );
             })}
             <div className="text-xs font-bold text-primary pt-2 border-t border-(--border-light)">
-              ماهانه: {formatMoneyFa(totals.monthly[cat.id] ?? 0)} تومان
+              {totals.monthly ? (
+                <>
+                  میانگین ماهانه: {formatMoneyFa(Math.round((totals.monthly[cat.id] ?? 0) / 12))}{' '}
+                  تومان
+                </>
+              ) : null}
             </div>
           </Card>
         ))}
       </div>
 
-      {totals.totalMonthly > 0 && (
+      {totals.error ? (
+        <p role="alert" className="text-danger">
+          {totals.error}
+        </p>
+      ) : null}
+      {totals.totalYearly !== undefined && totals.totalYearly > 0 && (
         <Card className="p-6 border-primary/30 bg-[rgb(var(--color-primary-rgb)/0.05)]">
           <div className="grid gap-4 md:grid-cols-3 text-center">
             <div>

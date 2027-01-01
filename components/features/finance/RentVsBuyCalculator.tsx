@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
+import { numeric, validYears, validRate, validMoney, repayment } from '@/features/loan/comparison';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
 
@@ -39,18 +40,11 @@ function calculateRentVsBuy(params: {
     years,
   } = params;
 
-  const monthlyLoanRate = loanRate / 100 / 12;
-  const totalLoanMonths = loanYears * 12;
-  const monthlyPayment =
-    monthlyLoanRate > 0
-      ? (loanAmount * monthlyLoanRate * Math.pow(1 + monthlyLoanRate, totalLoanMonths)) /
-        (Math.pow(1 + monthlyLoanRate, totalLoanMonths) - 1)
-      : loanAmount / totalLoanMonths;
-
+  const { payment: monthlyPayment, balance } = repayment(loanAmount, loanRate, loanYears);
   let rentCumulative = 0;
   let buyCumulative = downPayment;
   let currentRent = monthlyRent;
-  let remainingLoan = loanAmount;
+
   const yearByYear: Result['yearByYear'] = [];
 
   for (let y = 1; y <= years; y++) {
@@ -61,14 +55,11 @@ function calculateRentVsBuy(params: {
       rentCumulative += currentRent;
 
       if (y <= loanYears) {
-        const interestPayment = remainingLoan * monthlyLoanRate;
-        const principalPayment = monthlyPayment - interestPayment;
-        remainingLoan -= principalPayment;
         buyCumulative += monthlyPayment;
       }
     }
 
-    const equity = homePrice * Math.pow(1.05, y) - Math.max(remainingLoan, 0);
+    const equity = homePrice - balance(12 * y);
     yearByYear.push({
       year: y,
       rentCumulative: Math.round(rentCumulative),
@@ -80,10 +71,11 @@ function calculateRentVsBuy(params: {
   const rentTotalCost = Math.round(rentCumulative);
   const buyTotalCost = Math.round(buyCumulative);
   const netSavings = rentTotalCost - buyTotalCost;
-  const recommendation =
-    netSavings > 0
-      ? 'خرید مسکن در این بازه زمانی مقرون‌به‌صرفه‌تر است.'
-      : 'اجاره در این بازه زمانی مقرون‌به‌صرفه‌تر است.';
+  let recommendation = 'جمع پرداخت‌ها برابر است.';
+  if (netSavings !== 0) {
+    recommendation =
+      netSavings > 0 ? 'جمع پرداخت نقدی خرید کمتر است.' : 'جمع پرداخت نقدی اجاره کمتر است.';
+  }
 
   return {
     rentTotalCost,
@@ -105,34 +97,58 @@ export default function RentVsBuyCalculator() {
   const [years, setYears] = useState<string>('10');
   const [result, setResult] = useState<Result | null>(null);
 
-  const calculate = useCallback(() => {
-    const hp = parseFloat(homePrice);
-    const dp = parseFloat(downPayment);
-    const lr = parseFloat(loanRate);
-    const ly = parseInt(loanYears);
-    const mr = parseFloat(monthlyRent);
-    const ri = parseFloat(rentIncrease);
-    const y = parseInt(years);
-    if (isNaN(hp) || isNaN(dp) || hp <= 0 || dp <= 0) {
+  const [error, setError] = useState('');
+  const clear = () => {
+    setResult(null);
+    setError('');
+  };
+  const calculate = () => {
+    const hp = numeric(homePrice);
+    const dp = numeric(downPayment);
+    const lr = numeric(loanRate);
+    const ly = numeric(loanYears);
+    const mr = numeric(monthlyRent);
+    const ri = numeric(rentIncrease);
+    const y = numeric(years);
+    clear();
+    if (
+      !validMoney(hp) ||
+      !hp ||
+      !validMoney(dp) ||
+      !validMoney(mr) ||
+      !validRate(lr) ||
+      !validRate(ri) ||
+      !validYears(ly) ||
+      !validYears(y)
+    ) {
+      setError(
+        'مبلغ‌ها را به تومان کامل، مدت را از ۱ تا ۳۰ سال کامل و نرخ‌ها را به درصد وارد کنید. قیمت ملک باید مثبت و سایر مقادیر نامنفی باشند.',
+      );
       return;
     }
-
-    setResult(
-      calculateRentVsBuy({
-        homePrice: hp,
-        downPayment: dp,
-        loanAmount: hp - dp,
-        loanRate: lr,
-        loanYears: ly,
-        monthlyRent: mr,
-        rentIncreaseRate: ri,
-        years: y,
-      }),
-    );
-  }, [homePrice, downPayment, loanRate, loanYears, monthlyRent, rentIncrease, years]);
+    if (dp > hp) {
+      setError('پیش‌پرداخت نمی‌تواند بیشتر از قیمت ملک باشد.');
+      return;
+    }
+    const next = calculateRentVsBuy({
+      homePrice: hp,
+      downPayment: dp,
+      loanAmount: hp - dp,
+      loanRate: lr,
+      loanYears: ly,
+      monthlyRent: mr,
+      rentIncreaseRate: ri,
+      years: y,
+    });
+    if (!validMoney(next.rentTotalCost) || !validMoney(next.buyTotalCost)) {
+      setError('مقادیر برای محاسبهٔ دقیق بیش از حد بزرگ‌اند.');
+      return;
+    }
+    setResult(next);
+  };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" onChangeCapture={clear}>
       <Card className="p-6 space-y-4">
         <h1 className="text-2xl font-bold text-(--text-primary)">مقایسه اجاره و خرید مسکن</h1>
 
@@ -214,9 +230,19 @@ export default function RentVsBuyCalculator() {
         </button>
       </Card>
 
+      {Boolean(error) && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
       {result ? (
         <>
           <Card className="p-6" role="region" aria-label="نتایج محاسبه" aria-live="polite">
+            <p className="mb-3 text-sm">
+              قیمت ملک ثابت فرض شده است. پرداخت خرید شامل پیش‌پرداخت و اقساط تا پایان مقایسه است.
+              تفاوت پرداخت نقدی با سود اقتصادی فرق دارد. تغییر قیمت، تعمیرات، هزینهٔ معامله و بازده
+              سرمایهٔ جایگزین لحاظ نشده‌اند.
+            </p>
             <div className="text-center mb-4">
               <p className="text-lg font-bold text-(--text-primary)">{result.recommendation}</p>
             </div>
@@ -235,7 +261,7 @@ export default function RentVsBuyCalculator() {
                 </p>
               </div>
               <div className="p-4 rounded-lg text-center bg-[rgb(var(--color-primary-rgb)/0.1)]">
-                <p className="text-xs text-(--text-muted)">صرفه‌جویی</p>
+                <p className="text-xs text-(--text-muted)">اختلاف پرداخت‌ها</p>
                 <p className="text-lg font-bold text-primary">
                   {formatMoneyFa(result.netSavings)} تومان
                 </p>
@@ -257,7 +283,7 @@ export default function RentVsBuyCalculator() {
                       خرید: {formatMoneyFa(item.buyCumulative)}
                     </span>
                     <span className="text-info font-mono">
-                      دارایی: {formatMoneyFa(item.equity)}
+                      ارزش ملک پس از کسر بدهی: {formatMoneyFa(item.equity)}
                     </span>
                   </div>
                 ))}

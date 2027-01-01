@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
+import { numeric, validYears, validRate, validMoney, repayment } from '@/features/loan/comparison';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
 
@@ -25,20 +26,10 @@ function calculateLoanVsInvestment(params: {
 }): Result {
   const { loanAmount, loanRate, loanYears, investmentReturn, investmentYears } = params;
 
-  const monthlyLoanRate = loanRate / 100 / 12;
-  const monthlyInvestRate = investmentReturn / 100 / 12;
+  const { balance, cost: loanTotalCost } = repayment(loanAmount, loanRate, loanYears);
+  const monthlyInvestRate = investmentReturn / 1200;
   const totalLoanMonths = loanYears * 12;
   const totalInvestMonths = investmentYears * 12;
-
-  const monthlyPayment =
-    monthlyLoanRate > 0
-      ? (loanAmount * monthlyLoanRate * Math.pow(1 + monthlyLoanRate, totalLoanMonths)) /
-        (Math.pow(1 + monthlyLoanRate, totalLoanMonths) - 1)
-      : loanAmount / totalLoanMonths;
-
-  const totalLoanPaid = monthlyPayment * totalLoanMonths;
-  const loanTotalCost = totalLoanPaid - loanAmount;
-
   let investmentValue = loanAmount;
   const monthlyBreakdown: Result['monthlyBreakdown'] = [];
   const maxMonths = Math.max(totalLoanMonths, totalInvestMonths);
@@ -47,11 +38,7 @@ function calculateLoanVsInvestment(params: {
     if (m <= totalInvestMonths) {
       investmentValue = investmentValue * (1 + monthlyInvestRate);
     }
-    const loanBalance =
-      m <= totalLoanMonths
-        ? loanAmount * Math.pow(1 + monthlyLoanRate, m) -
-          monthlyPayment * ((Math.pow(1 + monthlyLoanRate, m) - 1) / monthlyLoanRate)
-        : 0;
+    const loanBalance = balance(m);
 
     if (m % 12 === 0) {
       monthlyBreakdown.push({
@@ -64,15 +51,16 @@ function calculateLoanVsInvestment(params: {
 
   const investmentReturnAmount = Math.round(investmentValue - loanAmount);
   const netBenefit = investmentReturnAmount - loanTotalCost;
-  const recommendation =
-    netBenefit > 0
-      ? 'سرمایه‌گذاری با وام منطقی است (بازده سرمایه‌گذاری بیشتر از هزینه وام است).'
-      : 'سرمایه‌گذاری با وام منطقی نیست (هزینه وام بیشتر از بازده سرمایه‌گذاری است).';
+  let recommendation = 'در این محاسبه بازده و هزینه سربه‌سر است.';
+  if (netBenefit !== 0) {
+    recommendation =
+      netBenefit > 0 ? 'بازده فرضی از هزینه وام بیشتر است.' : 'بازده فرضی از هزینه وام کمتر است.';
+  }
 
   return {
     loanTotalCost: Math.round(loanTotalCost),
     investmentReturn: investmentReturnAmount,
-    netBenefit: Math.abs(netBenefit),
+    netBenefit,
     recommendation,
     monthlyBreakdown,
   };
@@ -86,33 +74,59 @@ export default function LoanVsInvestmentCalculator() {
   const [investYears, setInvestYears] = useState<string>('5');
   const [result, setResult] = useState<Result | null>(null);
 
-  const calculate = useCallback(() => {
-    const la = parseFloat(loanAmount);
-    const lr = parseFloat(loanRate);
-    const ly = parseInt(loanYears);
-    const ir = parseFloat(investReturn);
-    const iy = parseInt(investYears);
-    if (isNaN(la) || la <= 0) {
+  const [error, setError] = useState('');
+  const clear = () => {
+    setResult(null);
+    setError('');
+  };
+  const calculate = () => {
+    const la = numeric(loanAmount);
+    const lr = numeric(loanRate);
+    const ly = numeric(loanYears);
+    const ir = numeric(investReturn);
+    const iy = numeric(investYears);
+    clear();
+    if (
+      !validMoney(la) ||
+      !la ||
+      !validRate(lr) ||
+      !validYears(ly) ||
+      !Number.isFinite(ir) ||
+      ir < -100 ||
+      !validYears(iy)
+    ) {
+      setError(
+        'مبلغ‌ها را به تومان کامل، مدت را از ۱ تا ۳۰ سال کامل و نرخ‌ها را به درصد وارد کنید. وام باید مثبت، سود وام نامنفی و بازده دست‌کم منفی ۱۰۰ درصد باشد.',
+      );
       return;
     }
-    setResult(
-      calculateLoanVsInvestment({
-        loanAmount: la,
-        loanRate: lr,
-        loanYears: ly,
-        investmentReturn: ir,
-        investmentYears: iy,
-      }),
-    );
-  }, [loanAmount, loanRate, loanYears, investReturn, investYears]);
+
+    const next = calculateLoanVsInvestment({
+      loanAmount: la,
+      loanRate: lr,
+      loanYears: ly,
+      investmentReturn: ir,
+      investmentYears: iy,
+    });
+    if (
+      !Number.isSafeInteger(next.netBenefit) ||
+      !Number.isSafeInteger(next.investmentReturn) ||
+      !validMoney(next.loanTotalCost) ||
+      next.monthlyBreakdown.some(
+        (row) => !validMoney(row.investmentValue) || !Number.isFinite(row.loanBalance),
+      )
+    ) {
+      setError('مقادیر برای محاسبهٔ دقیق بیش از حد بزرگ‌اند.');
+      return;
+    }
+    setResult(next);
+  };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" onChangeCapture={clear}>
       <Card className="p-6 space-y-4">
         <h1 className="text-2xl font-bold text-(--text-primary)">مقایسه وام با سرمایه‌گذاری</h1>
-        <p className="text-sm text-(--text-muted)">
-          آیا گرفتن وام و سرمایه‌گذاری آن منطقی است؟ هزینه وام را با بازده سرمایه‌گذاری مقایسه کنید.
-        </p>
+        <p className="text-sm text-(--text-muted)">بازده فرضی را با هزینهٔ وام مقایسه کنید.</p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
@@ -210,9 +224,19 @@ export default function LoanVsInvestmentCalculator() {
         </button>
       </Card>
 
+      {Boolean(error) && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
       {result ? (
         <>
           <Card className="p-6" role="region" aria-label="نتایج محاسبه" aria-live="polite">
+            <p className="mb-3 text-sm">
+              نرخ‌ها اسمی سالانه با محاسبهٔ ماهانه‌اند. بازده به‌صورت مرکب تا پایان دورهٔ
+              سرمایه‌گذاری محاسبه می‌شود. اقساط از منابع دیگر پرداخت می‌شوند. این اختلاف ساده، ریسک،
+              کارمزد و ارزش زمانی پول را لحاظ نمی‌کند و بازده تضمین‌شده نیست.
+            </p>
             <div className="text-center mb-4">
               <p className="text-lg font-bold text-(--text-primary)">{result.recommendation}</p>
             </div>
@@ -230,7 +254,7 @@ export default function LoanVsInvestmentCalculator() {
                 </p>
               </div>
               <div className="p-4 rounded-lg text-center bg-[rgb(var(--color-primary-rgb)/0.1)]">
-                <p className="text-xs text-(--text-muted)">سود خالص</p>
+                <p className="text-xs text-(--text-muted)">بازده منهای هزینهٔ وام</p>
                 <p className="text-lg font-bold text-primary">
                   {formatMoneyFa(result.netBenefit)} تومان
                 </p>
