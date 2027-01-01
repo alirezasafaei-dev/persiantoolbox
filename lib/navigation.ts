@@ -144,3 +144,11 @@ export const footerTrustLinks = [
   { label: 'درباره ما', href: '/about' },
   { label: 'پشتیبانی', href: '/support' },
 ];
+
+// Embedded action on the image hub, not a separate indexable page.
+export const imageCompression = {
+  title: 'فشرده‌سازی تصویر',
+  description: 'اندازه و کیفیت را تنظیم کنید و حجم فایل‌ها را مقایسه کنید',
+  anchor: '#compress',
+  path: '/image-tools#compress',
+};

@@ -6,10 +6,18 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, EmptyState } from '@/components/ui';
 import { getCategories, getIndexableTools, getToolByPathOrThrow } from '@/lib/tools-registry';
-import { specialistNavItems } from '@/lib/navigation';
+import { imageCompression, specialistNavItems } from '@/lib/navigation';
 import { searchTools } from '@/lib/tool-search';
 
 const specialistEntries = specialistNavItems.map((item) => getToolByPathOrThrow(item.href));
+
+const compressorSearchEntry = {
+  ...getToolByPathOrThrow('/image-tools'),
+  title: imageCompression.title,
+  description: imageCompression.description,
+  path: imageCompression.path,
+  keywords: ['کاهش حجم عکس', 'فشرده سازی عکس', 'فشرده‌سازی تصویر', 'image compression'],
+};
 
 const iconByCategory: Record<string, string> = {
   'pdf-tools': '📄',
@@ -77,6 +85,9 @@ export default function ToolsDashboardPage() {
   }
 
   const { query, setQuery, inputRef } = useToolSearchQuery();
+  const showCompressor =
+    (selectedCategory === 'all' || selectedCategory === 'image-tools') &&
+    (!query.trim() || searchTools([compressorSearchEntry], query).length > 0);
   const filteredSpecialists = useMemo(() => {
     if (selectedCategory !== 'all') {
       return [];
@@ -119,7 +130,8 @@ export default function ToolsDashboardPage() {
         />
         <p className="mt-2 text-xs text-(--text-muted) max-sm:min-h-8" aria-live="polite">
           {filteredSpecialists.length > 0 && `${filteredSpecialists.length} بخش تخصصی و `}
-          {filteredTools.length} ابزار نمایش داده می‌شود.
+          {filteredTools.length} صفحه ابزار
+          {showCompressor ? ' و یک ابزار در صفحه دسته تصویر' : null} نمایش داده می‌شود.
         </p>
       </section>
 
@@ -146,6 +158,16 @@ export default function ToolsDashboardPage() {
           </button>
         ))}
       </nav>
+
+      {showCompressor ? (
+        <Link
+          href={imageCompression.path}
+          prefetch={false}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-(--border-light) bg-(--surface-1) px-4 py-2 font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        >
+          {imageCompression.title} در ابزارهای تصویر
+        </Link>
+      ) : null}
 
       {filteredSpecialists.length > 0 && (
         <section aria-label="بخش‌های تخصصی" className="space-y-4">
@@ -218,7 +240,7 @@ export default function ToolsDashboardPage() {
           ))}
         </section>
       )}
-      {filteredTools.length === 0 && filteredSpecialists.length === 0 && (
+      {!showCompressor && filteredTools.length === 0 && filteredSpecialists.length === 0 && (
         <div className="space-y-3 text-center">
           <EmptyState
             icon="🔍"

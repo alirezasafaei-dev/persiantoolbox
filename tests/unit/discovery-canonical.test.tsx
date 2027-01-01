@@ -233,3 +233,22 @@ it.each([
     }
   },
 );
+
+it('finds the embedded image compressor without counting another canonical page', () => {
+  history.replaceState(null, '', '/tools');
+  render(<ToolsDashboardPage />);
+  const link = () => screen.queryByRole('link', { name: /فشرده‌سازی تصویر/ });
+  expect(link()).toHaveAttribute('href', '/image-tools#compress');
+  fireEvent.click(screen.getByRole('button', { name: /ابزارهای تصویر/ }));
+  expect(link()).toHaveAttribute('href', '/image-tools#compress');
+  expect(screen.getByLabelText('فهرست ابزارها').querySelectorAll('a')).toHaveLength(
+    getCategoryDisplayEntries('image-tools').length,
+  );
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'کاهش حجم عکس' } });
+  expect(link()).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /مالی/ }));
+  expect(link()).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /همه ابزارها/ }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'کد ملی' } });
+  expect(link()).toBeNull();
+});

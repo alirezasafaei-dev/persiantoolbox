@@ -100,7 +100,7 @@ test('a legacy push-only root worker upgrades in place and replies with cache in
   });
   expect(result.roots).toBe(1);
   expect(new URL(result.active ?? '').pathname).toBe('/sw.js');
-  expect(result.cacheInfo).toEqual({ type: 'CACHE_INFO', version: 'v14-2026-11-05' });
+  expect(result.cacheInfo).toEqual({ type: 'CACHE_INFO', version: 'v15-2027-01-01' });
   expect((await page.request.get('/sw-push.js')).status()).toBe(404);
   const staleTabAttempt = await page.evaluate(async () => {
     let rejected = false;

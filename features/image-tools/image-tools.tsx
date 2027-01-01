@@ -17,6 +17,7 @@ import {
 import SizeChange from './components/ImageSizeChange';
 import ImageDropzone from './components/ImageDropzone';
 import { useImageToolsWorker } from './hooks/useImageToolsWorker';
+import { imageCompression } from '@/lib/navigation';
 import { recordHistory } from '@/shared/history/recordHistory';
 import RecentHistoryCard from '@/components/features/history/RecentHistoryCard';
 import type {
@@ -343,10 +344,10 @@ export default function ImageToolsPage() {
         <div className="grid gap-4 md:grid-cols-3">
           {[
             {
-              title: 'فشرده‌سازی تصویر',
-              description: 'اندازه و کیفیت را تنظیم کنید و حجم فایل‌ها را مقایسه کنید',
+              title: imageCompression.title,
+              description: imageCompression.description,
               icon: '🗜️',
-              href: '#compress',
+              href: imageCompression.anchor,
               label: 'رفتن به بخش فشرده‌سازی تصویر',
             },
             ...imageLinks,
@@ -378,7 +379,12 @@ export default function ImageToolsPage() {
         </div>
       </section>
 
-      <section id="compress" className="space-y-4" aria-label="فشرده‌سازی تصویر">
+      <section
+        id="compress"
+        tabIndex={-1}
+        className="scroll-mt-24 space-y-4"
+        aria-label="فشرده‌سازی تصویر"
+      >
         <h2 className="text-xl font-black text-(--text-primary)">فشرده‌سازی تصویر</h2>
         <p className="text-sm text-(--text-muted)">
           پردازش {mode === 'worker' ? 'سریع با Web Worker' : 'ایمن روی مرورگر'} · حداکثر {MAX_FILES}{' '}
