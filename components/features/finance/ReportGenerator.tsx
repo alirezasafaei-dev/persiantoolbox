@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { PDFDocument, rgb } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
+import { createInvoiceFont, finishInvoiceFonts } from '@/lib/invoice-tools/rtl-pdf';
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
 import Button from '@/shared/ui/Button';
@@ -79,38 +79,30 @@ async function generateReportPdf(
   reportType: ReportType,
   inputs: Record<string, string>,
   result: Record<string, number>,
+  indexSource?: 'manual' | 'estimate',
 ) {
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.registerFontkit(fontkit);
-
   const resp = await fetch('/fonts/Vazirmatn-Regular.ttf');
-  const fontBytes = await resp.arrayBuffer();
-
-  const font = await pdfDoc.embedFont(fontBytes);
+  if (!resp.ok) {
+    throw new Error('Report font unavailable');
+  }
+  const font = await createInvoiceFont(pdfDoc, new Uint8Array(await resp.arrayBuffer()));
   const page = pdfDoc.addPage([595, 842]);
   const { width } = page.getSize();
 
   let y = 800;
-
-  const drawText = (
-    text: string,
-    x: number,
-    yPos: number,
-    options?: { size?: number; color?: ReturnType<typeof rgb> },
-  ) => {
-    const size = options?.size ?? 12;
-    const color = options?.color ?? rgb(0, 0, 0);
-    page.drawText(text, { x, y: yPos, size, font, color });
-  };
 
   const drawRight = (
     text: string,
     yPos: number,
     options?: { size?: number; color?: ReturnType<typeof rgb> },
   ) => {
-    const size = options?.size ?? 12;
-    const textWidth = font.widthOfTextAtSize(text, size);
-    drawText(text, width - 50 - textWidth, yPos, options);
+    font.draw(page, text, {
+      right: width - 50,
+      y: yPos,
+      size: options?.size ?? 12,
+      color: options?.color ?? rgb(0, 0, 0),
+    });
   };
 
   const drawLine = (yPos: number) => {
@@ -178,7 +170,12 @@ async function generateReportPdf(
 
   resultEntries.forEach(([key, value]) => {
     const label = resultLabels[key] ?? key;
-    const displayValue = key === 'ratio' ? value.toFixed(4) : `${formatMoneyFa(value)} تومان`;
+    const displayValue =
+      key === 'ratio'
+        ? value.toFixed(4)
+        : key === 'rate'
+          ? `${formatMoneyFa(value)}٪`
+          : `${formatMoneyFa(value)} تومان`;
     drawRight(`${label}: ${displayValue}`, y, { size: 12 });
     y -= 20;
   });
@@ -190,7 +187,10 @@ async function generateReportPdf(
   const disclaimers = [
     'این گزارش صرفاً جهت اطلاع‌رسانی است و جایگزین حکم دادگاه نیست.',
     'برای اعداد قطعی با مراجع ذیصلاح مشورت کنید.',
-    'محاسبات بر اساس شاخص CPI بانک مرکزی انجام شده است.',
+    ...(indexSource === 'manual'
+      ? ['شاخص‌ها به صورت دستی وارد شده‌اند و تأیید رسمی نشده‌اند.']
+      : []),
+    ...(indexSource === 'estimate' ? ['شاخص‌های از پیش درج‌شده فقط برای برآورد هستند.'] : []),
   ];
   disclaimers.forEach((d) => {
     drawRight(d, y, { size: 9, color: rgb(0.6, 0.6, 0.6) });
@@ -203,6 +203,7 @@ async function generateReportPdf(
 
   drawRight('PersianToolbox.ir | جعبه ابزار فارسی', y, { size: 10, color: rgb(0.4, 0.4, 0.6) });
 
+  await finishInvoiceFonts(pdfDoc, [font]);
   const pdfBytes = await pdfDoc.save();
   const blob = new Blob([pdfBytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
@@ -273,6 +274,7 @@ export default function ReportGenerator() {
             payIndex: String(getPayIdx),
           },
           checkResult,
+          useManualIndex ? 'manual' : 'estimate',
         );
       } else if (reportType === 'mahr' && mahrResult) {
         await generateReportPdf(
@@ -285,6 +287,7 @@ export default function ReportGenerator() {
             currentIndex: String(currentIdx),
           },
           mahrResult,
+          useMahrManual ? 'manual' : 'estimate',
         );
       } else if (reportType === 'debt_adjustment' && debtResult) {
         await generateReportPdf(
@@ -305,6 +308,8 @@ export default function ReportGenerator() {
     reportType,
     checkResult,
     mahrResult,
+    useManualIndex,
+    useMahrManual,
     debtResult,
     principal,
     dueYear,

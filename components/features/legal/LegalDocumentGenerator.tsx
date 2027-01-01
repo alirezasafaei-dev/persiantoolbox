@@ -6,6 +6,9 @@ import { createInvoiceFont, finishInvoiceFonts } from '@/lib/invoice-tools/rtl-p
 import { Card } from '@/components/ui';
 import Input from '@/shared/ui/Input';
 import Button from '@/shared/ui/Button';
+import { toEnglishDigits } from '@/shared/utils/numbers';
+import { isValidNationalId } from '@/shared/utils/validation/iran';
+import { isValidJalaliDate } from '@/features/date-tools/date-tools.logic';
 
 type DocumentType = 'freelance' | 'rental' | 'receipt' | 'promissory' | 'employment';
 
@@ -68,6 +71,61 @@ const FIELDS: Record<DocumentType, Array<{ key: string; label: string; type?: st
     { key: 'duration', label: 'مدت قرارداد (ماه)' },
   ],
 };
+
+const dateFields = new Set(['date', 'startDate', 'endDate', 'dueDate']);
+
+function jalaliDateKey(input: string): number | null {
+  const match = /^(\d{4})([/-])(\d{1,2})\2(\d{1,2})$/.exec(toEnglishDigits(input).trim());
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[3]);
+  const day = Number(match[4]);
+  return isValidJalaliDate({ year, month, day }) ? year * 10000 + month * 100 + day : null;
+}
+
+function validateFields(type: DocumentType, fields: Record<string, string>) {
+  const errors: Record<string, string> = {};
+  for (const { key, label, type: fieldType } of FIELDS[type]) {
+    const value = fields[key]?.trim() ?? '';
+    if (!value && (key.endsWith('Id') || key === 'endDate')) {
+      continue;
+    }
+    if (!value) {
+      errors[key] = `${label} را وارد کنید.`;
+    } else if (key.endsWith('Id') && !isValidNationalId(value)) {
+      errors[key] = 'ساختار کد ملی معتبر نیست.';
+    } else if (dateFields.has(key) && jalaliDateKey(value) === null) {
+      errors[key] = 'تاریخ شمسی معتبر وارد کنید، مانند ۱۴۰۵/۰۱/۰۱.';
+    } else if (fieldType === 'number') {
+      const numeric = toEnglishDigits(value).replaceAll('٬', ',');
+      const validGrouping = /^\d+$|^\d{1,3}(?:,\d{3})+$/.test(numeric);
+      const amount = Number(numeric.replaceAll(',', ''));
+      if (!validGrouping || !Number.isSafeInteger(amount) || (key !== 'deposit' && amount <= 0)) {
+        errors[key] =
+          key === 'deposit'
+            ? 'مبلغ صحیح و نامنفی وارد کنید.'
+            : 'مبلغ صحیح و بزرگ‌تر از صفر وارد کنید.';
+      }
+    } else if (key === 'duration') {
+      const duration = toEnglishDigits(value);
+      if (
+        !/^\d+$/.test(duration) ||
+        !Number.isSafeInteger(Number(duration)) ||
+        Number(duration) <= 0
+      ) {
+        errors[key] = 'مدت را به‌صورت تعداد ماه کامل و بزرگ‌تر از صفر وارد کنید.';
+      }
+    }
+  }
+  const start = jalaliDateKey(fields['startDate'] ?? '');
+  const end = jalaliDateKey(fields['endDate'] ?? '');
+  if (start !== null && end !== null && end < start) {
+    errors['endDate'] = 'تاریخ پایان نباید پیش از تاریخ شروع باشد.';
+  }
+  return errors;
+}
 
 const DOCUMENT_CLAUSES: Record<DocumentType, string[]> = {
   freelance: [
@@ -286,12 +344,18 @@ export default function LegalDocumentGenerator() {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [generating, setGenerating] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const fieldErrors = submitted ? validateFields(docType, fields) : {};
 
   const currentFields = FIELDS[docType];
 
   const handleGenerate = useCallback(async () => {
-    setGenerating(true);
+    setSubmitted(true);
     setDownloadError(false);
+    if (Object.keys(validateFields(docType, fields)).length) {
+      return;
+    }
+    setGenerating(true);
     try {
       await generatePdf(docType, fields);
     } catch {
@@ -332,6 +396,8 @@ export default function LegalDocumentGenerator() {
                 onChange={(e) => {
                   setDocType(e.target.value as DocumentType);
                   setFields({});
+                  setSubmitted(false);
+                  setDownloadError(false);
                 }}
                 className={selectClasses}
                 aria-label="نوع سند"
@@ -376,6 +442,7 @@ export default function LegalDocumentGenerator() {
               placeholder={field.type === 'number' ? 'مثال: ۵۰۰,۰۰۰,۰۰۰' : ''}
               inputMode={field.type === 'number' ? 'numeric' : undefined}
               aria-label={field.label}
+              error={fieldErrors[field.key]}
             />
           ))}
         </div>
@@ -383,6 +450,11 @@ export default function LegalDocumentGenerator() {
           <Button onClick={handleGenerate} isLoading={generating} fullWidth>
             {generating ? 'در حال ساخت...' : 'ساخت و دانلود PDF'}
           </Button>
+          {Object.keys(fieldErrors).length > 0 ? (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              پیش از دریافت سند، خطاهای فرم را برطرف کنید.
+            </p>
+          ) : null}
           {downloadError ? (
             <p role="alert" className="mt-2 text-sm text-danger">
               ساخت PDF انجام نشد. متن و اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.
