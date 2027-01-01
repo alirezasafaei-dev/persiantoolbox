@@ -58,7 +58,7 @@ self.addEventListener('notificationclose', (event) => {
   event.notification.close();
 });
 
-const CACHE_VERSION = 'v14-2026-11-05';
+const CACHE_VERSION = 'v15-2027-01-01';
 const SHELL_CACHE = `persian-tools-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `persian-tools-runtime-${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline';
@@ -153,16 +153,33 @@ self.addEventListener('message', (event) => {
   }
 });
 
-const immutableCacheFirst = async (request) => {
+// Cache Storage ignores fragments, but Turbopack reads the worker entry
+// from location.hash. A cache hit can otherwise start a different worker.
+// Only the local cache key includes the entry. Fetch the original request.
+const staticCacheKey = (request, url) => {
+  if (
+    request.destination !== 'worker' ||
+    !url.pathname.startsWith('/_next/static/') ||
+    !url.hash.startsWith('#params=')
+  ) {
+    return request;
+  }
+  const key = new URL('/__pt_worker_cache__', url.origin);
+  key.searchParams.set('entry', url.href);
+  return key.href;
+};
+
+const immutableCacheFirst = async (request, url) => {
   const cache = await caches.open(RUNTIME_CACHE);
-  const cached = await cache.match(request);
+  const key = staticCacheKey(request, url);
+  const cached = await cache.match(key);
   if (cached) {
     return cached;
   }
 
   const response = await fetch(request);
   if (response.ok) {
-    await cache.put(request, response.clone());
+    await cache.put(key, response.clone());
   }
   return response;
 };
@@ -203,7 +220,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isImmutableStaticAsset(url)) {
-    event.respondWith(immutableCacheFirst(request));
+    event.respondWith(immutableCacheFirst(request, url));
     return;
   }
 

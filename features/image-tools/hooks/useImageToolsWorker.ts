@@ -27,6 +27,8 @@ const createRequestId = () => {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
+const compressionError = 'پردازش تصویر ممکن نشد. یک فایل سالم یا فرمت دیگری انتخاب کنید.';
+
 const canUseWorker = () =>
   typeof window !== 'undefined' &&
   typeof Worker !== 'undefined' &&
@@ -201,7 +203,7 @@ export function useImageToolsWorker() {
 
       if (message.type === 'error') {
         pending.delete(message.id);
-        request.reject(new Error(message.message));
+        request.reject(new Error(compressionError));
         return;
       }
 
@@ -225,7 +227,7 @@ export function useImageToolsWorker() {
         try {
           return await compressOnMainThread(payload, onProgress);
         } catch {
-          throw new Error('پردازش تصویر ممکن نشد. یک فایل سالم یا فرمت دیگری انتخاب کنید.');
+          throw new Error(compressionError);
         }
       }
 

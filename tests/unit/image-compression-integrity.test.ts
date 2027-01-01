@@ -120,6 +120,33 @@ describe('image compression integrity', () => {
 describe('worker failure and cleanup', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('keeps unrelated worker diagnostics out of image errors', async () => {
+    vi.stubGlobal('OffscreenCanvas', class {});
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminate = vi.fn();
+        onmessage?: (event: MessageEvent) => void;
+        postMessage({ id }: { id: string }) {
+          this.onmessage?.(
+            new MessageEvent('message', { data: { type: 'error', id, message: 'PDF failed' } }),
+          );
+        }
+      },
+    );
+    const { result, unmount } = renderHook(useImageToolsWorker);
+    expect(result.current.mode).toBe('worker');
+    await expect(
+      result.current.compress({
+        buffer: png.slice().buffer,
+        mimeType: 'image/png',
+        outputType: 'image/png',
+        quality: 0.85,
+      }),
+    ).rejects.toThrow('پردازش تصویر ممکن نشد. یک فایل سالم یا فرمت دیگری انتخاب کنید.');
+    unmount();
+  });
+
   it('rejects all active work when the worker fails and switches future requests to the browser', async () => {
     let failed!: (event: ErrorEvent) => void;
     const terminate = vi.fn();
