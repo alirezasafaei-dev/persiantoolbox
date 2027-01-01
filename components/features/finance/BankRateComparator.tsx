@@ -1,52 +1,48 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
 
-type BankRate = {
-  name: string;
-  shortTerm: number;
-  midTerm: number;
-  longTerm: number;
-};
+import { toEnglishDigits } from '@/shared/utils/numbers';
 
-const DEFAULT_RATES: BankRate[] = [
-  { name: 'بانک ملی', shortTerm: 23, midTerm: 26, longTerm: 28 },
-  { name: 'بانک ملت', shortTerm: 23, midTerm: 26, longTerm: 28 },
-  { name: 'بانک صادرات', shortTerm: 23, midTerm: 26, longTerm: 28 },
-  { name: 'بانک تجارت', shortTerm: 23, midTerm: 26, longTerm: 28 },
-  { name: 'بانک رفاه', shortTerm: 23, midTerm: 26, longTerm: 28 },
-  { name: 'بانک سپه', shortTerm: 23, midTerm: 26, longTerm: 28 },
-  { name: 'پست‌بانک', shortTerm: 23, midTerm: 26, longTerm: 28 },
-  { name: 'بانک کشاورزی', shortTerm: 23, midTerm: 26, longTerm: 28 },
+const banks = [
+  'بانک ملی',
+  'بانک ملت',
+  'بانک صادرات',
+  'بانک تجارت',
+  'بانک رفاه',
+  'بانک سپه',
+  'پست‌بانک',
+  'بانک کشاورزی',
 ];
-
-function getRate(bank: (typeof DEFAULT_RATES)[number], duration: 'short' | 'mid' | 'long'): number {
-  if (duration === 'short') {
-    return bank.shortTerm;
+function parse(value: string, rate = false) {
+  const normalized = toEnglishDigits(value.trim()).replaceAll('٬', ',').replaceAll('٫', '.');
+  if (rate) {
+    return /^\d+(?:\.\d+)?$/.test(normalized) ? Number(normalized) : NaN;
   }
-  if (duration === 'mid') {
-    return bank.midTerm;
-  }
-  return bank.longTerm;
+  return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(normalized)
+    ? Number(normalized.replaceAll(',', ''))
+    : NaN;
 }
-
 export default function BankRateComparatorPage() {
   const [depositAmount, setDepositAmount] = useState('100000000');
   const [duration, setDuration] = useState<'short' | 'mid' | 'long'>('long');
-  const _rates = DEFAULT_RATES;
-
-  const amount = useMemo(() => parseFloat(depositAmount.replace(/,/g, '')) || 0, [depositAmount]);
-
-  const sorted = useMemo(() => {
-    return [..._rates].sort((a, b) => {
-      const rateA = getRate(a, duration);
-      const rateB = getRate(b, duration);
-      return rateB - rateA;
-    });
-  }, [_rates, duration]);
-
+  const [rates, setRates] = useState<Record<string, string>>({});
+  const amount = parse(depositAmount);
+  const amountOK = Number.isSafeInteger(amount) && amount > 0;
+  const offers = banks.map((name) => {
+    const key = duration + name;
+    const value = rates[key] ?? '';
+    const rate = parse(value, true);
+    const yearly = (amount * rate) / 100;
+    const valid = Number.isFinite(rate) && Number.isSafeInteger(Math.round(yearly));
+    return { key, name, rate, value, yearly, valid };
+  });
+  const entered = offers.filter((o) => o.value.trim());
+  const invalid = entered.some((o) => !o.valid);
+  const sorted = amountOK && !invalid ? [...entered].sort((a, b) => b.rate - a.rate) : [];
+  const tied = sorted.length > 1 && sorted[0].rate === sorted[1].rate;
   return (
     <div className="space-y-8">
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
@@ -56,7 +52,8 @@ export default function BankRateComparatorPage() {
             مقایسه نرخ سود بانک‌ها
           </h1>
           <p className="text-base md:text-lg text-(--text-muted) leading-relaxed">
-            نرخ سود سپرده بانک‌های دولتی و خصوصی را مقایسه کنید و بهترین گزینه را پیدا کنید.
+            نرخ سالانهٔ پیشنهاد هر بانک را برای دورهٔ انتخابی وارد کنید. نرخ رسمی یا لحظه‌ای نمایش
+            داده نمی‌شود. تاریخ، مدت و شرایط برداشت را از بانک بپرسید.
           </p>
         </div>
       </section>
@@ -68,6 +65,8 @@ export default function BankRateComparatorPage() {
           </label>
           <input
             id="bank-amount"
+            inputMode="numeric"
+            aria-invalid={!amountOK}
             type="text"
             value={depositAmount}
             onChange={(e) => setDepositAmount(e.target.value)}
@@ -94,34 +93,56 @@ export default function BankRateComparatorPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {sorted.map((bank, index) => {
-          const rate = getRate(bank, duration);
-          const yearlyInterest = amount * (rate / 100);
-          const monthlyInterest = yearlyInterest / 12;
-          return (
-            <Card
-              key={bank.name}
-              className={`p-4 space-y-2 ${index === 0 ? 'border-success/50 bg-[rgb(var(--color-success-rgb)/0.05)]' : ''}`}
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-(--text-primary)">{bank.name}</h3>
-                {index === 0 && (
-                  <span className="text-xs bg-success text-(--text-inverted) px-2 py-0.5 rounded-full">
-                    بهترین
-                  </span>
-                )}
-              </div>
-              <div className="text-2xl font-bold text-primary">{rate}%</div>
-              <div className="text-xs text-(--text-muted)">
-                سود ماهانه: {formatMoneyFa(monthlyInterest)} تومان
-              </div>
-              <div className="text-xs text-(--text-muted)">
-                سود سالانه: {formatMoneyFa(yearlyInterest)} تومان
-              </div>
-            </Card>
-          );
-        })}
+      <fieldset className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="mb-3 font-bold">نرخ‌های سالانهٔ پیشنهادی (درصد)</legend>
+        {offers.map(({ key, name, value, valid }) => (
+          <label key={key} className="space-y-2">
+            {name}
+            <input
+              className="input-field min-h-11 w-full"
+              dir="ltr"
+              inputMode="decimal"
+              aria-label={`نرخ سالانه ${name}`}
+              value={value}
+              aria-invalid={amountOK && value.trim().length > 0 ? !valid : false}
+              placeholder="٪"
+              onChange={(e) => {
+                const v = e.target.value;
+                setRates((prev) => ({ ...prev, [key]: v }));
+              }}
+            />
+          </label>
+        ))}
+      </fieldset>
+      <p>
+        سود سادهٔ سالانه برابر مبلغ سپرده ضرب در نرخ سالانه تقسیم بر ۱۰۰ است. میانگین ماهانه
+        یک‌دوازدهم آن است. مبلغ واقعی به مدت، شیوهٔ پرداخت و شرایط بانک بستگی دارد.
+      </p>
+      {!amountOK || invalid ? (
+        <p role="alert" className="text-danger">
+          مبلغ را به تومان کامل و مثبت و نرخ‌ها را به درصد نامنفی و در محدودهٔ قابل محاسبه وارد
+          کنید.
+        </p>
+      ) : null}
+      {amountOK && !entered.length ? (
+        <p>برای شروع، نرخ یک بانک را وارد کنید. خانه‌های خالی مقایسه نمی‌شوند.</p>
+      ) : null}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-live="polite">
+        {sorted.map(({ key, name, rate, yearly }) => (
+          <Card key={key} className="p-4 space-y-2">
+            <h3 className="font-bold">{name}</h3>
+            {sorted.length > 1 && rate === sorted[0].rate ? (
+              <span className="text-sm">
+                {tied ? 'بالاترین نرخ مشترک' : 'بالاترین نرخ واردشده'}
+              </span>
+            ) : null}
+            <div className="text-2xl font-bold text-primary">
+              {rate.toLocaleString('fa-IR', { maximumSignificantDigits: 17 })}٪
+            </div>
+            <div>میانگین سود ماهانه: {formatMoneyFa(yearly / 12)} تومان</div>
+            <div>سود سالانه: {formatMoneyFa(yearly)} تومان</div>
+          </Card>
+        ))}
       </div>
     </div>
   );
