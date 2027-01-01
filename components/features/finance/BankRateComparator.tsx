@@ -42,7 +42,8 @@ export default function BankRateComparatorPage() {
   const entered = offers.filter((o) => o.value.trim());
   const invalid = entered.some((o) => !o.valid);
   const sorted = amountOK && !invalid ? [...entered].sort((a, b) => b.rate - a.rate) : [];
-  const tied = sorted.length > 1 && sorted[0].rate === sorted[1].rate;
+  const highest = sorted[0]?.rate;
+  const tied = sorted.length > 1 && highest === sorted[1]?.rate;
   return (
     <div className="space-y-8">
       <section className="relative overflow-hidden section-surface p-6 md:p-10">
@@ -131,7 +132,7 @@ export default function BankRateComparatorPage() {
         {sorted.map(({ key, name, rate, yearly }) => (
           <Card key={key} className="p-4 space-y-2">
             <h3 className="font-bold">{name}</h3>
-            {sorted.length > 1 && rate === sorted[0].rate ? (
+            {sorted.length > 1 && rate === highest ? (
               <span className="text-sm">
                 {tied ? 'بالاترین نرخ مشترک' : 'بالاترین نرخ واردشده'}
               </span>

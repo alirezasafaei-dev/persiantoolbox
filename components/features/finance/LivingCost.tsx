@@ -213,7 +213,10 @@ export default function LivingCostPage() {
             })}
             <div className="text-xs font-bold text-primary pt-2 border-t border-(--border-light)">
               {totals.monthly ? (
-                <>میانگین ماهانه: {formatMoneyFa(Math.round(totals.monthly[cat.id] / 12))} تومان</>
+                <>
+                  میانگین ماهانه: {formatMoneyFa(Math.round((totals.monthly[cat.id] ?? 0) / 12))}{' '}
+                  تومان
+                </>
               ) : null}
             </div>
           </Card>

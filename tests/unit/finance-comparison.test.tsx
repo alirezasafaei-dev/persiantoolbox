@@ -8,7 +8,11 @@ afterEach(cleanup);
 const result = () => screen.queryByRole('region', { name: 'نتایج محاسبه' });
 const calculate = () => fireEvent.click(screen.getByText('مقایسه کن'));
 function set(index: number, value: string) {
-  fireEvent.change(screen.getAllByRole('spinbutton')[index], { target: { value } });
+  const input = screen.getAllByRole('spinbutton')[index];
+  if (!input) {
+    throw new Error(`Missing input at index ${index}`);
+  }
+  fireEvent.change(input, { target: { value } });
 }
 function fill(values: number[]) {
   values.forEach((n, i) => set(i, String(n)));
@@ -19,7 +23,7 @@ describe('loan comparisons', () => {
     render(<Loan />);
     fill([12000000, 0, 2, 0, 2]);
     expect(screen.getByText(/مانده وام:.*۶/).textContent).toContain(formatMoneyFa(6000000));
-    expect(screen.getAllByText(/مانده وام:/)[1].textContent?.trim()).toBe(
+    expect(screen.getAllByText(/مانده وام:/)[1]?.textContent?.trim()).toBe(
       `مانده وام: ${formatMoneyFa(0)}`,
     );
     expect(result()?.textContent).toContain('سربه‌سر');
