@@ -1,3 +1,4 @@
+import { payrollBasis } from '@/features/salary/labour-estimates';
 const tools = [
   'loan',
   'salary',
@@ -129,7 +130,25 @@ export async function saveFinanceCalculation(
 
 export function getSavedFinanceCalculations(tool: FinanceToolId | undefined, scope: string) {
   const records = readStore(scope);
-  return tool ? records.filter((item) => item.tool === tool) : records;
+  const visible = tool ? records.filter((item) => item.tool === tool) : records;
+  return visible.map(
+    (item): SavedFinanceCalculation =>
+      [
+        'insurance-calculator',
+        'bonus-calculator',
+        'leave-calculator',
+        'severance-calculator',
+      ].includes(item.tool) && item.output?.['basis'] !== payrollBasis
+        ? {
+            id: item.id,
+            tool: item.tool,
+            title: item.title,
+            createdAt: item.createdAt,
+            ...(item.input ? { input: item.input } : {}),
+            summary: 'روش این محاسبه قدیمی است. برای محاسبه مجدد، اطلاعات را در ابزار وارد کنید.',
+          }
+        : item,
+  );
 }
 
 export function deleteSavedFinanceCalculation(

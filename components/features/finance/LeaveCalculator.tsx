@@ -1,62 +1,26 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
 import SaveScenarioButton from '@/shared/ui/SaveScenarioButton';
 
-type LeaveResult = {
-  annualLeave: number;
-  usedLeave: number;
-  remainingLeave: number;
-  sickLeave: number;
-  marriageLeave: number;
-  bereavementLeave: number;
-  dailySalary: number;
-  leaveValue: number;
-};
-
-function calculateLeave(
-  monthlySalary: number,
-  yearsOfService: number,
-  usedLeaveDays: number,
-): LeaveResult | null {
-  if (monthlySalary <= 0) {
-    return null;
-  }
-
-  const annualLeave = Math.min(26, 15 + Math.floor(yearsOfService / 4));
-  const remainingLeave = Math.max(0, annualLeave - usedLeaveDays);
-  const sickLeave = 20;
-  const marriageLeave = 3;
-  const bereavementLeave = 5;
-  const dailySalary = monthlySalary / 30;
-  const leaveValue = dailySalary * remainingLeave;
-
-  return {
-    annualLeave,
-    usedLeave: usedLeaveDays,
-    remainingLeave,
-    sickLeave,
-    marriageLeave,
-    bereavementLeave,
-    dailySalary,
-    leaveValue,
-  };
-}
-
+import { payrollAmount } from '@/features/salary/payroll-input';
+import { ordinaryLeave, yearDays } from '@/features/salary/labour-estimates';
 export default function LeaveCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
   const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
   const [salary, setSalary] = useState('');
-  const [years, setYears] = useState('');
+  const [workDays, setWorkDays] = useState(String(yearDays));
   const [usedDays, setUsedDays] = useState('');
 
-  const sal = useMemo(() => parseFloat(salary.replace(/,/g, '')) || 0, [salary]);
-  const y = useMemo(() => parseInt(years) || 0, [years]);
-  const u = useMemo(() => parseInt(usedDays) || 0, [usedDays]);
-  const result = useMemo(() => calculateLeave(sal, y, u), [sal, y, u]);
-
+  const sal = payrollAmount(salary);
+  const days = payrollAmount(workDays);
+  const u = payrollAmount(usedDays, true);
+  const result =
+    sal !== null && days !== null && days <= yearDays && u !== null && u <= days
+      ? ordinaryLeave(sal, days, u)
+      : null;
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
@@ -81,19 +45,18 @@ export default function LeaveCalculator({ headingLevel = 2 }: { headingLevel?: 1
           </div>
           <div>
             <label
-              htmlFor="leave-years"
+              htmlFor="leave-days"
               className="block text-sm font-semibold text-(--text-secondary) mb-1"
             >
-              سابقه خدمت (سال)
+              روزهای کارکرد در سال ۱۴۰۵
             </label>
             <input
-              id="leave-years"
-              type="number"
-              min="0"
-              max="35"
-              value={years}
-              onChange={(e) => setYears(e.target.value)}
-              placeholder="مثال: ۵"
+              id="leave-days"
+              type="text"
+              inputMode="numeric"
+              value={workDays}
+              onChange={(e) => setWorkDays(e.target.value)}
+              placeholder="مثال: ۳۶۵"
               className="w-full px-4 py-3 rounded-md border border-(--border-light) bg-(--surface-1) text-(--text-primary)"
             />
           </div>
@@ -106,9 +69,8 @@ export default function LeaveCalculator({ headingLevel = 2 }: { headingLevel?: 1
             </label>
             <input
               id="leave-used"
-              type="number"
-              min="0"
-              max="365"
+              type="text"
+              inputMode="numeric"
               value={usedDays}
               onChange={(e) => setUsedDays(e.target.value)}
               placeholder="مثال: ۱۰"
@@ -116,15 +78,21 @@ export default function LeaveCalculator({ headingLevel = 2 }: { headingLevel?: 1
             />
           </div>
         </div>
+        <p className="text-sm text-(--text-secondary)">
+          برای کار عادی با هفته شش‌روزه، سهم سال کامل ۲۶ روز کاری است. کارکرد کمتر از یک سال به نسبت
+          روزهای اشتغال محاسبه می‌شود. مانده انتقالی، مشاغل سخت و مرخصی‌های خاص لحاظ نمی‌شوند. ارزش
+          تقریبی بر مبنای مزد ماهانه تقسیم بر ۳۰ است و به معنی حق بازخرید قطعی نیست.
+        </p>
+        {salary !== '' && !result && (
+          <p role="alert">
+            حقوق مثبت و ۱ تا ۳۶۵ روز کارکرد وارد کنید. روزهای مصرفی باید عدد صحیح بین صفر و روزهای
+            کارکرد باشد.
+          </p>
+        )}
       </Card>
 
       {result ? (
-        <div
-          className="grid gap-4 md:grid-cols-2"
-          role="region"
-          aria-label="نتایج محاسبه"
-          aria-live="polite"
-        >
+        <div className="grid gap-4" role="region" aria-label="نتایج محاسبه" aria-live="polite">
           <Card className="p-6 space-y-3">
             <SectionHeading className="text-base font-bold text-(--text-primary)">
               مرخصی استحقاقی
@@ -147,37 +115,17 @@ export default function LeaveCalculator({ headingLevel = 2 }: { headingLevel?: 1
             </div>
           </Card>
 
-          <Card className="p-6 space-y-3">
-            <SectionHeading className="text-base font-bold text-(--text-primary)">
-              سایر مرخصی‌ها
-            </SectionHeading>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">مرخصی استعلاجی</span>
-                <span className="font-semibold text-(--text-primary)">{result.sickLeave} روز</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">مرخصی ازدواج</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {result.marriageLeave} روز
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">مرخصی عزاداری</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {result.bereavementLeave} روز
-                </span>
-              </div>
-            </div>
-          </Card>
+          {result.excess > 0 && (
+            <p role="status">{result.excess} روز بیش از سهم این دوره ثبت شده است.</p>
+          )}
         </div>
       ) : null}
 
       {result ? (
         <Card className="p-6">
           <div className="flex flex-wrap justify-between items-center gap-3">
-            <span className="font-bold text-(--text-primary)">ارزش مالی مرخصی باقیمانده</span>
-            <div className="flex items-center gap-3">
+            <span className="font-bold text-(--text-primary)">ارزش تقریبی مرخصی باقیمانده</span>
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-xl font-black text-primary">
                 {formatMoneyFa(result.leaveValue)} تومان
               </span>
@@ -185,9 +133,9 @@ export default function LeaveCalculator({ headingLevel = 2 }: { headingLevel?: 1
                 tool="leave-calculator"
                 title={`مرخصی ${result.remainingLeave} روز`}
                 summary={`مرخصی باقیمانده: ${result.remainingLeave} روز | ارزش: ${formatMoneyFa(result.leaveValue)}`}
-                input={{ salary: sal, years: y, usedLeave: u }}
+                input={{ salary: sal, days, usedLeave: u }}
                 output={result}
-                disabled={sal <= 0}
+                disabled={sal === null}
               />
             </div>
           </div>

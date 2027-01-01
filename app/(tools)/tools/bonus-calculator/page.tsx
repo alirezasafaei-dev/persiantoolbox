@@ -34,8 +34,8 @@ export default function BonusCalculatorPage() {
             step: [
               {
                 '@type': 'HowToStep',
-                name: 'حقوق پایه ماهانه را وارد کنید',
-                text: 'حقوق پایه یا آخرین حقوق دریافتی ماهانه را به تومان وارد کنید',
+                name: 'آخرین مزد ماهانه را وارد کنید',
+                text: 'آخرین مزد و مزایای ثابت به تبع شغل را بدون تکرار وارد کنید',
               },
               {
                 '@type': 'HowToStep',
@@ -45,7 +45,7 @@ export default function BonusCalculatorPage() {
               {
                 '@type': 'HowToStep',
                 name: 'سقف عیدی را بررسی کنید',
-                text: 'سقف عیدی سالانه (حداکثر ۲ برابر حداقل حقوق) طبق اعلام وزارت کار لحاظ می‌شود',
+                text: 'سقف عیدی سالانه برابر ۹۰ روز حداقل مزد است',
               },
               {
                 '@type': 'HowToStep',
@@ -64,8 +64,8 @@ export default function BonusCalculatorPage() {
       <BonusCalculator headingLevel={1} />
       <FinancialTransparencyBox
         calculationName="محاسبه‌گر عیدی"
-        formulaSummary="حداقل ۲ برابر حقوق پایه (سقف ۹۰ روز حداقل حقوق)"
-        dataSource="قانون کار - ماده ۹۱"
+        formulaSummary="۶۰ روز آخرین مزد با سقف ۹۰ روز حداقل مزد، به نسبت کارکرد"
+        dataSource="ماده واحده قانون تعیین عیدی و پاداش سالانه کارگران و تبصره ۱"
       />
     </ToolPageShell>
   );

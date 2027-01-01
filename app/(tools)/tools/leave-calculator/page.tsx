@@ -35,7 +35,7 @@ export default function LeaveCalculatorPage() {
               {
                 '@type': 'HowToStep',
                 name: 'تعداد روزهای کارکرد را وارد کنید',
-                text: 'تعداد روزهای کاری انجام شده در سال را وارد کنید',
+                text: 'تعداد روزهای اشتغال در سال را وارد کنید',
               },
               {
                 '@type': 'HowToStep',
@@ -44,8 +44,8 @@ export default function LeaveCalculatorPage() {
               },
               {
                 '@type': 'HowToStep',
-                name: 'نوع مرخصی را انتخاب کنید',
-                text: 'مرخصی استحقاقی، استعلاجی یا بدون حقوق را انتخاب کنید',
+                name: 'مزد را مشخص کنید',
+                text: 'مزد ماهانه را برای برآورد ارزش مانده وارد کنید',
               },
               {
                 '@type': 'HowToStep',
@@ -59,8 +59,8 @@ export default function LeaveCalculatorPage() {
       <LeaveCalculator headingLevel={1} />
       <FinancialTransparencyBox
         calculationName="محاسبه‌گر مرخصی"
-        formulaSummary="۲۶ روز مرخصی سالانه + ۹ روز جمعه"
-        dataSource="قانون کار - ماده ۷۸"
+        formulaSummary="۲۶ روز کاری در سال کامل برای هفته شش‌روزه، به نسبت کارکرد"
+        dataSource="قانون کار - ماده ۶۴"
       />
     </ToolPageShell>
   );

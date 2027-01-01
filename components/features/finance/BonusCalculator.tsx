@@ -1,57 +1,26 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Card } from '@/components/ui';
 import { formatMoneyFa } from '@/shared/utils';
 import SaveScenarioButton from '@/shared/ui/SaveScenarioButton';
 
-type BonusResult = {
-  monthlySalary: number;
-  annualBonus: number;
-  annualBonusWithBenefits: number;
-  newYearBonus: number;
-  mealAllowance: number;
-  totalAnnualExtra: number;
-};
-
-function calculateBonus(
-  monthlySalary: number,
-  benefits: number,
-  yearsOfService: number,
-): BonusResult | null {
-  if (monthlySalary <= 0) {
-    return null;
-  }
-
-  const annualBonus = monthlySalary;
-  const annualBonusWithBenefits = (monthlySalary + benefits) * 1;
-  const newYearBonus = (monthlySalary * Math.min(yearsOfService, 8)) / 8;
-  const mealAllowance = monthlySalary * 0.1;
-
-  const totalAnnualExtra = annualBonus + newYearBonus + mealAllowance * 12;
-
-  return {
-    monthlySalary,
-    annualBonus,
-    annualBonusWithBenefits,
-    newYearBonus,
-    mealAllowance,
-    totalAnnualExtra,
-  };
-}
-
+import { payrollAmount } from '@/features/salary/payroll-input';
+import { annualAward, yearDays } from '@/features/salary/labour-estimates';
 export default function BonusCalculator({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
   const SectionHeading = headingLevel === 1 ? 'h2' : 'h3';
   const [salary, setSalary] = useState('');
   const [benefits, setBenefits] = useState('');
-  const [years, setYears] = useState('');
+  const [workDays, setWorkDays] = useState(String(yearDays));
 
-  const monthly = useMemo(() => parseFloat(salary.replace(/,/g, '')) || 0, [salary]);
-  const ben = useMemo(() => parseFloat(benefits.replace(/,/g, '')) || 0, [benefits]);
-  const yos = useMemo(() => parseInt(years) || 0, [years]);
-  const result = useMemo(() => calculateBonus(monthly, ben, yos), [monthly, ben, yos]);
-
+  const monthly = payrollAmount(salary);
+  const ben = payrollAmount(benefits, true);
+  const days = payrollAmount(workDays);
+  const result =
+    monthly !== null && ben !== null && days !== null && days <= yearDays
+      ? annualAward(monthly + ben, days)
+      : null;
   return (
     <div className="space-y-6">
       <Card className="p-6 space-y-4">
@@ -62,7 +31,7 @@ export default function BonusCalculator({ headingLevel = 2 }: { headingLevel?: 1
               htmlFor="bonus-salary"
               className="block text-sm font-semibold text-(--text-secondary) mb-1"
             >
-              حقوق ماهانه (تومان)
+              آخرین مزد ماهانه (تومان)
             </label>
             <input
               id="bonus-salary"
@@ -79,7 +48,7 @@ export default function BonusCalculator({ headingLevel = 2 }: { headingLevel?: 1
               htmlFor="bonus-benefits"
               className="block text-sm font-semibold text-(--text-secondary) mb-1"
             >
-              مزایا (تومان)
+              مزایای ثابت به تبع شغل (تومان)
             </label>
             <input
               id="bonus-benefits"
@@ -93,100 +62,55 @@ export default function BonusCalculator({ headingLevel = 2 }: { headingLevel?: 1
           </div>
           <div>
             <label
-              htmlFor="bonus-years"
+              htmlFor="bonus-days"
               className="block text-sm font-semibold text-(--text-secondary) mb-1"
             >
-              سابقه خدمت (سال)
+              روزهای کارکرد در سال ۱۴۰۵
             </label>
             <input
-              id="bonus-years"
-              type="number"
-              min="0"
-              max="35"
-              value={years}
-              onChange={(e) => setYears(e.target.value)}
-              placeholder="مثال: ۵"
+              id="bonus-days"
+              type="text"
+              inputMode="numeric"
+              value={workDays}
+              onChange={(e) => setWorkDays(e.target.value)}
+              placeholder="مثال: ۳۶۵"
               className="w-full px-4 py-3 rounded-md border border-(--border-light) bg-(--surface-1) text-(--text-primary)"
             />
           </div>
         </div>
+        <p className="text-sm text-(--text-secondary)">
+          برآورد ناخالص سال ۱۴۰۵ برای کارگران مشمول قانون کار است. مزد ۳۰ روزه را وارد کنید. مزایای
+          رفاهی و مبلغی را که در مزد وارد کرده‌اید دوباره اضافه نکنید. عیدی سال کامل برابر ۶۰ روز
+          مزد تا سقف ۹۰ روز حداقل مزد است. برای کارکرد ناقص، مبلغ سال کامل به نسبت روزهای کارکرد
+          برآورد می‌شود. عرف بیشتر کارگاه لحاظ نشده است.
+        </p>
+        {salary !== '' && !result && (
+          <p role="alert">
+            مزد مثبت، مزایای نامنفی و ۱ تا ۳۶۵ روز کارکرد را با عدد صحیح وارد کنید.
+          </p>
+        )}
       </Card>
 
-      {result ? (
-        <div
-          className="grid gap-4 md:grid-cols-2"
-          role="region"
-          aria-label="نتایج محاسبه"
-          aria-live="polite"
-        >
-          <Card className="p-6 space-y-3">
-            <SectionHeading className="text-base font-bold text-(--text-primary)">
-              عیدانه و پاداش سالانه
-            </SectionHeading>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">عیدانه (یک ماه حقوق)</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.annualBonus)} تومان
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">عیدانه با مزایا</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.annualBonusWithBenefits)} تومان
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">پاداش نوروزی</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.newYearBonus)} تومان
-                </span>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6 space-y-3">
-            <SectionHeading className="text-base font-bold text-(--text-primary)">
-              سایر مزایا
-            </SectionHeading>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)"> حق غذا (ماهانه)</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.mealAllowance)} تومان
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-(--text-muted)">حق غذا (سالانه)</span>
-                <span className="font-semibold text-(--text-primary)">
-                  {formatMoneyFa(result.mealAllowance * 12)} تومان
-                </span>
-              </div>
-            </div>
-          </Card>
-        </div>
-      ) : null}
-
-      {result ? (
-        <Card className="p-6">
-          <div className="flex flex-wrap justify-between items-center gap-3">
-            <span className="font-bold text-(--text-primary)">جمع مزایای سالانه</span>
-            <div className="flex items-center gap-3">
-              <span className="text-xl font-black text-primary">
-                {formatMoneyFa(result.totalAnnualExtra)} تومان
-              </span>
-              <SaveScenarioButton
-                tool="bonus-calculator"
-                title={`عیدی حقوق ${formatMoneyFa(monthly)}`}
-                summary={`عیدی سالانه: ${formatMoneyFa(result.totalAnnualExtra)} | عیدی نوروز: ${formatMoneyFa(result.newYearBonus)}`}
-                input={{ salary: monthly, benefits: ben, years: yos }}
-                output={result}
-                disabled={monthly <= 0}
-              />
-            </div>
+      {result !== null && (
+        <Card className="p-6 space-y-3">
+          <div role="region" aria-label="نتایج محاسبه" aria-live="polite">
+            <SectionHeading className="font-bold">عیدی و پاداش دوره</SectionHeading>
+            <p>سقف سال کامل: {formatMoneyFa(result.ceiling)} تومان</p>
+            <p>عیدی سال کامل پس از اعمال سقف: {formatMoneyFa(result.fullYear)} تومان</p>
+            <p className="font-bold text-primary">
+              عیدی متناسب با کارکرد: {formatMoneyFa(result.annualBonus)} تومان
+            </p>
           </div>
+          <SaveScenarioButton
+            tool="bonus-calculator"
+            title={`عیدی ${days} روز`}
+            summary={`عیدی دوره: ${formatMoneyFa(result.annualBonus)} تومان`}
+            input={{ salary: monthly, benefits: ben, days }}
+            output={result}
+            disabled={monthly === null}
+          />
         </Card>
-      ) : null}
+      )}
     </div>
   );
 }
