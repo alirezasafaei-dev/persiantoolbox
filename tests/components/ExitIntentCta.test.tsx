@@ -21,6 +21,34 @@ describe('ExitIntentCta', () => {
     expect(screen.queryByRole('dialog', { name: 'پیشنهاد ویژه' })).toBeNull();
   });
 
+  it.each([
+    '/forgot-password',
+    '/reset-password',
+    '/verify-email',
+    '/account',
+    '/pricing',
+    '/subscription',
+    '/payments/success',
+    '/payments/failure',
+  ])('does not display marketing during %s', (path) => {
+    state.pathname = path;
+    render(<ExitIntentCta />);
+    fireEvent.mouseLeave(document, { clientY: 0 });
+    expect(screen.queryByRole('dialog', { name: 'پیشنهاد ویژه' })).toBeNull();
+  });
+
+  it('discards an open promotional dialog when navigating into the protected flow', () => {
+    const view = render(<ExitIntentCta />);
+    fireEvent.mouseLeave(document, { clientY: 0 });
+    expect(screen.getByRole('dialog', { name: 'پیشنهاد ویژه' })).toBeDefined();
+    state.pathname = '/forgot-password';
+    view.rerender(<ExitIntentCta />);
+    expect(screen.queryByRole('dialog', { name: 'پیشنهاد ویژه' })).toBeNull();
+    state.pathname = '/';
+    view.rerender(<ExitIntentCta />);
+    expect(screen.queryByRole('dialog', { name: 'پیشنهاد ویژه' })).toBeNull();
+  });
+
   it('shows on mouseleave', () => {
     render(<ExitIntentCta />);
     fireEvent.mouseLeave(document, { clientY: 0 });

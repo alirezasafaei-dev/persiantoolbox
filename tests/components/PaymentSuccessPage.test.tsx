@@ -48,6 +48,27 @@ it('shows a completed receipt when the account purchase is fulfilled', async () 
   ]);
 });
 
+it('shows the server-confirmed amount and 30-day duration on a monthly pack receipt', async () => {
+  const id = '10000000-0000-4000-8000-000000000006';
+  query.mockResolvedValueOnce({
+    rows: [
+      {
+        id,
+        status: 'completed',
+        plan_id: 'pack-3',
+        delivered: true,
+        active: true,
+        amount_toman: 49000,
+        billing_period: 'monthly',
+        period_days: 30,
+      },
+    ],
+  });
+  render(await PaymentSuccessPage({ searchParams: Promise.resolve({ paymentId: id }) }));
+  expect(screen.getByText(/۳۰ روز/)).toBeVisible();
+  expect(screen.getByText(/۴۹٬۰۰۰ تومان/)).toBeVisible();
+});
+
 it('offers a safe status check when no fulfilled purchase is found', async () => {
   query.mockResolvedValueOnce({ rows: [] });
   render(

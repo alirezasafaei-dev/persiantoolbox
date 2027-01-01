@@ -12,7 +12,19 @@ export const POPUP_TIMING = {
   PWA_INSTALL_DELAY_MS: 45_000,
 } as const;
 
-export const POPUP_EXCLUDED_PREFIXES = ['/admin', '/account', '/pricing', '/trust', '/contact'] as const;
+export const POPUP_EXCLUDED_PREFIXES = [
+  '/admin',
+  '/account',
+  '/pricing',
+  '/trust',
+  '/contact',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/subscription',
+  '/payments',
+  '/ai/chat',
+] as const;
 
 const ENGAGEMENT_KEY = 'persiantoolbox.usage.count';
 const DISMISS_KEYS = {

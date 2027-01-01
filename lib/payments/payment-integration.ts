@@ -544,7 +544,7 @@ async function createSubscriptionInTransaction(
   // Check for existing active subscription
   const existingResult = await txQuery<{ id: string; plan_id: string; expires_at: number }>(
     `SELECT id, plan_id, expires_at FROM subscriptions
-     WHERE user_id = $1 AND status = 'active' AND expires_at > $2
+     WHERE user_id = $1 AND status = 'active' AND plan_id <> 'trial' AND expires_at > $2
      ORDER BY expires_at DESC LIMIT 1`,
     [userId, now],
   );
@@ -570,7 +570,7 @@ async function createSubscriptionInTransaction(
 
     // Different plan: cancel old, create new
     await txQuery(
-      "UPDATE subscriptions SET status = 'cancelled' WHERE user_id = $1 AND status = 'active'",
+      "UPDATE subscriptions SET status = 'cancelled' WHERE user_id = $1 AND status = 'active' AND plan_id <> 'trial'",
       [userId],
     );
   }

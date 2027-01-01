@@ -13,7 +13,14 @@ import type { PlanId } from '@/lib/subscriptionPlans';
 import type { NextRequest } from 'next/server';
 import { query } from '@/lib/server/db';
 import { up as prepareCreditFixture } from '@/lib/server/migrations/add-export-credits';
-import { getCreditBalance } from '@/lib/server/credit-metering';
+import {
+  cancelReservation,
+  checkCredits,
+  confirmExport,
+  getCreditBalance,
+  reserveCredit,
+} from '@/lib/server/credit-metering';
+import { getSignupGiftStatus, startTrial } from '@/lib/server/trial';
 import { getPaymentReceipt } from '@/lib/payments/payment-followup';
 import * as paymentSession from '@/lib/payments/subscription-payment-session';
 
@@ -326,6 +333,138 @@ describe.skipIf(!database)('ZarinPal subscription lifecycle with isolated Postgr
       expect(await historyRows()).toEqual([]);
     },
   );
+
+  it('preserves the unexpired signup gift through verified pack purchase, consumption and expiry', async () => {
+    await startTrial(fixture.userId);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 1,
+      monthlyUsed: 0,
+    });
+    vi.setSystemTime(start + 1000);
+    const payment = await startCheckout();
+    gatewayStatus = 'PAID';
+    expect(await outcome(payment.id)).toBe('confirmed');
+    expect(await outcome(payment.id)).toBe('confirmed');
+    expect(await deliveryCount()).toBe(1);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      planId: 'pack-3',
+      monthlyLimit: 4,
+      monthlyUsed: 0,
+    });
+    expect((await getSignupGiftStatus(fixture.userId)).status).toBe('available');
+    const mixed = await reserveCredit(fixture.userId, 'lease-agreement');
+    expect(mixed.creditsRemaining).toBe(2);
+    expect((await getSignupGiftStatus(fixture.userId)).status).toBe('pending');
+    expect(await cancelReservation(mixed.reservationId, fixture.userId)).toBe(true);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 4,
+      monthlyUsed: 0,
+    });
+    const gift = await reserveCredit(fixture.userId, 'career');
+    expect(gift.creditsRemaining).toBe(3);
+    expect(await confirmExport(gift.reservationId, fixture.userId)).toBe(true);
+    expect((await getSignupGiftStatus(fixture.userId)).status).toBe('consumed');
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 4,
+      monthlyUsed: 1,
+    });
+    expect((await checkCredits(fixture.userId, 'career')).retryToken).toBe(gift.reservationId);
+    const paid = await reserveCredit(fixture.userId, 'business');
+    expect(await confirmExport(paid.reservationId, fixture.userId)).toBe(true);
+    vi.setSystemTime(start + 7 * 86400_000);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 3,
+      monthlyUsed: 1,
+    });
+    expect((await getSignupGiftStatus(fixture.userId)).status).toBe('expired');
+  });
+
+  it('serializes paid and gifted allocation for two concurrent two-credit exports', async () => {
+    await startTrial(fixture.userId);
+    vi.setSystemTime(start + 1000);
+    const payment = await startCheckout();
+    gatewayStatus = 'PAID';
+    expect(await outcome(payment.id)).toBe('confirmed');
+    const exports = await Promise.all([
+      reserveCredit(fixture.userId, 'lease-agreement'),
+      reserveCredit(fixture.userId, 'lease-agreement'),
+    ]);
+    expect(exports.map((item) => item.creditsRemaining).sort()).toEqual([0, 2]);
+    for (const item of exports)
+      expect(await confirmExport(item.reservationId, fixture.userId)).toBe(true);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 4,
+      monthlyUsed: 4,
+    });
+    const rows = await query(
+      'SELECT export_type,credit_cost FROM export_transactions WHERE user_id=$1 ORDER BY export_type',
+      [fixture.userId],
+    );
+    expect(rows.rows).toEqual([
+      { export_type: 'clean', credit_cost: 2 },
+      { export_type: 'clean-gift-mixed', credit_cost: 2 },
+    ]);
+    vi.setSystemTime(start + 7 * 86400_000);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 3,
+      monthlyUsed: 3,
+    });
+  });
+
+  it('preserves gift provenance during a purchase concurrent with a one-credit export', async () => {
+    await startTrial(fixture.userId);
+    vi.setSystemTime(start + 1000);
+    const payment = await startCheckout();
+    gatewayStatus = 'PAID';
+    const [settled, reservation] = await Promise.all([
+      outcome(payment.id),
+      reserveCredit(fixture.userId, 'career'),
+    ]);
+    expect(settled).toBe('confirmed');
+    expect(await confirmExport(reservation.reservationId, fixture.userId)).toBe(true);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      monthlyLimit: 4,
+      monthlyUsed: 1,
+    });
+    expect((await getSignupGiftStatus(fixture.userId)).status).toBe('consumed');
+    expect(await deliveryCount()).toBe(1);
+  });
+
+  it('does not restore or extend a consumed gift through pack purchase', async () => {
+    await startTrial(fixture.userId);
+    const gift = await reserveCredit(fixture.userId, 'career');
+    expect(await confirmExport(gift.reservationId, fixture.userId)).toBe(true);
+    vi.setSystemTime(start + 1000);
+    const payment = await startCheckout();
+    gatewayStatus = 'PAID';
+    expect(await outcome(payment.id)).toBe('confirmed');
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      planId: 'pack-3',
+      monthlyLimit: 4,
+      monthlyUsed: 1,
+    });
+    expect((await getSignupGiftStatus(fixture.userId)).status).toBe('consumed');
+    expect(await deliveryCount()).toBe(1);
+  });
+
+  it('expires an unspent carried gift without consuming or resetting any paid credit', async () => {
+    await startTrial(fixture.userId);
+    vi.setSystemTime(start + 1000);
+    const payment = await startCheckout();
+    gatewayStatus = 'PAID';
+    expect(await outcome(payment.id)).toBe('confirmed');
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      planId: 'pack-3',
+      monthlyLimit: 4,
+      monthlyUsed: 0,
+    });
+    vi.setSystemTime(start + 7 * 86400_000);
+    expect(await getCreditBalance(fixture.userId)).toMatchObject({
+      planId: 'pack-3',
+      monthlyLimit: 3,
+      monthlyUsed: 0,
+    });
+  });
 
   it('creates annual Basic 890000 IRT, fulfills 365 days once and keeps monthly credits', async () => {
     setAnnualAmount();

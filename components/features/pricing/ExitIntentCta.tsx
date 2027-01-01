@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { isPopupExcludedPath } from '@/lib/client/popupEngagement';
 
 const COOLDOWN_KEY = 'pt_exit_intent_cooldown';
 const COOLDOWN_DAYS = 30;
@@ -30,7 +31,12 @@ function markShown() {
 
 export default function ExitIntentCta() {
   const pathname = usePathname();
-  const isChatWorkspace = pathname === '/ai/chat';
+  // Unmount active promotional state on protected navigation; do not resume
+  // an earlier modal when the user returns to an ordinary route.
+  return isPopupExcludedPath(pathname) ? null : <ExitIntentOffer />;
+}
+
+function ExitIntentOffer() {
   const [open, setOpen] = useState(false);
 
   const close = useCallback(() => {
@@ -39,9 +45,6 @@ export default function ExitIntentCta() {
   }, []);
 
   useEffect(() => {
-    if (isChatWorkspace) {
-      return;
-    }
     function onMouseLeave(e: MouseEvent) {
       if (e.clientY <= 0 && !isCoolingDown()) {
         setOpen(true);
@@ -60,9 +63,9 @@ export default function ExitIntentCta() {
       document.removeEventListener('mouseleave', onMouseLeave);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, close, isChatWorkspace]);
+  }, [open, close]);
 
-  if (!open || isChatWorkspace) {
+  if (!open) {
     return null;
   }
 

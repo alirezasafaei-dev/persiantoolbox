@@ -13,7 +13,7 @@ export async function assertPlanChangeAllowed(
     `SELECT EXISTS (
        SELECT 1 FROM subscriptions s
        WHERE s.user_id = $1 AND s.status = 'active' AND s.expires_at > $3
-         AND s.plan_id <> $2 AND ($4 OR EXISTS (
+         AND s.plan_id <> 'trial' AND s.plan_id <> $2 AND ($4 OR EXISTS (
            SELECT 1 FROM payment_fulfillments f
            JOIN payments p ON p.id = f.payment_id
            WHERE f.subscription_id = s.id AND p.user_id = s.user_id

@@ -90,9 +90,16 @@ export default async function PaymentSuccessPage({
               <p className="text-sm text-(--text-secondary)">
                 شناسه پرداخت: <span className="font-mono font-semibold">{receipt.id}</span>
               </p>
-              {delivered && receipt.billing_period === 'yearly' && receipt.period_days === 365 ? (
+              {delivered &&
+              Number.isSafeInteger(receipt.amount_toman) &&
+              receipt.amount_toman > 0 ? (
                 <p className="mt-2 text-sm text-(--text-secondary)">
-                  اشتراک سالانه (۳۶۵ روز) · {receipt.amount_toman.toLocaleString('fa-IR')} تومان
+                  {receipt.billing_period === 'yearly' && receipt.period_days === 365
+                    ? 'اشتراک سالانه (۳۶۵ روز) · '
+                    : receipt.period_days === 30
+                      ? `${product} (۳۰ روز) · `
+                      : ''}
+                  {receipt.amount_toman.toLocaleString('fa-IR')} تومان
                 </p>
               ) : null}
             </div>

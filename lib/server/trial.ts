@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { QueryResult, QueryResultRow } from 'pg';
 import { query, withTransaction } from './db';
-import { getCreditBalance } from './credit-metering';
+import { getCreditBalance, readActiveSignupGift } from './credit-metering';
 
 const TRIAL_DAYS = 7;
 const TRIAL_PLAN_ID = 'trial';
@@ -46,15 +46,8 @@ export async function getSignupGiftStatus(
     expires_at: number | string;
     started_at: number | string;
     status: string;
-    consumed: boolean;
   }>(
-    `SELECT s.expires_at,s.started_at,s.status,
-            EXISTS (
-              SELECT 1 FROM export_transactions et
-              WHERE et.user_id = s.user_id::text AND et.status = 'confirmed'
-                AND et.created_at >= s.started_at AND et.created_at < s.expires_at
-                AND (et.export_type='clean-trial' OR et.export_type='clean')
-            ) AS consumed
+    `SELECT s.expires_at,s.started_at,s.status
      FROM subscriptions s
      WHERE s.user_id = $1 AND s.plan_id = $2
      ORDER BY s.started_at ASC LIMIT 1`,
@@ -72,18 +65,24 @@ export async function getSignupGiftStatus(
     return { status: 'unavailable', remainingDays: 0 };
   }
   const remainingDays = Math.ceil((Number(gift.expires_at) - now) / 86_400_000);
-  if (gift.consumed) {
+  const usage = await readActiveSignupGift(query, userId, now);
+  if (!usage) {
+    return { status: 'unavailable', remainingDays: 0 };
+  }
+  if (usage.confirmed) {
     return { status: 'consumed', remainingDays };
   }
   // Respect reservations and other active coverage. A gift record alone
   // is not proof that the next export can use it.
   const balance = await getCreditBalance(userId);
-  if (balance.planId !== TRIAL_PLAN_ID) {
+  if (balance.planId === 'free') {
     return { status: 'unavailable', remainingDays: 0 };
   }
   return {
     status:
-      balance.monthlyUsed < balance.monthlyLimit && balance.dailyUsed < balance.dailyLimit
+      !usage.used &&
+      balance.monthlyUsed < balance.monthlyLimit &&
+      balance.dailyUsed < balance.dailyLimit
         ? 'available'
         : 'pending',
     remainingDays,
