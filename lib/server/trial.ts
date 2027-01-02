@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { QueryResult, QueryResultRow } from 'pg';
 import { query, withTransaction } from './db';
-import { getCreditBalance, readActiveSignupGift } from './credit-metering';
+import { getCreditBalance } from './credit-metering';
+import { signupGiftLedgerPredicate } from './signup-gift-ledger';
 
 const TRIAL_DAYS = 7;
 const TRIAL_PLAN_ID = 'trial';
@@ -42,19 +43,27 @@ export async function startTrial(userId: string): Promise<void> {
 export async function getSignupGiftStatus(
   userId: string,
 ): Promise<{ status: SignupGiftStatus; remainingDays: number }> {
+  const now = Date.now();
   const result = await query<{
     expires_at: number | string;
     started_at: number | string;
     status: string;
+    consumed: boolean;
+    reserved: boolean;
   }>(
-    `SELECT s.expires_at,s.started_at,s.status
+    `SELECT s.expires_at,s.started_at,s.status, usage.consumed, usage.reserved
      FROM subscriptions s
+     CROSS JOIN LATERAL (
+       SELECT COALESCE(BOOL_OR(t.status = 'confirmed'), false) AS consumed,
+              COALESCE(BOOL_OR(t.status = 'reserved'), false) AS reserved
+       FROM export_transactions t
+       WHERE ${signupGiftLedgerPredicate} AND t.created_at <= $3
+     ) usage
      WHERE s.user_id = $1 AND s.plan_id = $2
      ORDER BY s.started_at ASC LIMIT 1`,
-    [userId, TRIAL_PLAN_ID],
+    [userId, TRIAL_PLAN_ID, now],
   );
   const gift = result.rows[0];
-  const now = Date.now();
   if (!gift || Number(gift.started_at) > now) {
     return { status: 'unavailable', remainingDays: 0 };
   }
@@ -65,11 +74,7 @@ export async function getSignupGiftStatus(
     return { status: 'unavailable', remainingDays: 0 };
   }
   const remainingDays = Math.ceil((Number(gift.expires_at) - now) / 86_400_000);
-  const usage = await readActiveSignupGift(query, userId, now);
-  if (!usage) {
-    return { status: 'unavailable', remainingDays: 0 };
-  }
-  if (usage.confirmed) {
+  if (gift.consumed) {
     return { status: 'consumed', remainingDays };
   }
   // Respect reservations and other active coverage. A gift record alone
@@ -80,7 +85,7 @@ export async function getSignupGiftStatus(
   }
   return {
     status:
-      !usage.used &&
+      !gift.reserved &&
       balance.monthlyUsed < balance.monthlyLimit &&
       balance.dailyUsed < balance.dailyLimit
         ? 'available'

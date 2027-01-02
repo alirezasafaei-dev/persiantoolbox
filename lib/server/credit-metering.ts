@@ -10,6 +10,7 @@ import { query, withTransaction } from '@/lib/server/db';
 import { getPlanById, RETRY_WINDOW_MINUTES, type CreditPlanId } from '@/lib/pricing/exportCredits';
 import { getCleanExportCreditCost } from '@/lib/export-products';
 import { getTehranCreditPeriods } from '@/lib/server/tehran-credit-period';
+import { signupGiftLedgerPredicate } from '@/lib/server/signup-gift-ledger';
 
 type CreditBalanceRow = {
   user_id: string;
@@ -62,13 +63,7 @@ export async function readActiveSignupGift(
          SELECT COUNT(*) > 0 AS used,
                 COALESCE(BOOL_OR(t.status = 'confirmed'), false) AS confirmed
          FROM export_transactions t
-         WHERE t.user_id = s.user_id::text AND t.status IN ('reserved', 'confirmed')
-           AND t.created_at >= s.started_at AND t.created_at < s.expires_at AND t.created_at <= $2
-           AND (t.export_type IN ('clean-trial', 'clean-gift-mixed') OR
-             (t.export_type = 'clean' AND NOT EXISTS (
-                SELECT 1 FROM subscriptions p WHERE p.user_id = s.user_id
-                  AND p.plan_id <> 'trial' AND p.started_at <= t.created_at
-             )))
+         WHERE ${signupGiftLedgerPredicate} AND t.created_at <= $2
        ) usage
        WHERE s.user_id = $1 AND s.plan_id = 'trial' AND s.status = 'active'
          AND s.started_at <= $2 AND s.expires_at > $2
