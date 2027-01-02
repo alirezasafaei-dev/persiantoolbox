@@ -2,6 +2,24 @@ import Link from 'next/link';
 import { watchPurchaseTab } from '@/shared/hooks/useSubscriptionStatus';
 import type { usePlanCheckout } from '@/shared/hooks/usePlanCheckout';
 
+// Zarinpal requires the originating merchant domain. Preserve only the
+// origin (not the document path, query, or user data) on its HTTPS StartPay URL.
+function isZarinpalStartPay(href: string): boolean {
+  try {
+    const url = new URL(href);
+    return (
+      ['https://payment.zarinpal.com', 'https://sandbox.zarinpal.com'].includes(url.origin) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      /^\/pg\/StartPay\/[a-zA-Z0-9]{8,64}$/.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function CheckoutNotice({
   notice,
   onRefresh,
@@ -13,12 +31,14 @@ export default function CheckoutNotice({
     return null;
   }
   if (notice.action === 'continue') {
+    const trustedGateway = isZarinpalStartPay(notice.href);
     return (
       <a
         href={notice.href}
         onClick={watchPurchaseTab}
         target="_blank"
-        rel="noopener noreferrer"
+        rel={trustedGateway ? 'noopener' : 'noopener noreferrer'}
+        referrerPolicy={trustedGateway ? 'origin' : 'no-referrer'}
         className="block rounded-lg bg-primary p-3 text-center font-semibold text-(--text-inverted)"
       >
         {notice.message}

@@ -16,6 +16,23 @@ describe('popup engagement', () => {
     expect(isPopupExcludedPath('/loan')).toBe(false);
   });
 
+  it.each([
+    '/forgot-password',
+    '/reset-password',
+    '/verify-email',
+    '/subscription',
+    '/payments/success',
+    '/payments/failure',
+    '/ai/chat',
+  ])('does not interrupt protected path %s', (path) => {
+    expect(isPopupExcludedPath(path)).toBe(true);
+  });
+
+  it('does not exclude unrelated paths using a partial prefix', () => {
+    expect(isPopupExcludedPath('/subscription-roadmap')).toBe(false);
+    expect(isPopupExcludedPath('/blog')).toBe(false);
+  });
+
   it('shows welcome only after scroll and timing gates', () => {
     expect(
       resolveSmartCtaVariant({

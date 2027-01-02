@@ -10,6 +10,7 @@ import { query, withTransaction } from '@/lib/server/db';
 import { getPlanById, RETRY_WINDOW_MINUTES, type CreditPlanId } from '@/lib/pricing/exportCredits';
 import { getCleanExportCreditCost } from '@/lib/export-products';
 import { getTehranCreditPeriods } from '@/lib/server/tehran-credit-period';
+import { signupGiftLedgerPredicate } from '@/lib/server/signup-gift-ledger';
 
 type CreditBalanceRow = {
   user_id: string;
@@ -37,10 +38,59 @@ async function activeSubscription(q: typeof query, userId: string, now: number) 
   const result = await q<ActiveSubscription>(
     `SELECT id, plan_id, started_at, expires_at FROM subscriptions
       WHERE user_id = $1 AND status = 'active' AND started_at <= $2 AND expires_at > $2
-      ORDER BY expires_at DESC LIMIT 1`,
+      ORDER BY (plan_id = 'trial') ASC, expires_at DESC LIMIT 1`,
     [userId, now],
   );
   return result.rows[0];
+}
+
+// Gift entitlement is independent of a paid plan. The existing transaction
+// ledger carries its provenance; a mixed two-credit export uses one gift and
+// one paid credit in a single reservation, so settlement remains atomic.
+const GIFT_MIXED_EXPORT = 'clean-gift-mixed';
+
+type SignupGiftUsage = { used: boolean; confirmed: boolean; expiresAt: number };
+
+export async function readActiveSignupGift(
+  q: typeof query,
+  userId: string,
+  now: number,
+): Promise<SignupGiftUsage | undefined> {
+  const result = await q<{ expires_at: string | number; used: boolean; confirmed: boolean }>(
+    `SELECT s.expires_at, usage.used, usage.confirmed
+       FROM subscriptions s
+       CROSS JOIN LATERAL (
+         SELECT COUNT(*) > 0 AS used,
+                COALESCE(BOOL_OR(t.status = 'confirmed'), false) AS confirmed
+         FROM export_transactions t
+         WHERE ${signupGiftLedgerPredicate} AND t.created_at <= $2
+       ) usage
+       WHERE s.user_id = $1 AND s.plan_id = 'trial' AND s.status = 'active'
+         AND s.started_at <= $2 AND s.expires_at > $2
+       ORDER BY s.started_at ASC LIMIT 1`,
+    [userId, now],
+  );
+  const row = result.rows[0];
+  if (!row || typeof row.used !== 'boolean' || typeof row.confirmed !== 'boolean') {
+    return undefined;
+  }
+  const expiresAt = Number(row.expires_at);
+  return Number.isSafeInteger(expiresAt) && expiresAt > now
+    ? { used: row.used, confirmed: row.confirmed, expiresAt }
+    : undefined;
+}
+
+function withCarriedGift(
+  balance: CreditBalanceRow,
+  gift: SignupGiftUsage | undefined,
+): CreditBalanceRow {
+  return gift
+    ? {
+        ...balance,
+        monthly_limit: balance.monthly_limit + 1,
+        monthly_used: balance.monthly_used + (gift.used ? 1 : 0),
+      }
+    : balance;
 }
 
 // Renewing the same plan extends a single subscription row. Only a settled,
@@ -181,12 +231,14 @@ async function getLockedBalance(
       // Upgrade a legacy calendar anchor lazily. Include outstanding reservations
       // and confirmed costs, never expired/cancelled rows or a previous grant.
       const ledger = await q<{ used: string }>(
-        `SELECT COALESCE(sum(credit_cost), 0) AS used FROM export_transactions
+        `SELECT COALESCE(sum(CASE WHEN export_type = 'clean-gift-mixed' THEN credit_cost - 1
+          ELSE credit_cost END), 0) AS used FROM export_transactions
          WHERE user_id = $1 AND created_at >= $2 AND created_at <= $3
-           AND ($4 OR export_type <> 'clean-trial')
+           AND export_type <> 'clean-trial'
            AND status IN ('reserved', 'confirmed')`,
-        [userId, periodStart, now, planId === 'trial'],
+        [userId, periodStart, now],
       );
+      const giftUsage = planId === 'trial' ? await readActiveSignupGift(q, userId, now) : undefined;
       const preserveLegacy =
         row.plan_id === planId &&
         Number(row.updated_at) >= periodStart &&
@@ -195,7 +247,7 @@ async function getLockedBalance(
           Number(row.monthly_reset_at) >= periodStart);
       monthlyUsed = Math.max(
         preserveLegacy ? row.monthly_used : 0,
-        Number(ledger.rows[0]?.used ?? 0),
+        planId === 'trial' ? (giftUsage?.used ? 1 : 0) : Number(ledger.rows[0]?.used ?? 0),
       );
     }
   }
@@ -325,7 +377,13 @@ async function activeCreditSnapshot(userId: string, product?: string) {
       return undefined;
     }
     const previous = product ? await recentExport(userId, product, q, sampledAt, true) : null;
-    return { balance, planId, previous, expiresAt: Number(subscription.expires_at) };
+    const gift = planId === 'trial' ? undefined : await readActiveSignupGift(q, userId, sampledAt);
+    return {
+      balance: withCarriedGift(balance, gift),
+      planId,
+      previous,
+      expiresAt: Number(subscription.expires_at),
+    };
   });
 }
 
@@ -434,7 +492,9 @@ export async function reserveCredit(
     if (Number(subscription.expires_at) <= sampledAt) {
       throw new Error('No active subscription');
     }
-    const creditsRemaining = Math.max(0, balance.monthly_limit - balance.monthly_used);
+    const gift = planId === 'trial' ? undefined : await readActiveSignupGift(q, userId, sampledAt);
+    const combined = withCarriedGift(balance, gift);
+    const creditsRemaining = Math.max(0, combined.monthly_limit - combined.monthly_used);
     if (options?.respectRetryWindow) {
       // The advisory check before POST may already be stale. Spend only while
       // holding the owner lock and after checking this product again.
@@ -452,11 +512,15 @@ export async function reserveCredit(
     if (balance.daily_used >= balance.daily_limit) {
       throw Object.assign(new Error('Daily credit limit exceeded'), { creditsRemaining });
     }
+    // Gift expires earlier, so spend it first. The paid counter never includes
+    // the gift portion. The export row records both portions atomically.
+    const giftCost = gift && !gift.used ? 1 : 0;
+    const paidCost = creditCost - giftCost;
     // Both counters and their anchors are part of the same lock/transaction.
     const updated = await q(
       `UPDATE export_credits SET monthly_used = monthly_used + $1, daily_used = daily_used + 1,
               updated_at = $2 WHERE user_id = $3`,
-      [creditCost, sampledAt, userId],
+      [paidCost, sampledAt, userId],
     );
     if (updated.rowCount !== 1) {
       throw new Error('Credit balance unavailable');
@@ -472,12 +536,16 @@ export async function reserveCredit(
         product,
         creditCost,
         sampledAt,
-        planId === 'trial' ? 'clean-trial' : 'clean',
+        planId === 'trial' || giftCost === creditCost
+          ? 'clean-trial'
+          : giftCost
+            ? GIFT_MIXED_EXPORT
+            : 'clean',
       ],
     );
     return {
       reservationId,
-      creditsRemaining: balance.monthly_limit - balance.monthly_used - creditCost,
+      creditsRemaining: creditsRemaining - creditCost,
     };
   });
 }
@@ -533,11 +601,13 @@ async function refundReservation(
   now: number,
 ): Promise<void> {
   const period = getTehranCreditPeriods(Number(reservation.created_at));
+  const mixed = reservation.export_type === GIFT_MIXED_EXPORT;
+  const refundAmount = mixed ? "(CASE WHEN plan_id = 'trial' THEN 1 ELSE $1 END)" : '$1';
   // Old rows may have sub-second anchors from the previous implementation.
   // Accept anchors within the original period; never subtract from a newer one.
-  // Initial signup gift usage is cleared when moving to a paid tier. A pending
-  // reservation provably made before any paid subscription cannot refund that
-  // new monthly allowance (daily usage still follows the existing day rule).
+  // Gift-only reservations must not refund paid allowance. Mixed reservations
+  // refund only their paid portion (or the gift portion if the trial is active
+  // again); the gift ledger itself follows the reservation status.
   await q(
     `UPDATE export_credits
      SET monthly_used = CASE WHEN (
@@ -552,13 +622,13 @@ async function refundReservation(
               SELECT 1 FROM subscriptions s WHERE s.user_id::text = $3 AND s.plan_id <> 'trial'
                 AND s.started_at <= $8
             ))
-            THEN GREATEST(0, monthly_used - $1) ELSE monthly_used END,
+            THEN GREATEST(0, monthly_used - ${refundAmount}) ELSE monthly_used END,
          daily_used = CASE WHEN daily_reset_at >= $6 AND daily_reset_at < $7
             THEN GREATEST(0, daily_used - 1) ELSE daily_used END,
          updated_at = $2
      WHERE user_id = $3`,
     [
-      reservation.credit_cost,
+      mixed ? reservation.credit_cost - 1 : reservation.credit_cost,
       now,
       reservation.user_id,
       period.monthStart,

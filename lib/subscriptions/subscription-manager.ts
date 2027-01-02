@@ -62,7 +62,7 @@ export async function createSubscription(
 
   const activeResult = await query<SubscriptionRow>(
     `SELECT id, user_id, plan_id, status, started_at, expires_at, payment_id
-     FROM subscriptions WHERE user_id = $1 AND status = $2 AND expires_at > $3
+     FROM subscriptions WHERE user_id = $1 AND status = $2 AND plan_id <> 'trial' AND expires_at > $3
      ORDER BY expires_at DESC LIMIT 1`,
     [userId, 'active', now],
   );
@@ -96,7 +96,7 @@ export async function createSubscription(
     }
 
     await query(
-      "UPDATE subscriptions SET status = 'cancelled' WHERE user_id = $1 AND status = 'active'",
+      "UPDATE subscriptions SET status = 'cancelled' WHERE user_id = $1 AND status = 'active' AND plan_id <> 'trial'",
       [userId],
     );
 
@@ -142,7 +142,7 @@ export async function getActiveSubscription(userId: string): Promise<Subscriptio
   const result = await query<SubscriptionRow>(
     `SELECT id, user_id, plan_id, status, started_at, expires_at, payment_id
      FROM subscriptions WHERE user_id = $1 AND status = $2 AND started_at <= $3 AND expires_at > $3
-     ORDER BY expires_at DESC LIMIT 1`,
+     ORDER BY (plan_id = 'trial') ASC, expires_at DESC LIMIT 1`,
     [userId, 'active', now],
   );
 

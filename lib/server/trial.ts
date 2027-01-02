@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { QueryResult, QueryResultRow } from 'pg';
 import { query, withTransaction } from './db';
 import { getCreditBalance } from './credit-metering';
+import { signupGiftLedgerPredicate } from './signup-gift-ledger';
 
 const TRIAL_DAYS = 7;
 const TRIAL_PLAN_ID = 'trial';
@@ -42,26 +43,27 @@ export async function startTrial(userId: string): Promise<void> {
 export async function getSignupGiftStatus(
   userId: string,
 ): Promise<{ status: SignupGiftStatus; remainingDays: number }> {
+  const now = Date.now();
   const result = await query<{
     expires_at: number | string;
     started_at: number | string;
     status: string;
     consumed: boolean;
+    reserved: boolean;
   }>(
-    `SELECT s.expires_at,s.started_at,s.status,
-            EXISTS (
-              SELECT 1 FROM export_transactions et
-              WHERE et.user_id = s.user_id::text AND et.status = 'confirmed'
-                AND et.created_at >= s.started_at AND et.created_at < s.expires_at
-                AND (et.export_type='clean-trial' OR et.export_type='clean')
-            ) AS consumed
+    `SELECT s.expires_at,s.started_at,s.status, usage.consumed, usage.reserved
      FROM subscriptions s
+     CROSS JOIN LATERAL (
+       SELECT COALESCE(BOOL_OR(t.status = 'confirmed'), false) AS consumed,
+              COALESCE(BOOL_OR(t.status = 'reserved'), false) AS reserved
+       FROM export_transactions t
+       WHERE ${signupGiftLedgerPredicate} AND t.created_at <= $3
+     ) usage
      WHERE s.user_id = $1 AND s.plan_id = $2
      ORDER BY s.started_at ASC LIMIT 1`,
-    [userId, TRIAL_PLAN_ID],
+    [userId, TRIAL_PLAN_ID, now],
   );
   const gift = result.rows[0];
-  const now = Date.now();
   if (!gift || Number(gift.started_at) > now) {
     return { status: 'unavailable', remainingDays: 0 };
   }
@@ -78,12 +80,14 @@ export async function getSignupGiftStatus(
   // Respect reservations and other active coverage. A gift record alone
   // is not proof that the next export can use it.
   const balance = await getCreditBalance(userId);
-  if (balance.planId !== TRIAL_PLAN_ID) {
+  if (balance.planId === 'free') {
     return { status: 'unavailable', remainingDays: 0 };
   }
   return {
     status:
-      balance.monthlyUsed < balance.monthlyLimit && balance.dailyUsed < balance.dailyLimit
+      !gift.reserved &&
+      balance.monthlyUsed < balance.monthlyLimit &&
+      balance.dailyUsed < balance.dailyLimit
         ? 'available'
         : 'pending',
     remainingDays,

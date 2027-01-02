@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { useAnalyticsChoice } from '@/shared/consent/useAnalyticsChoice';
 import ScrollToTop from '@/components/ui/ScrollToTop';
+import { isPopupExcludedPath } from '@/lib/client/popupEngagement';
 
 const SmartCTA = dynamic(() => import('@/components/ui/SmartCTA').then((m) => m.SmartCTA), {
   ssr: false,
@@ -18,13 +19,18 @@ const QuickToolsFAB = dynamic(() => import('@/components/ui/QuickToolsFAB'), { s
 export default function ClientOverlays() {
   const choice = useAnalyticsChoice();
   const decisionMade = choice === 'granted' || choice === 'denied';
-  const isChatWorkspace = usePathname() === '/ai/chat';
+  const pathname = usePathname();
+  const isChatWorkspace = pathname === '/ai/chat';
   return (
     <>
       {!isChatWorkspace && decisionMade ? (
         <>
-          <SmartCTA />
-          <ExitIntentPopup />
+          {!isPopupExcludedPath(pathname) && (
+            <>
+              <SmartCTA />
+              <ExitIntentPopup />
+            </>
+          )}
           <ScrollToTop />
           <QuickToolsFAB />
         </>

@@ -293,7 +293,7 @@ async function fulfillSubscription(
   }>(
     `SELECT id, plan_id, expires_at
      FROM subscriptions
-     WHERE user_id = $1 AND status = 'active' AND expires_at > $2
+     WHERE user_id = $1 AND status = 'active' AND plan_id <> 'trial' AND expires_at > $2
      ORDER BY expires_at DESC
      LIMIT 1
      FOR UPDATE`,
@@ -319,7 +319,7 @@ async function fulfillSubscription(
   } else {
     if (existing) {
       await txQuery(
-        "UPDATE subscriptions SET status = 'canceled' WHERE user_id = $1 AND status = 'active'",
+        "UPDATE subscriptions SET status = 'canceled' WHERE user_id = $1 AND status = 'active' AND plan_id <> 'trial'",
         [row.user_id],
       );
     }
